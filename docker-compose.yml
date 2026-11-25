@@ -1,0 +1,56 @@
+services:
+  api:
+    build: .
+    command: node dist/api/index.js
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      USER_AGENT: ${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    command: node dist/worker/index.js
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      USER_AGENT: ${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: scraper
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
