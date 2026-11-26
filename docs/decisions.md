@@ -23,11 +23,20 @@ Status: accepted
 
 ## Context
 
-**TODO — Jihad writes this section.** Answer briefly:
-1. Why this language *for this project* (not in general)?
-2. What's the strongest argument for the alternative (Python), and why does it still lose?
-3. What does Node's concurrency model give a crawler specifically?
-4. If Phase 2's RAG side wants Python, what's the plan?
+The crawler spends almost all of its time waiting on the network: sending
+requests and waiting for pages to come back. Node is built for this. Instead
+of keeping one thread asleep for every page, it gives the kernel a list of
+sockets to watch and only does work when a socket's buffer has data. So one
+thread can keep many fetches in flight without the memory cost of a sleeping
+thread per page.
+
+Python's asyncio uses the same kernel mechanism, so this alone doesn't decide
+it. What Node adds is that its whole ecosystem is non-blocking by default. In
+Python, async is opt-in, and one blocking library (like `requests`) used by
+mistake freezes the loop.
+
+The course is also built on Node: the assignment's tools (BullMQ, Cheerio,
+Zod) and the final project's starter kit (Prisma, BullMQ) are Node libraries.
 
 ## Decision
 
@@ -35,8 +44,28 @@ TypeScript on Node.js 22.
 
 ## Alternatives considered (and why rejected)
 
-Python (asyncio + BeautifulSoup + Celery): **TODO — Jihad writes this.**
+**Python (asyncio + BeautifulSoup + Celery).** Honestly, Python doesn't lose
+on ability. It could do this job, and it's the language I work with most, so
+I'm already familiar with it. It loses on fit:
+- The course and its tools are Node, so Python would mean translating
+  everything that's taught.
+- One language across the whole system: the worker, the API and the dashboard
+  are all TypeScript and can share the same Zod schemas.
+- The final project is a team of three building on a Node starter kit.
+- My learning goal is backend work in Node. Python would let me lean on what
+  I already know.
 
 ## Consequences
 
-**TODO — Jihad writes this** (e.g., what this makes easier, what it makes harder, what we must watch out for — like CPU-bound parsing blocking the event loop).
+- **Easier:** many concurrent fetches per worker at low cost; one language and
+  one set of data schemas across the system.
+- **Watch out:** my JavaScript runs on one thread and nothing preempts it. Any
+  long synchronous work, like parsing a huge page, freezes the whole worker,
+  including the job heartbeat. `await` doesn't help with that, because parsing
+  isn't waiting. Keep parsing light, and push heavy CPU work out to more
+  worker processes.
+- **Scaling** means more worker processes, one per container, not more
+  threads. More workers still can't beat the shared per-domain rate limit.
+- **Phase 2 (RAG):** stay in Node and call the embeddings and LLM APIs
+  directly. Only if a library exists only in Python, add a small separate
+  Python service that the Node app calls.
