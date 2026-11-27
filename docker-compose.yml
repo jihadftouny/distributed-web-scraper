@@ -9,7 +9,7 @@ services:
       PORT: 3000
       DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}"
+      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: ftouny@outlook.com)}"
     depends_on:
       db:
         condition: service_healthy
@@ -23,7 +23,7 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}"
+      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: ftouny@outlook.com)}"
     depends_on:
       db:
         condition: service_healthy

@@ -77,4 +77,4 @@ Decisions land here as they are made (each also gets a `docs/decisions.md` entry
 - **AUB:** no ToS page found at `aub.edu.lb/terms` → robots.txt governs; path-based catalog pages allowed.
 - Environment ready: Docker 29.4.2 + Compose v5.1.3 present; gh personal profile (`jihadftouny`) authenticated with repo+workflow scopes.
 
-**Rate limits + User-Agent (to finalize in M1 config):** descriptive UA with contact (`FtounyCourseCrawler/0.1 (+repo URL; contact: jihad@ftouny.com)`); default 1 req/s per domain, per-site overrides in config. LAU's checks run when the extension starts.
+**Rate limits + User-Agent (to finalize in M1 config):** descriptive UA with contact (`FtounyCourseCrawler/0.1 (+repo URL; contact: ftouny@outlook.com)`); default 1 req/s per domain, per-site overrides in config. LAU's checks run when the extension starts.

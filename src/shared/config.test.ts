@@ -11,6 +11,12 @@ describe("loadConfig", () => {
     expect(config.LOG_LEVEL).toBe("info");
   });
 
+  it("the default User-Agent names the crawler and carries a contact address (brief: compliance)", () => {
+    const config = loadConfig({});
+    expect(config.USER_AGENT).toMatch(/^FtounyCourseCrawler\/\d/);
+    expect(config.USER_AGENT).toMatch(/contact: \S+@\S+\.\w+/);
+  });
+
   it("rejects an unknown LOG_LEVEL", () => {
     expect(() => loadConfig({ LOG_LEVEL: "loud" })).toThrow(/Invalid environment configuration/);
   });

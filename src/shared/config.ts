@@ -13,7 +13,7 @@ const envSchema = z.object({
     .string()
     .min(1)
     .default(
-      "FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)",
+      "FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: ftouny@outlook.com)",
     ),
 });
 
