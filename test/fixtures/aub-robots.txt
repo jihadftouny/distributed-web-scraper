@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /_catalogs/
+Disallow: /_layouts/
+Disallow: /search/
+Disallow: /register/
+Disallow: /*?*/
+
+Sitemap: https://www.aub.edu.lb/sitemap.xml
