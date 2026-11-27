@@ -10,6 +10,7 @@ x-app-env: &app-env
   # The local test site, as the containers reach it.
   TEST_SITE_URL: http://testserver:4100
   TEST_SITE_INTERVAL_MS: ${TEST_SITE_INTERVAL_MS:-200}
+  TEST_SITE_TIMEOUT_MS: ${TEST_SITE_TIMEOUT_MS:-5000}
 
 services:
   api:
@@ -81,6 +82,11 @@ services:
 
   redis:
     image: redis:7-alpine
+    # The queue and the dead-letter queue live here: keep them across a restart.
+    # appendonly writes every change to disk (fsync once a second), on a volume.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
     # Published on localhost so the host CLI and the integration tests can reach it.
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
@@ -92,3 +98,4 @@ services:
 
 volumes:
   pgdata:
+  redisdata:
