@@ -6,9 +6,10 @@ const log = createLogger("frontier");
 /**
  * The frontier: the URLs found but not crawled yet, plus the seen-set.
  *
- * This interface is all the rest of the crawler ever calls. In M1 the data
- * lives in memory (MemoryFrontier). In M3 a Redis version implements the same
- * two methods, so nothing else changes.
+ * crawlOne() only ever calls addIfNew(). In one process the data lives in
+ * memory (MemoryFrontier). With workers (M3), RedisFrontier implements the
+ * same addIfNew() with SADD, and the job queue does the handing out, so the
+ * crawler itself doesn't change.
  */
 export interface Frontier {
   /**
@@ -20,7 +21,14 @@ export interface Frontier {
    * both crawl the page). In Redis this becomes a single SADD.
    */
   addIfNew(url: string, depth: number): Promise<boolean>;
+}
 
+/**
+ * The single-process frontier also hands out the work itself. With workers,
+ * the queue does that (a worker receives a job instead of asking next()),
+ * which is why next() isn't part of the shared interface.
+ */
+export interface LocalFrontier extends Frontier {
   /** The next URL to crawl, breadth-first; null when the queue is empty or the page budget is used up. */
   next(): Promise<FrontierEntry | null>;
 }
@@ -32,7 +40,7 @@ export interface FrontierLimits {
   maxPages: number;
 }
 
-export class MemoryFrontier implements Frontier {
+export class MemoryFrontier implements LocalFrontier {
   private readonly seen = new Set<string>();
   private readonly queue: FrontierEntry[] = [];
   /** Index of the next entry to hand out: reading by index avoids shifting the whole array each time. */
