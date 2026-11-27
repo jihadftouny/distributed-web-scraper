@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Distributed, fault-tolerant web crawler for course catalogs — OnRamp Phase 1 assignment",
+  "description": "Distributed, fault-tolerant web crawler for course catalogs \u2014 OnRamp Phase 1 assignment",
   "engines": {
     "node": ">=22"
   },
@@ -13,6 +13,7 @@
     "dev:api": "tsx watch src/api/index.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
     "lint": "eslint .",
+    "prove:kill": "tsx src/cli/prove-kill.ts",
     "prove:rate": "tsx src/cli/prove-rate-limit.ts",
     "start:api": "node dist/api/index.js",
     "start:worker": "node dist/worker/index.js",
