@@ -23,7 +23,11 @@ export const stanford: SiteConfig = {
   lowercasePath: false,
   forceHttps: true,
   render: "browser",
-  waitForSelector: "#searchResults",
+  // The footer closes every real page (home and search alike) and is missing
+  // from the reload script, so "footer present" means the real page arrived.
+  // Not #searchResults: the home page and empty searches don't have it, and
+  // would wait out the whole timeout.
+  waitForSelector: "#footerStripe",
   fetchTimeoutMs: 180_000,
   minIntervalMs: 2_000,
   selectors: { title: "title" },
