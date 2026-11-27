@@ -52,6 +52,8 @@ export interface FetchResult {
   /** Kept now so M5 can skip unchanged pages on a re-crawl. */
   etag: string | null;
   lastModified: string | null;
+  /** The Retry-After header, as sent (seconds or an HTTP date), for 429 and 503 answers. */
+  retryAfter: string | null;
   body: string;
   fetchedAt: Date;
   durationMs: number;

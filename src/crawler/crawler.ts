@@ -1,9 +1,10 @@
 import { createLogger } from "../shared/logger.js";
+import { FetchFailure, isNetworkError, isRetryableStatus, parseRetryAfterMs, type RetryPolicy } from "./backoff.js";
 import { fetchPage, type BrowserRenderer } from "./fetcher.js";
 import type { Frontier } from "./frontier.js";
 import { normalizeUrl } from "./normalize.js";
 import { parsePage } from "./parse.js";
-import type { PoliteDelay } from "./politeness.js";
+import type { RateLimiter } from "./ratelimit.js";
 import type { RobotsCache } from "./robots.js";
 import { checkScope } from "./scope.js";
 import type { PageStore } from "./store.js";
@@ -17,7 +18,10 @@ export interface CrawlContext {
   userAgent: string;
   frontier: Frontier;
   robots: RobotsCache;
-  delay: PoliteDelay;
+  /** The shared per-site rate limit (a token bucket in Redis). */
+  limiter: RateLimiter;
+  /** How retries are decided; crawlOne uses it to cap a Retry-After pause. */
+  retryPolicy: RetryPolicy;
   renderer: BrowserRenderer;
   store: PageStore;
   stats: CrawlStats;
@@ -71,6 +75,11 @@ export async function admitUrl(rawUrl: string, ctx: CrawlContext, base?: string)
 /**
  * Everything that happens to one URL: check, wait, fetch, save, parse, queue
  * the new links. In M3 each queue job runs exactly this function.
+ *
+ * Throws a FetchFailure when the fetch should be tried again later (a network
+ * error, 429, 5xx). It doesn't retry by itself: the runner around it decides
+ * (runWithRetries in a single process; the queue from M3), with the same
+ * decideRetry(). Every attempt goes through the rate limit again.
  */
 export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise<void> {
   // Checked again right before fetching (the brief: check every URL before
@@ -94,10 +103,22 @@ export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise
       },
     });
   } catch (error) {
-    // M2 adds retries with backoff and jitter; M4 sends repeated failures to the dead-letter queue.
-    ctx.stats.failed++;
-    log.error("fetch failed", { url: entry.url, error });
-    return;
+    if (isNetworkError(error)) {
+      log.warn("network error", { url: entry.url, error });
+      throw new FetchFailure(entry.url, { network: true }, `network error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    throw error;
+  }
+
+  if (isRetryableStatus(page.status)) {
+    const retryAfterMs = parseRetryAfterMs(page.retryAfter, Date.now());
+    if (retryAfterMs !== null && retryAfterMs > 0) {
+      // The site asked everyone to slow down, not just this request: pause the
+      // host for every worker (capped, so one header can't stop a site for hours).
+      await ctx.limiter.pauseHost(new URL(entry.url).host, Math.min(retryAfterMs, ctx.retryPolicy.maxRetryAfterMs));
+    }
+    log.warn("temporary failure from the site", { url: entry.url, status: page.status, retryAfter: page.retryAfter });
+    throw new FetchFailure(entry.url, { status: page.status, retryAfterMs }, `HTTP ${page.status}`);
   }
   ctx.stats.fetched++;
   log.info("fetched", {
@@ -138,7 +159,7 @@ export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise
 async function waitPolitely(url: string, ctx: CrawlContext): Promise<void> {
   const crawlDelayMs = (await ctx.robots.crawlDelayMs(url)) ?? 0;
   const intervalMs = Math.max(ctx.site.minIntervalMs, crawlDelayMs);
-  await ctx.delay.waitTurn(new URL(url).host, intervalMs);
+  await ctx.limiter.waitTurn(new URL(url).host, intervalMs);
 }
 
 function isHtml(contentType: string | null): boolean {

@@ -42,13 +42,22 @@ export interface RobotsCacheDeps {
   timeoutMs: number;
   /** How robots.txt is downloaded (injected, so tests don't touch the network). */
   httpGet: HttpGetText;
-  /** Called before the robots.txt request, so it goes through the polite delay too. */
+  /** Called before the robots.txt request, so it goes through the rate limit too. */
   beforeRequest?: (url: string) => Promise<void>;
+  /** An unreachable robots.txt (all disallowed) is asked for again after this long. Default 60 s. */
+  unreachableRetryMs?: number;
+  /** Rules that loaded are refreshed after this long (RFC 9309: at most 24 h). Default 24 h. */
+  maxAgeMs?: number;
+  now?: () => number;
 }
 
 /**
  * Downloads each site's robots.txt once and keeps the rules in memory.
  * A class because it remembers things between calls (the rules per site).
+ *
+ * Entries expire: an unreachable robots.txt is tried again after a minute
+ * (one bad moment shouldn't block a site for a whole run), and good rules are
+ * refreshed after 24 h, which matters once workers run for days (M3).
  */
 export class RobotsCache {
   /**
@@ -57,9 +66,12 @@ export class RobotsCache {
    * second finds the first one's download in the cache and waits for it,
    * instead of starting a second download (check-and-add with no await between).
    */
-  private readonly rulesByOrigin = new Map<string, Promise<RobotsRules>>();
+  private readonly rulesByOrigin = new Map<string, { rules: Promise<RobotsRules>; expiresAt: number }>();
+  private readonly now: () => number;
 
-  constructor(private readonly deps: RobotsCacheDeps) {}
+  constructor(private readonly deps: RobotsCacheDeps) {
+    this.now = deps.now ?? (() => Date.now());
+  }
 
   async isAllowed(url: string): Promise<boolean> {
     const rules = await this.rulesFor(url);
@@ -74,12 +86,19 @@ export class RobotsCache {
 
   private rulesFor(url: string): Promise<RobotsRules> {
     const origin = new URL(url).origin;
-    let rules = this.rulesByOrigin.get(origin);
-    if (!rules) {
-      rules = this.load(origin);
-      this.rulesByOrigin.set(origin, rules);
-    }
-    return rules;
+    const cached = this.rulesByOrigin.get(origin);
+    if (cached && this.now() < cached.expiresAt) return cached.rules;
+    if (cached) log.info("robots.txt entry expired; loading it again", { origin });
+
+    // Stored before the download ends (expiry unknown yet: never), so a
+    // second check meanwhile shares this download.
+    const entry = { rules: this.load(origin), expiresAt: Number.POSITIVE_INFINITY };
+    this.rulesByOrigin.set(origin, entry);
+    void entry.rules.then((rules) => {
+      const ttl = rules === DISALLOW_ALL ? (this.deps.unreachableRetryMs ?? 60_000) : (this.deps.maxAgeMs ?? 24 * 3_600_000);
+      entry.expiresAt = this.now() + ttl;
+    });
+    return entry.rules;
   }
 
   private async load(origin: string): Promise<RobotsRules> {

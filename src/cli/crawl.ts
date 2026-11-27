@@ -1,9 +1,13 @@
 import { parseArgs } from "node:util";
 
+import { Redis } from "ioredis";
+
+import { DEFAULT_RETRY_POLICY } from "../crawler/backoff.js";
 import { BrowserRenderer, httpGetText } from "../crawler/fetcher.js";
 import { admitUrl, crawlOne, newCrawlStats, type CrawlContext } from "../crawler/crawler.js";
 import { MemoryFrontier } from "../crawler/frontier.js";
-import { PoliteDelay } from "../crawler/politeness.js";
+import { RedisTokenBucket } from "../crawler/ratelimit.js";
+import { runWithRetries } from "../crawler/retry.js";
 import { RobotsCache } from "../crawler/robots.js";
 import { getSite, SITES } from "../crawler/sites/index.js";
 import { DryRunPageStore, PgPageStore, type PageStore } from "../crawler/store.js";
@@ -74,7 +78,10 @@ async function main(): Promise<void> {
     store = new PgPageStore(pool);
   }
 
-  const delay = new PoliteDelay();
+  // The rate limit lives in Redis even for one process, so a CLI crawl and
+  // running workers (M3) share one bucket per site and never add up.
+  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 });
+  const limiter = new RedisTokenBucket(redis);
   const renderer = new BrowserRenderer(config.USER_AGENT);
   const frontier = new MemoryFrontier({ maxPages: options.maxPages, maxDepth: options.maxDepth });
   const ctx: CrawlContext = {
@@ -87,16 +94,18 @@ async function main(): Promise<void> {
       httpGet: httpGetText,
       // robots.txt is a request to the site too, so it waits its turn like a page.
       beforeRequest: async (url) => {
-        await delay.waitTurn(new URL(url).host, site.minIntervalMs);
+        await limiter.waitTurn(new URL(url).host, site.minIntervalMs);
       },
     }),
-    delay,
+    limiter,
+    retryPolicy: DEFAULT_RETRY_POLICY,
     renderer,
     store,
     stats: newCrawlStats(),
   };
 
   const startedAt = Date.now();
+  let retries = 0;
   try {
     for (const startUrl of site.startUrls) {
       const url = await admitUrl(startUrl, ctx);
@@ -104,16 +113,25 @@ async function main(): Promise<void> {
       else await ctx.frontier.addIfNew(url, 0);
     }
     for (let entry = await ctx.frontier.next(); entry !== null; entry = await ctx.frontier.next()) {
-      await crawlOne(entry, ctx);
+      const current = entry;
+      const outcome = await runWithRetries(current.url, () => crawlOne(current, ctx), ctx.retryPolicy);
+      retries += outcome.attempts - 1;
+      if (!outcome.ok) {
+        // M4 sends these to the dead-letter queue; for now they are counted and logged.
+        ctx.stats.failed++;
+        log.error("page failed", { url: current.url, attempts: outcome.attempts, reason: outcome.reason });
+      }
     }
   } finally {
     await renderer.close();
     await pool?.end();
+    redis.disconnect();
   }
 
   log.info("crawl finished", {
     site: site.id,
     seconds: Math.round((Date.now() - startedAt) / 1000),
+    retries,
     ...ctx.stats,
     ...frontier.stats(),
   });

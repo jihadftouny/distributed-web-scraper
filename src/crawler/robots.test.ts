@@ -69,7 +69,34 @@ describe("RobotsCache", () => {
     expect(await offline.isAllowed("https://catalog.yale.edu/ycps/")).toBe(false);
   });
 
-  it("waits its turn (polite delay) before requesting robots.txt", async () => {
+  it("an unreachable robots.txt is asked for again after unreachableRetryMs; loaded rules are kept", async () => {
+    let now = 0;
+    let calls = 0;
+    let status = 503;
+    const cache = new RobotsCache({
+      userAgent: UA,
+      timeoutMs: 1000,
+      unreachableRetryMs: 60_000,
+      now: () => now,
+      httpGet: async () => {
+        calls++;
+        return { status, body: "User-agent: *\nAllow: /\n" };
+      },
+    });
+    expect(await cache.isAllowed("https://catalog.yale.edu/ycps/")).toBe(false);
+    now = 30_000;
+    expect(await cache.isAllowed("https://catalog.yale.edu/ycps/")).toBe(false); // still cached
+    expect(calls).toBe(1);
+
+    status = 200; // the site is back
+    now = 61_000;
+    expect(await cache.isAllowed("https://catalog.yale.edu/ycps/")).toBe(true);
+    now = 3_600_000;
+    expect(await cache.isAllowed("https://catalog.yale.edu/ycps/")).toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it("waits its turn (rate limit) before requesting robots.txt", async () => {
     const order: string[] = [];
     const cache = new RobotsCache({
       userAgent: UA,
