@@ -8,6 +8,11 @@ describe("loadConfig", () => {
     expect(config.PORT).toBe(3000);
     expect(config.REDIS_URL).toBe("redis://localhost:6379");
     expect(config.NODE_ENV).toBe("development");
+    expect(config.LOG_LEVEL).toBe("info");
+  });
+
+  it("rejects an unknown LOG_LEVEL", () => {
+    expect(() => loadConfig({ LOG_LEVEL: "loud" })).toThrow(/Invalid environment configuration/);
   });
 
   it("coerces PORT from a string", () => {

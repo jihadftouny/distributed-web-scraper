@@ -8,6 +8,7 @@ const envSchema = z.object({
     .url()
     .default("postgres://postgres:postgres@localhost:5432/scraper"),
   REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   USER_AGENT: z
     .string()
     .min(1)
