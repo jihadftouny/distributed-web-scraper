@@ -5,7 +5,7 @@ unstable connection, download it here first with a resumable command, and the
 Docker build installs it from this file instead of downloading it again:
 
 ```sh
-VER=$(node -p "require('playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').browserVersion")
+VER=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').browserVersion")
 curl -L -C - --retry 5 --speed-limit 20000 --speed-time 60 \
   -o "docker/browser-cache/chrome-headless-shell-linux64-${VER}.zip" \
   "https://cdn.playwright.dev/builds/cft/${VER}/linux64/chrome-headless-shell-linux64.zip"

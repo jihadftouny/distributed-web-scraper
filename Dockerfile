@@ -60,8 +60,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # ends up in an image layer (deleting a copied file later doesn't shrink the image).
 RUN --mount=type=bind,source=docker/browser-cache,target=/tmp/browser-cache \
     set -eu; \
-    rev=$(node -p "require('playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').revision"); \
-    ver=$(node -p "require('playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').browserVersion"); \
+    rev=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').revision"); \
+    ver=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').browserVersion"); \
     zip="/tmp/browser-cache/chrome-headless-shell-linux64-${ver}.zip"; \
     dir="${PLAYWRIGHT_BROWSERS_PATH}/chromium_headless_shell-${rev}"; \
     if [ -f "$zip" ]; then \
