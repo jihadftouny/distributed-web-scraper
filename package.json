@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Distributed, fault-tolerant web crawler for course catalogs \u2014 OnRamp Phase 1 assignment",
+  "description": "Distributed, fault-tolerant web crawler for course catalogs — OnRamp Phase 1 assignment",
   "engines": {
     "node": ">=22"
   },
@@ -20,6 +20,7 @@
     "testserver": "tsx src/testserver/index.ts"
   },
   "dependencies": {
+    "bullmq": "^6.7.10",
     "cheerio": "^1.2.0",
     "fastify": "^5.1.0",
     "ioredis": "^5.4.2",
