@@ -1,6 +1,8 @@
 services:
   api:
-    build: .
+    build:
+      context: .
+      target: api
     command: node dist/api/index.js
     ports:
       - "${PORT:-3000}:3000"
@@ -17,8 +19,12 @@ services:
         condition: service_healthy
 
   worker:
-    build: .
+    build:
+      context: .
+      target: worker
     command: node dist/worker/index.js
+    # Chromium uses /dev/shm for rendering; Docker's 64 MB default makes it crash on big pages.
+    shm_size: "1gb"
     environment:
       NODE_ENV: ${NODE_ENV:-production}
       DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
@@ -50,6 +56,9 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Published on localhost so the host CLI and the integration tests can reach it.
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
