@@ -1,0 +1,79 @@
+/**
+ * The shapes shared by the crawler modules. No logic lives here.
+ */
+
+/** How a site's pages are downloaded: a plain HTTP request, or a headless browser that runs the page's JavaScript. */
+export type RenderMode = "static" | "browser";
+
+/**
+ * Everything that differs between sites, as data. One crawler reads one of
+ * these per site; adding a site means writing a new object, not new code.
+ */
+export interface SiteConfig {
+  /** Short id used on the command line and stored with every page ("aub"). */
+  id: string;
+  name: string;
+  /** Where a crawl starts (depth 0). */
+  startUrls: string[];
+  /** Domain limit: links to any other host are never followed. */
+  allowedHosts: string[];
+  /** Only paths starting with one of these are followed (keeps the crawl inside the catalog). */
+  allowedPathPrefixes: string[];
+  /** Paths starting with one of these are never followed (logins, old years). */
+  deniedPathPrefixes: string[];
+  /** Skip every URL that has a query string (?a=b). */
+  skipQueryUrls: boolean;
+  /** Lowercase the path when normalizing, for servers that ignore letter case. */
+  lowercasePath: boolean;
+  render: RenderMode;
+  /** Browser mode only: wait until this element exists before reading the page. */
+  waitForSelector?: string;
+  /** Give up on one request after this long. */
+  fetchTimeoutMs: number;
+  /** Politeness: at least this long between two requests to the site. */
+  minIntervalMs: number;
+  /** Where to read things from the page. M5 adds the content selectors. */
+  selectors: {
+    /** CSS selector for the page title; falls back to <title>. */
+    title: string;
+  };
+}
+
+/** One downloaded page, exactly as it came back. */
+export interface FetchResult {
+  /** The URL we asked for (normalized). Pages are stored under this URL. */
+  requestedUrl: string;
+  /** Where we ended up after redirects. */
+  finalUrl: string;
+  status: number;
+  contentType: string | null;
+  /** Kept now so M5 can skip unchanged pages on a re-crawl. */
+  etag: string | null;
+  lastModified: string | null;
+  body: string;
+  fetchedAt: Date;
+  durationMs: number;
+  mode: RenderMode;
+  redirects: number;
+}
+
+export interface PageLink {
+  /** Absolute URL, resolved against the page, not yet normalized. */
+  href: string;
+  text: string;
+}
+
+export interface ParsedPage {
+  title: string;
+  links: PageLink[];
+  /** Links ignored on purpose (empty, #anchor, mailto:, javascript:, unparsable). */
+  skippedLinks: number;
+  /** The page's own <meta name="robots"> instructions. */
+  metaRobots: { noindex: boolean; nofollow: boolean };
+}
+
+/** A URL waiting in the frontier, with how many clicks it is from a start URL. */
+export interface FrontierEntry {
+  url: string;
+  depth: number;
+}
