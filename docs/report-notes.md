@@ -8,8 +8,8 @@ Status markers: ✅ decided · 🟡 pending verification in M0 · ⬜ not starte
 
 ✅ **Theme: "How AI/CS is taught"** — two classes of sites:
 
-- **The Lebanese class:** AUB, LAU catalogs.
-- **The open-platform class:** OpenLearn, courses.harvard.edu (fallback: MIT OCW listing).
+- **The Lebanese class:** AUB (core), LAU (stretch extension).
+- **The world-university class:** Stanford, Yale. (Originally OpenLearn and courses.harvard.edu; both failed verification, see "Why these replacements" below and §7.)
 
 **Why:** Jihad teaches AI and writes AI curricula (AUB, Microsoft, G42, ZAKA, IOAI Team Lebanon). A dataset of how AI/CS is taught — from Lebanese universities to open online platforms — doubles as competitive intelligence for his own curriculum work, and the two-class structure enables cross-site questions in Phase 2 that a single-class theme cannot ask ("what AI diplomas exist in Lebanon vs online", "how do syllabi differ between a Lebanese university and an open platform"). He teaches at AUB, so he can sanity-check the extracted data against ground truth.
 
