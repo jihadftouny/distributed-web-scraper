@@ -19,6 +19,7 @@ export const aub: SiteConfig = {
   deniedPathPrefixes: [],
   skipQueryUrls: true,
   lowercasePath: true,
+  forceHttps: true,
   render: "static",
   fetchTimeoutMs: 30_000,
   minIntervalMs: 1_000,

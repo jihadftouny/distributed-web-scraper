@@ -17,6 +17,8 @@ export const yale: SiteConfig = {
   deniedPathPrefixes: [],
   skipQueryUrls: false,
   lowercasePath: false,
+  // Its menus link to http://catalog.yale.edu/...; without this, each such page would be crawled twice.
+  forceHttps: true,
   render: "static",
   fetchTimeoutMs: 30_000,
   minIntervalMs: 1_000,

@@ -25,6 +25,8 @@ export interface SiteConfig {
   skipQueryUrls: boolean;
   /** Lowercase the path when normalizing, for servers that ignore letter case. */
   lowercasePath: boolean;
+  /** Rewrite http:// links to https:// when normalizing (the site serves everything over https). */
+  forceHttps: boolean;
   render: RenderMode;
   /** Browser mode only: wait until this element exists before reading the page. */
   waitForSelector?: string;

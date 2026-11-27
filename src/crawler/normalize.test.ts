@@ -51,6 +51,12 @@ describe("normalizeUrl", () => {
     );
   });
 
+  it("upgrades http to https only when asked (Yale's menus link to http://)", () => {
+    expect(normalizeUrl("http://catalog.yale.edu/ycps/")).toBe("http://catalog.yale.edu/ycps/");
+    expect(normalizeUrl("http://catalog.yale.edu/ycps/", undefined, { forceHttps: true })).toBe("https://catalog.yale.edu/ycps/");
+    expect(normalizeUrl("http://catalog.yale.edu:80/ycps/", undefined, { forceHttps: true })).toBe("https://catalog.yale.edu/ycps/");
+  });
+
   it("drops credentials in the URL", () => {
     expect(normalizeUrl("https://user:secret@catalog.yale.edu/ycps/")).toBe("https://catalog.yale.edu/ycps/");
   });

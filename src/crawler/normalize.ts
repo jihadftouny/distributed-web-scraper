@@ -10,6 +10,8 @@
 export interface NormalizeOptions {
   /** For servers that ignore letter case in paths (AUB's SharePoint). */
   lowercasePath?: boolean;
+  /** Rewrite http:// to https:// (for sites that serve everything over https), so the same page isn't crawled under both. */
+  forceHttps?: boolean;
 }
 
 /** Query parameters that only track where a click came from; they never change the page. */
@@ -34,7 +36,7 @@ const TRACKING_PARAMS = new Set([
  * 2. Drop the #fragment: it only tells the browser where to scroll and is never
  *    sent to the server.
  * 3. Drop user:password@ (never keep credentials in a stored URL).
- * 4. Optionally lowercase the path.
+ * 4. Optionally upgrade http:// to https://, and lowercase the path.
  * 5. Remove tracking parameters and sort the rest, so ?b=2&a=1 and ?a=1&b=2
  *    are the same URL. An empty query loses its "?".
  */
@@ -54,6 +56,7 @@ export function normalizeUrl(
   url.hash = "";
   url.username = "";
   url.password = "";
+  if (options.forceHttps && url.protocol === "http:") url.protocol = "https:";
   if (options.lowercasePath) url.pathname = url.pathname.toLowerCase();
 
   const params = [...url.searchParams.entries()].filter(

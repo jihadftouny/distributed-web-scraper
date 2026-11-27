@@ -21,6 +21,7 @@ export const stanford: SiteConfig = {
   deniedPathPrefixes: ["/login", "/myprofile", "/browse"],
   skipQueryUrls: false,
   lowercasePath: false,
+  forceHttps: true,
   render: "browser",
   waitForSelector: "#searchResults",
   fetchTimeoutMs: 180_000,

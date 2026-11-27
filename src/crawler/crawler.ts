@@ -46,7 +46,7 @@ export function newCrawlStats(): CrawlStats {
  * robots.txt of a site we aren't crawling.
  */
 export async function admitUrl(rawUrl: string, ctx: CrawlContext, base?: string): Promise<string | null> {
-  const url = normalizeUrl(rawUrl, base, { lowercasePath: ctx.site.lowercasePath });
+  const url = normalizeUrl(rawUrl, base, { lowercasePath: ctx.site.lowercasePath, forceHttps: ctx.site.forceHttps });
   if (url === null) {
     ctx.stats.unparsable++;
     log.debug("not a crawlable URL", { rawUrl });
@@ -59,8 +59,10 @@ export async function admitUrl(rawUrl: string, ctx: CrawlContext, base?: string)
     return null;
   }
   if (!(await ctx.robots.isAllowed(url))) {
+    // debug, not info: refused URLs aren't marked seen, so the same menu link
+    // is refused again on every page. The end-of-crawl summary has the count.
     ctx.stats.robotsBlocked++;
-    log.info("robots.txt disallows; skipped", { url });
+    log.debug("robots.txt disallows; not queued", { url });
     return null;
   }
   return url;
