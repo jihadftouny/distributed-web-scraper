@@ -4,7 +4,11 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# The cache mount keeps downloaded packages between builds, so a build that
+# stalls and is restarted reuses what it already fetched. The fetch flags drop
+# a dead connection after 60 s and retry, instead of npm's default 5 minutes.
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --fetch-retries=5 --fetch-timeout=60000 --fetch-retry-mintimeout=10000 --fetch-retry-maxtimeout=60000
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
