@@ -32,6 +32,10 @@ services:
 
   db:
     image: postgres:17-alpine
+    # Published on localhost so the crawl CLI and tests on the host can reach it
+    # (DATABASE_URL in .env.example points here). Change DB_PORT if 5432 is taken.
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

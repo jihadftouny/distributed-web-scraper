@@ -40,10 +40,26 @@ npm test             # vitest unit tests
 npm run build        # compile TypeScript to dist/
 ```
 
+## Crawl one site from the command line (M1, single process)
+
+```bash
+docker compose up -d db                      # Postgres only, published on 127.0.0.1:5432
+npx playwright install --only-shell chromium # once: the headless browser for Stanford
+npm run crawl -- --site aub --max-pages 20 --max-depth 2
+npm run crawl -- --site yale --max-pages 5 --dry-run   # no database: pages are logged, not saved
+```
+
+Sites: `aub` (static HTML), `stanford` (headless browser), `yale` (static, 500+ pages). Each one is a settings object in `src/crawler/sites/`. Every URL is normalized, checked against the site's scope and its robots.txt before it is queued, and checked against robots.txt again right before it is fetched. Raw pages land in the `pages_raw` table, one row per URL. `LOG_LEVEL=debug` shows every decision.
+
+M1 keeps a simple per-process gap between requests to a site (1 s, 2 s for Stanford). It is a placeholder: M2 replaces it with a token bucket in Redis shared by all workers.
+
 ## Layout
 
 - `src/api/` — HTTP API (Fastify). Auth + endpoints arrive in M6.
 - `src/worker/` — crawl worker. Queue wiring arrives in M3.
-- `src/shared/` — config, and later the crawler core, storage and schemas.
+- `src/crawler/` — the crawler core: site settings, URL normalization, scope, robots.txt, parsing, the frontier, fetching, storage, and `crawlOne()` (everything that happens to one URL).
+- `src/cli/` — the `npm run crawl` command (single process, M1).
+- `src/shared/` — config, logger, database pool and migrations.
+- `test/fixtures/` — saved real pages and robots.txt files the unit tests run on.
 - `docs/decisions.md` — architecture decision records (one per main choice).
 - `docs/report-notes.md` — running notes the final report is assembled from.
