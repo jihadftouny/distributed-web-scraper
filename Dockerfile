@@ -56,8 +56,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # The browser itself. docker/browser-cache/ may hold the zip, downloaded on the
 # host with a resumable curl (see docker/browser-cache/README.md); then it is
 # installed from that file. Without it (CI), Playwright downloads it.
-COPY docker/browser-cache/ /tmp/browser-cache/
-RUN set -eu; \
+# A bind mount, not COPY: the 130 MB zip is only lent to this step, so it never
+# ends up in an image layer (deleting a copied file later doesn't shrink the image).
+RUN --mount=type=bind,source=docker/browser-cache,target=/tmp/browser-cache \
+    set -eu; \
     rev=$(node -p "require('playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').revision"); \
     ver=$(node -p "require('playwright-core/browsers.json').browsers.find(b => b.name === 'chromium-headless-shell').browserVersion"); \
     zip="/tmp/browser-cache/chrome-headless-shell-linux64-${ver}.zip"; \
@@ -69,8 +71,7 @@ RUN set -eu; \
       echo "no local zip for ${ver}: downloading with Playwright"; \
       node node_modules/playwright-core/cli.js install --only-shell chromium; \
     fi; \
-    chmod -R a+rX "${PLAYWRIGHT_BROWSERS_PATH}"; \
-    rm -rf /tmp/browser-cache
+    chmod -R a+rX "${PLAYWRIGHT_BROWSERS_PATH}"
 COPY --from=build /app/dist ./dist
 USER node
 CMD ["node", "dist/worker/index.js"]
