@@ -1,18 +1,156 @@
+import { hostname } from "node:os";
+
+import { UnrecoverableError, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 
+import { decideRetry } from "../crawler/backoff.js";
+import { crawlOne, newCrawlStats } from "../crawler/crawler.js";
+import { failureInfoOf } from "../crawler/retry.js";
+import { contextFor, createCrawlServices } from "../crawler/services.js";
+import { getSite } from "../crawler/sites/index.js";
+import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo, type CrawlJobData } from "../queue/crawlQueue.js";
+import { RedisFrontier } from "../queue/redisFrontier.js";
 import { loadConfig } from "../shared/config.js";
+import { createLogger, setLogLevel } from "../shared/logger.js";
 
+/**
+ * A crawl worker: one container, taking jobs (one URL each) from the queue
+ * and running crawlOne() on them. Stateless: everything it needs is in
+ * Redis and Postgres, so any number of copies can run
+ * (docker compose up --scale worker=4), and any of them can take over a job.
+ */
+
+const log = createLogger("worker");
 const config = loadConfig();
-const redis = new Redis(config.REDIS_URL);
+setLogLevel(config.LOG_LEVEL);
 
-async function main(): Promise<void> {
-  await redis.ping();
-  console.log(
-    `[worker] alive — connected to Redis, waiting for jobs (queue wiring arrives in M3)`,
-  );
+/**
+ * The ack and visibility timeout, BullMQ's way. Taking a job locks it for
+ * LOCK_MS; the worker renews the lock every LOCK_MS / 2 while it works.
+ * Finishing the job is the "ack". A worker that dies stops renewing; once the
+ * lock runs out, the stalled-job check (every STALLED_CHECK_MS, run by the
+ * other workers) puts the job back in the queue for someone else.
+ *
+ * - 30 s lock: long enough that a busy event loop never misses a renewal
+ *   (renewals are every 15 s), short enough that a killed worker's job is back
+ *   within about 30 to 45 s. A Stanford page that takes 3 minutes is fine: the
+ *   lock is renewed while it runs.
+ * - A job may stall twice; the third time it fails for good. A page that kills
+ *   its worker every time (say, it crashes the browser) shouldn't loop forever.
+ */
+const LOCK_MS = 30_000;
+const STALLED_CHECK_MS = 15_000;
+const MAX_STALLED = 2;
+const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? 4);
+const NAME = hostname();
+
+/** Thrown to the queue when a job should run again later; carries the delay decideRetry() chose. */
+class RetryLater extends Error {
+  constructor(
+    readonly retryDelayMs: number,
+    reason: string,
+  ) {
+    super(reason);
+    this.name = "RetryLater";
+  }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+const services = await createCrawlServices(config);
+// BullMQ needs connections that retry forever (maxRetriesPerRequest: null):
+// a worker should wait out a Redis restart, not crash.
+const queueConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+const workerConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+const queue = createCrawlQueue(queueConnection);
+const stats = newCrawlStats();
+const crawls = new Map<string, CrawlInfo>();
+
+async function crawlInfo(crawlId: string): Promise<CrawlInfo | null> {
+  const cached = crawls.get(crawlId);
+  if (cached) return cached;
+  const info = await loadCrawlInfo(services.redis, crawlId);
+  if (info) crawls.set(crawlId, info);
+  return info;
+}
+
+async function markFailed(job: Job<CrawlJobData>, reason: string): Promise<void> {
+  await services.redis.sadd(crawlKeys(job.data.crawlId).failed, job.data.url);
+  log.warn("job failed for good", { jobId: job.id, url: job.data.url, attempts: job.attemptsMade + 1, reason });
+}
+
+async function processJob(job: Job<CrawlJobData>): Promise<void> {
+  const { crawlId, siteId, url, depth } = job.data;
+  // attemptsStarted counts every start, including restarts after a dead worker;
+  // attemptsMade only counts failed attempts.
+  const recovering = job.attemptsStarted > 1;
+  log.info("job started", { jobId: job.id, url, depth, attempt: job.attemptsMade + 1, started: job.attemptsStarted, recovering });
+
+  const crawl = await crawlInfo(crawlId);
+  const site = getSite(siteId);
+  if (!crawl || !site) {
+    const reason = !crawl ? `crawl ${crawlId} not found in Redis` : `unknown site ${siteId}`;
+    await markFailed(job, reason);
+    throw new UnrecoverableError(reason);
+  }
+
+  const frontier = new RedisFrontier(services.redis, queue, crawl, { recovering });
+  const ctx = contextFor(services, site, frontier, stats);
+  try {
+    await crawlOne({ url, depth }, ctx);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const info = failureInfoOf(error);
+    if (info === null) {
+      // A bug, not the site: retrying would only repeat it.
+      log.error("unexpected error", { jobId: job.id, url, error, stack: error instanceof Error ? error.stack : undefined });
+      await markFailed(job, `unexpected error: ${message}`);
+      throw new UnrecoverableError(`unexpected error: ${message}`);
+    }
+    const decision = decideRetry(info, job.attemptsMade + 1, ctx.retryPolicy);
+    if (!decision.retry) {
+      await markFailed(job, decision.reason);
+      throw new UnrecoverableError(`${decision.reason} (last error: ${message})`);
+    }
+    log.info("will retry", { jobId: job.id, url, reason: decision.reason });
+    throw new RetryLater(decision.delayMs, `${decision.reason} (last error: ${message})`);
+  }
+  // A set: if this job runs again (its worker died just after this line), the URL is still counted once.
+  await services.redis.sadd(crawlKeys(crawlId).done, url);
+  log.info("job done", { jobId: job.id, url });
+}
+
+const worker = new Worker<CrawlJobData>(CRAWL_QUEUE, processJob, {
+  connection: workerConnection,
+  name: NAME,
+  concurrency: CONCURRENCY,
+  lockDuration: LOCK_MS,
+  stalledInterval: STALLED_CHECK_MS,
+  maxStalledCount: MAX_STALLED,
+  settings: {
+    // The "decided" backoff: the delay decideRetry() put on the error.
+    backoffStrategy: (_attemptsMade, _type, err) => (err instanceof RetryLater ? err.retryDelayMs : 1_000),
+  },
 });
+
+worker.on("ready", () => log.info("waiting for jobs", { name: NAME, concurrency: CONCURRENCY, lockMs: LOCK_MS, stalledCheckMs: STALLED_CHECK_MS, maxStalled: MAX_STALLED }));
+worker.on("stalled", (jobId) => log.warn("job stalled (its worker stopped renewing the lock); back in the queue", { jobId }));
+worker.on("failed", (job, error) => {
+  if (!job) return;
+  const final = error.name === "UnrecoverableError" || job.attemptsMade >= (job.opts.attempts ?? 1) || /stalled more than/i.test(error.message);
+  if (final) {
+    // Also covers a job that stalled too often: its processor never ran to the end. SADD makes repeats harmless.
+    void services.redis.sadd(crawlKeys(job.data.crawlId).failed, job.data.url);
+  }
+});
+worker.on("error", (error) => log.error("worker error", { error }));
+
+async function shutdown(signal: string): Promise<void> {
+  log.info("stopping: finishing active jobs first", { signal });
+  await worker.close();
+  await queue.close();
+  await services.close();
+  queueConnection.disconnect();
+  workerConnection.disconnect();
+  log.info("stopped", { ...stats });
+  process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void shutdown(signal));
