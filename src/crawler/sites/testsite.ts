@@ -6,7 +6,7 @@ import type { SiteConfig } from "../types.js";
  * site. Its address differs between the host (localhost) and the compose
  * network (testserver), hence a function of the base URL.
  */
-export function testSite(baseUrl: string, minIntervalMs: number): SiteConfig {
+export function testSite(baseUrl: string, minIntervalMs: number, fetchTimeoutMs = 5_000): SiteConfig {
   const base = new URL(baseUrl);
   return {
     id: "testsite",
@@ -19,7 +19,8 @@ export function testSite(baseUrl: string, minIntervalMs: number): SiteConfig {
     lowercasePath: false,
     forceHttps: false,
     render: "static",
-    fetchTimeoutMs: 10_000,
+    // Short, so the timeout scenario (M4) runs in seconds, not minutes.
+    fetchTimeoutMs,
     minIntervalMs,
     selectors: { title: "title" },
   };

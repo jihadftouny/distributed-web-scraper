@@ -14,6 +14,15 @@ const log = createLogger("testserver");
  * to its children n*fanout+1..n*fanout+fanout, up to `pages` pages. Every
  * request is recorded with its arrival time, so a test can check how fast the
  * crawler really hit the site.
+ *
+ * Failures on demand (M4), counted per path, so a URL can fail N times and
+ * then work:
+ *   /scenario/timeout/<id>?times=2&hangMs=15000   no answer for hangMs (longer than the crawler waits), N times
+ *   /scenario/throttle/<id>?times=2&retryAfter=3  429 with Retry-After, N times
+ *   /scenario/flaky/<id>?times=2&status=503        that status, N times
+ *   /scenario/always-fail/<id>?status=500          that status, every time
+ *   any page: ?delay=<ms>                          answers after a delay
+ * After its N failures a scenario URL answers 200 with a small page.
  */
 export interface TestServerOptions {
   port?: number;
@@ -46,6 +55,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   const fanout = options.fanout ?? 10;
   const latencyMs = options.latencyMs ?? 0;
   let records: RequestRecord[] = [];
+  /** Requests seen per scenario path, to fail the first N. */
+  let scenarioHits = new Map<string, number>();
 
   const server = createServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
@@ -63,6 +74,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     if (path === "/__requests") return sendJson(res, records);
     if (path === "/__reset") {
       records = [];
+      scenarioHits = new Map();
       return sendJson(res, { reset: true });
     }
 
@@ -71,6 +83,11 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
 
     if (path === "/robots.txt") return sendText(res, 200, "User-agent: *\nDisallow: /__\nAllow: /\n");
     if (latencyMs > 0) await sleep(latencyMs);
+    const delay = Number(url.searchParams.get("delay") ?? 0);
+    if (delay > 0) await sleep(delay);
+
+    const scenario = /^\/scenario\/(timeout|throttle|flaky|always-fail)\/[\w-]+$/.exec(path);
+    if (scenario) return handleScenario(scenario[1]!, path, url.searchParams, res);
 
     if (path === "/") return sendHtml(res, 200, pageHtml(0, "Test site home", childrenOf(0, pages, fanout)));
     const match = /^\/page\/(\d+)$/.exec(path);
@@ -79,6 +96,31 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       if (n >= 1 && n <= pages) return sendHtml(res, 200, pageHtml(n, `Test page ${n}`, childrenOf(n, pages, fanout)));
     }
     return sendHtml(res, 404, pageHtml(-1, "Not found", []));
+  }
+
+  async function handleScenario(kind: string, path: string, params: URLSearchParams, res: ServerResponse): Promise<void> {
+    const hit = (scenarioHits.get(path) ?? 0) + 1;
+    scenarioHits.set(path, hit);
+    const times = Number(params.get("times") ?? 2);
+    const failing = kind === "always-fail" || hit <= times;
+    log.info("scenario", { kind, path, hit, failing });
+    if (!failing) return sendHtml(res, 200, pageHtml(-1, `Scenario ${path} recovered on request ${hit}`, []));
+
+    switch (kind) {
+      case "timeout":
+        // Say nothing for longer than the crawler waits; it gives up (a network timeout).
+        await sleep(Number(params.get("hangMs") ?? 15_000));
+        if (!res.destroyed) sendHtml(res, 200, pageHtml(-1, "Too late", []));
+        return;
+      case "throttle":
+        res.writeHead(429, { "content-type": "text/plain", "retry-after": params.get("retryAfter") ?? "3" });
+        res.end("Too Many Requests");
+        return;
+      default: {
+        const status = Number(params.get("status") ?? (kind === "flaky" ? 503 : 500));
+        sendHtml(res, status, pageHtml(-1, `Scenario ${kind} failing with ${status}`, []));
+      }
+    }
   }
 
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, resolve));
