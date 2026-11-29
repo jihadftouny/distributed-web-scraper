@@ -69,3 +69,39 @@ I'm already familiar with it. It loses on fit:
 - **Phase 2 (RAG):** stay in Node and call the embeddings and LLM APIs
   directly. Only if a library exists only in Python, add a small separate
   Python service that the Node app calls.
+
+---
+
+# ADR-002: Database — PostgreSQL
+
+Date: 2026-11-29
+Status: accepted
+
+## Context
+
+The crawler saves every page it fetches. Later it keeps cleaned versions of
+each page and the links between pages, and the API needs real full-text
+search. Several workers write at the same time. Phase 2 builds on this data.
+
+## Decision
+
+PostgreSQL.
+
+1. **The data is connected.** Each page has versions and links to other
+   pages. In a relational database those are tables pointing at each other
+   through keys, and the database keeps them consistent.
+2. **The course's rule:** PostgreSQL is the default, and any extra database
+   has to earn its place, because each one adds syncing, backups and
+   monitoring.
+3. **Built-in full-text search,** used through a normal SQL query. The rubric
+   asks for a real index, not `LIKE '%term%'`.
+
+## Alternatives considered (and why rejected)
+
+- **MongoDB.** My first instinct, because a page's content is semi-structured.
+  Rejected because versions and links connect pages, and I'd have to rebuild
+  those connections myself.
+
+## Consequences
+
+- Table shapes are decided up front and changed through migrations.
