@@ -105,3 +105,43 @@ PostgreSQL.
 ## Consequences
 
 - Table shapes are decided up front and changed through migrations.
+
+# ADR-003: Job queue — BullMQ on Redis
+
+Date: 2026-11-30
+Status: accepted
+
+## Context
+
+Step 1 crawls one URL at a time in one process. Its waiting URLs and its
+seen-set live in that process's memory: if it crashes, both are gone, and a
+second copy has its own memory, so it would crawl everything again. Step 2
+puts a queue in the middle and runs the workers as separate containers. What
+I need from the queue: hand out jobs in order (FIFO), give each job to one
+free worker, and get a job back when the worker holding it dies (Step 3).
+
+## Decision
+
+BullMQ, on Redis.
+
+1. **Redis is already in the system.** The shared seen-set lives in Redis
+   (and later the shared rate limit), so BullMQ adds no new server.
+2. **It works inside Node,** as a library the workers use directly.
+3. **The simplest option** that does what we need.
+
+## Alternatives considered (and why rejected)
+
+- **RabbitMQ.** It does basically the same thing here, but it needs a
+  separate server built only for passing messages. That's something new to
+  run and learn, and the deadline is close.
+- **Kafka.** Not meant for this task: it's built for "this happened" events
+  that many readers read, while our jobs are work to be done once. It's also
+  another system to run.
+
+## Consequences
+
+- Redis now holds the jobs as well as the shared seen-set. It keeps them in
+  memory and can also write them to disk; how much we can afford to lose is a
+  setting.
+- The workers stay stateless: everything shared lives in Redis or Postgres,
+  so adding a container needs no code change.
