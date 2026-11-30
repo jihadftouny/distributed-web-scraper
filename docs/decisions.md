@@ -145,3 +145,39 @@ BullMQ, on Redis.
   setting.
 - The workers stay stateless: everything shared lives in Redis or Postgres,
   so adding a container needs no code change.
+
+# ADR-004: When a job counts as done, and saves that are safe to repeat
+
+Date: 2026-11-30
+Status: accepted
+
+## Context
+
+Step 3: a worker is killed in the middle of a job. Depending on when the
+queue counts the job as done, the job is either lost or run a second time.
+The brief says jobs may run more than once, and nothing may be lost or
+duplicated.
+
+## Decision
+
+1. **A job counts as done after the save,** so a job whose worker dies is
+   never lost. The price is that a job can run twice: the worker can die
+   after the save but before it says "done".
+2. **So every save is safe to repeat.** The URL is UNIQUE, and a second save
+   of the same URL updates the row (`ON CONFLICT (url) DO UPDATE`). A crash
+   duplicate rewrites the same content, and a later crawl refreshes it:
+   one row either way.
+
+## Alternatives considered (and why rejected)
+
+- **Done when a worker takes the job.** A job never runs twice, but a worker
+  that dies mid-job takes the job with it: it's lost, with no error anywhere.
+- **`ON CONFLICT DO NOTHING`.** Also one row, but the first download is kept
+  forever: a later crawl could never refresh the page. The database can't
+  tell a crash duplicate from next week's fresh copy.
+
+## Consequences
+
+- A killed job may fetch its page twice: duplicate work, not duplicate data.
+- The page row holds the latest download; older versions are kept by the
+  versioning step (M5).
