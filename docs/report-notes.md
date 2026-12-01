@@ -42,7 +42,7 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 - **Images:** one Debian base (`node:22-bookworm-slim`) for api and worker; Alpine was rejected because Playwright's Chromium needs glibc. The worker image is **1.28 GB because it carries Chromium**; the api image has no browser. Each worker container gets 1 GB of shared memory for the browser (Docker's 64 MB default makes it crash on big pages). The Dockerfile follows the Session 11 checklist (manifests copied first, `npm ci`, multi-stage, `.dockerignore`, slim base, `USER node`). ⬜ Two gaps to close before submission: no digest pin on the base images, no memory or CPU limits in compose.
 
 **The life of a URL, including retries** (the flowchart's steps):
-1. **Found** on a page, or given as a start URL. Normalized (and upgraded to https where the site's config says so).
+1. **Found** on a page, or given as a start URL. **Normalized** into one standard form, so the seen-set never counts two spellings of one page as two pages: relative links resolved, scheme and host lowercased, the `#fragment` dropped, tracking parameters removed and the rest sorted, http upgraded to https where the site's config says so. AUB's paths are lowercased too: its SharePoint server serves `/Pages/` and `/pages/` as the same page (checked Nov 27). A pure function, unit-tested on plain strings.
 2. **Scope**, then **robots.txt**. Scope comes first, so we never download the robots.txt of a site we aren't crawling. Out of scope or disallowed: dropped and counted.
 3. **Admitted** by one Redis script in a single step: already seen? room under the page limit? then add it. Too deep (past the crawl's maximum depth): refused before asking Redis.
 4. **Queued** as one job per URL, holding the crawl id, the site, the URL and its depth. The job's id is made from the crawl id and the URL, so the queue refuses a second job for the same URL in the same crawl.
@@ -86,7 +86,7 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jihad's words.
 - ✅ **ADR-001, Language:** TypeScript on Node.js; Python rejected.
 - ✅ **ADR-002, Database:** PostgreSQL; MongoDB rejected.
-- ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered).
+- ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered). ⬜ Open since Nov 30: a stronger reject line for RabbitMQ ("its extra feature, copying one message to several queues, is something our crawl doesn't need"), Jihad's yes or no.
 - ✅ **ADR-004, Done after the save, saves safe to repeat:** `ON CONFLICT (url) DO UPDATE`; "done when taken" and `DO NOTHING` rejected.
 - ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
 - ⬜ **ADR-006, Failures** (to write after the Step 4 walkthrough): retry with exponential backoff and jitter (Jihad's ceiling: 1 minute), Retry-After honoured with every worker on that site pausing, 4 attempts, a 30 s default timeout, failed jobs kept in the queue's own failed set; a table of our own rejected as beyond what the brief asks. Open: the cap on Retry-After.
