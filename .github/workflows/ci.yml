@@ -9,8 +9,8 @@ jobs:
   lint-test-build:
     runs-on: ubuntu-latest
 
-    # The integration tests run against real Redis and Postgres. REQUIRE_INTEGRATION
-    # makes a missing service fail the run, instead of quietly skipping those tests.
+    # The integration tests run against real Redis, Postgres and a headless Chromium.
+    # REQUIRE_INTEGRATION makes a missing one fail the run, instead of quietly skipping those tests.
     services:
       redis:
         image: redis:7-alpine
@@ -38,6 +38,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # The browser path's integration test (ADR-007: every redirect hop checked) needs Chromium.
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run lint
       - run: npm run build
       - run: npm test
