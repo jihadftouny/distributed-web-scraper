@@ -38,6 +38,22 @@ export async function postgresAvailable(): Promise<boolean> {
   }
 }
 
+/**
+ * The headless browser (Playwright's Chromium). Locally it is skipped when no
+ * browser is installed; CI installs one and REQUIRE_INTEGRATION makes a
+ * missing browser a failure.
+ */
+export async function browserAvailable(): Promise<boolean> {
+  try {
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({ headless: true });
+    await browser.close();
+    return true;
+  } catch {
+    return note("Chromium", "playwright install --only-shell chromium");
+  }
+}
+
 function note(service: string, url: string): boolean {
   if (required) throw new Error(`${service} is required (REQUIRE_INTEGRATION=1) but not reachable at ${url}`);
   console.warn(`[integration] ${service} not reachable at ${url}: tests skipped (start it with: docker compose up -d)`);
