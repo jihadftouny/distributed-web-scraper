@@ -181,3 +181,45 @@ duplicated.
 - A killed job may fetch its page twice: duplicate work, not duplicate data.
 - The page row holds the latest download; older versions are kept by the
   versioning step (M5).
+
+# ADR-005: Shared per-site rate limit: a token bucket in Redis
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+Step 1's polite wait (the gap between two requests to one site) lives in the
+memory of the program that crawls. With one program that's correct. With four
+workers, each keeps its own gap, nobody sees the others', and the site gets
+four times the limit. The brief: with 8 workers and a limit of 1 request a
+second, the site must still get at most 1 a second in total, not 8. Measured
+(8 fetchers, a limit of 4 a second): each keeping its own gap, 44.06 requests
+a second; one shared bucket, 3.80. The limit is a promise to the site, so it
+has to be counted in one place that every worker sees. It's the same reason
+the seen-set moved to Redis in Step 2.
+
+## Decision
+
+One token bucket per site in Redis. Every worker asks the same bucket before
+every request, and the check and the take run as one script, so two workers
+can't spend the same token: Redis runs one script at a time, like the
+seen-set's check-and-add.
+
+## Alternatives considered (and why rejected)
+
+- **Split the limit between the workers** (each waits 4 seconds when there
+  are 4 of them). Every worker would have to know how many workers there are:
+  `--scale worker=8` would double the limit until every setting changed. It
+  breaks the rule from Step 2 that scaling needs no code change.
+- **One dispatcher process that hands out turns.** One more thing to build,
+  run and keep alive. If it stops, every worker stops, and every request waits
+  for a trip to it first. Redis is already in the system.
+
+## Consequences
+
+- Redis must be up for anything to be fetched (it already holds the queue and
+  the seen-set).
+- More workers can't beat one site's limit (ADR-001): they help across sites
+  and with the work that isn't a request, so the benchmark's speedup stops
+  growing at the limit.
