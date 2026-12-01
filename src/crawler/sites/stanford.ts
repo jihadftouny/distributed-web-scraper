@@ -31,5 +31,24 @@ export const stanford: SiteConfig = {
   waitForSelector: "#footerStripe",
   fetchTimeoutMs: 180_000,
   minIntervalMs: 2_000,
-  selectors: { title: "title" },
+  selectors: {
+    title: "title",
+    content: "#searchResults",
+    remove: [
+      // A long description or instructor list comes twice: a short copy shown
+      // and the full one hidden until "more" is clicked. Keep the full one.
+      '[id^="shortDescription_"]',
+      '[id^="shortInstructors_"]',
+      // Script toggles ("more instructors", "Schedule for CS 24"): not content, no destination.
+      'a[href="#"]',
+    ],
+  },
+  // ADR-010: one course is one document, identified by its course code.
+  courses: {
+    item: ".searchResult, .searchResult-noBorder",
+    courseCode: ".courseNumber",
+    title: ".courseTitle",
+    // A subject code, a space, a number with optional letters: "CS 106A", "MS&E 252", "CS 100BACE".
+    courseCodePattern: /^[A-Z][A-Z0-9&]* \d+[A-Z0-9]*$/,
+  },
 };

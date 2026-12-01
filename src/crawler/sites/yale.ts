@@ -22,6 +22,12 @@ export const yale: SiteConfig = {
   render: "static",
   fetchTimeoutMs: 30_000,
   minIntervalMs: 1_000,
-  // <title> reads "Page < Yale University"; the <h1> is the clean page name.
-  selectors: { title: "h1" },
+  selectors: {
+    // <title> reads "Page < Yale University"; the page's own <h1> is the clean
+    // page name. Inside #content: the first <h1> on the page is the edition's
+    // name in the site header ("Yale College Programs of Study 2026–2027"),
+    // the same on every page.
+    title: "#content h1",
+    content: "#content",
+  },
 };
