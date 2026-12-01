@@ -12,7 +12,7 @@ export interface RetryPolicy {
   maxAttempts: number;
   /** Wait before the 2nd attempt; doubles for every attempt after that. */
   baseDelayMs: number;
-  /** The doubling stops here. */
+  /** The doubling stops here (1 minute by default: ADR-006). */
   maxDelayMs: number;
   /** A Retry-After longer than this isn't waited out; the attempt fails instead. */
   maxRetryAfterMs: number;
@@ -21,7 +21,7 @@ export interface RetryPolicy {
 export const DEFAULT_RETRY_POLICY: RetryPolicy = {
   maxAttempts: 4,
   baseDelayMs: 1_000,
-  maxDelayMs: 30_000,
+  maxDelayMs: 60_000,
   maxRetryAfterMs: 120_000,
 };
 
