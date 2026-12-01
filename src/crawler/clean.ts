@@ -187,7 +187,7 @@ function push(blocks: Block[], block: Block): void {
  * <th> isn't required: many real data tables (SharePoint's among them) use
  * only <td>.
  */
-export function isDataTable($: cheerio.CheerioAPI, table: Element): boolean {
+export function isDataTable($: cheerio.CheerioAPI, table: AnyNode): boolean {
   const role = ($(table).attr("role") ?? "").toLowerCase();
   if (role === "presentation" || role === "none") return false;
   if ($(table).find("table").length > 0) return false;

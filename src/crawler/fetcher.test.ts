@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withBaseHref } from "./fetcher.js";
+import { conditionalHeaders, withBaseHref } from "./fetcher.js";
 
 describe("withBaseHref (a page that arrived under another address)", () => {
   it("adds <base> right after <head>, so relative links resolve against the real address", () => {
@@ -26,5 +26,20 @@ describe("withBaseHref (a page that arrived under another address)", () => {
     expect(withBaseHref("<head></head>", 'https://a.test/?a=1&b="2"')).toBe(
       '<head><base href="https://a.test/?a=1&amp;b=&quot;2&quot;"></head>',
     );
+  });
+});
+
+describe("conditionalHeaders (ADR-008: ask for the page only if it changed)", () => {
+  it("sends back the saved ETag and Last-Modified", () => {
+    expect(conditionalHeaders({ etag: '"abc"', lastModified: "Tue, 01 Dec 2026 10:00:00 GMT" })).toEqual({
+      "if-none-match": '"abc"',
+      "if-modified-since": "Tue, 01 Dec 2026 10:00:00 GMT",
+    });
+  });
+
+  it("only what was saved; nothing without a saved copy", () => {
+    expect(conditionalHeaders({ etag: null, lastModified: "Tue, 01 Dec 2026 10:00:00 GMT" })).toEqual({ "if-modified-since": "Tue, 01 Dec 2026 10:00:00 GMT" });
+    expect(conditionalHeaders({ etag: 'W/"x"', lastModified: null })).toEqual({ "if-none-match": 'W/"x"' });
+    expect(conditionalHeaders(null)).toEqual({});
   });
 });

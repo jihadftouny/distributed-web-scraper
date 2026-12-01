@@ -1,14 +1,8 @@
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
-import type { FetchResult, RenderMode } from "./types.js";
+import type { FetchResult, RenderMode, Validators } from "./types.js";
 
 const log = createLogger("store");
-
-/** What a site sent to tell later visits whether the page changed (ADR-008). */
-export interface Validators {
-  etag: string | null;
-  lastModified: string | null;
-}
 
 /** Where raw pages go. The crawler only knows this interface, so a dry run can swap the database out. */
 export interface PageStore {

@@ -76,7 +76,7 @@ export interface FetchResult {
   finalUrl: string;
   status: number;
   contentType: string | null;
-  /** Kept now so M5 can skip unchanged pages on a re-crawl. */
+  /** Sent back on the next visit (If-None-Match, If-Modified-Since): ADR-008. */
   etag: string | null;
   lastModified: string | null;
   /** The Retry-After header, as sent (seconds or an HTTP date), for 429 and 503 answers. */
@@ -86,6 +86,12 @@ export interface FetchResult {
   durationMs: number;
   mode: RenderMode;
   redirects: number;
+}
+
+/** What a site sent to tell later visits whether the page changed (ADR-008). */
+export interface Validators {
+  etag: string | null;
+  lastModified: string | null;
 }
 
 export interface PageLink {

@@ -5,6 +5,7 @@ import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
 import { DEFAULT_RETRY_POLICY } from "./backoff.js";
 import type { CrawlContext, CrawlStats } from "./crawler.js";
+import { DryRunDocumentStore, PgDocumentStore, type DocumentStore } from "./documentStore.js";
 import { BrowserRenderer, httpGetText } from "./fetcher.js";
 import type { Frontier } from "./frontier.js";
 import { RedisTokenBucket, type RateLimiter } from "./ratelimit.js";
@@ -26,6 +27,7 @@ export interface CrawlServices {
   limiter: RateLimiter;
   renderer: BrowserRenderer;
   store: PageStore;
+  documents: DocumentStore;
   robotsFor(site: SiteConfig): RobotsCache;
   close(): Promise<void>;
 }
@@ -37,12 +39,15 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
 
   let pool: Pool | undefined;
   let store: PageStore;
+  let documents: DocumentStore;
   if (options.dryRun) {
     store = new DryRunPageStore();
+    documents = new DryRunDocumentStore();
   } else {
     pool = createPool(config.DATABASE_URL);
     await runMigrations(pool);
     store = new PgPageStore(pool);
+    documents = new PgDocumentStore(pool);
   }
 
   const robotsBySite = new Map<string, RobotsCache>();
@@ -70,6 +75,7 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
     limiter,
     renderer,
     store,
+    documents,
     robotsFor,
     close: async () => {
       await renderer.close();
@@ -91,6 +97,7 @@ export function contextFor(services: CrawlServices, site: SiteConfig, frontier: 
     retryPolicy: DEFAULT_RETRY_POLICY,
     renderer: services.renderer,
     store: services.store,
+    documents: services.documents,
     stats,
   };
 }
