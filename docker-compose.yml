@@ -1,37 +1,73 @@
+# Settings every app container shares. Database and Redis addresses are the
+# compose service names, fixed on purpose: the host's .env (copied from
+# .env.example) points at localhost, which inside a container is the container.
+x-app-env: &app-env
+  NODE_ENV: ${NODE_ENV:-production}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgres://postgres:postgres@db:5432/scraper
+  REDIS_URL: redis://redis:6379
+  USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: ftouny@outlook.com)}"
+  # The local test site, as the containers reach it.
+  TEST_SITE_URL: http://testserver:4100
+  TEST_SITE_INTERVAL_MS: ${TEST_SITE_INTERVAL_MS:-200}
+  TEST_SITE_TIMEOUT_MS: ${TEST_SITE_TIMEOUT_MS:-5000}
+
 services:
   api:
-    build: .
+    build:
+      context: .
+      target: api
     command: node dist/api/index.js
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
+      <<: *app-env
       PORT: 3000
-      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}"
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
 
+  # Stateless crawl workers: scale with `docker compose up -d --scale worker=4`.
   worker:
-    build: .
+    build:
+      context: .
+      target: worker
     command: node dist/worker/index.js
+    # Chromium uses /dev/shm for rendering; Docker's 64 MB default makes it crash on big pages.
+    shm_size: "1gb"
     environment:
-      NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: ${DATABASE_URL:-postgres://postgres:postgres@db:5432/scraper}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
-      USER_AGENT: "${USER_AGENT:-FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: jihad@ftouny.com)}"
+      <<: *app-env
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
+
+  # The local test site: rate-limit proof, failure scenarios, benchmark.
+  # Same image as the api (it has no browser). Published on localhost so the
+  # host can read what it received (/__requests).
+  testserver:
+    build:
+      context: .
+      target: api
+    command: node dist/testserver/index.js
+    ports:
+      - "127.0.0.1:${TEST_SERVER_HOST_PORT:-4100}:4100"
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TEST_SERVER_PORT: 4100
+      TEST_SERVER_PAGES: ${TEST_SERVER_PAGES:-600}
+      TEST_SERVER_LATENCY_MS: ${TEST_SERVER_LATENCY_MS:-0}
 
   db:
     image: postgres:17-alpine
+    # Published on localhost so the crawl CLI and tests on the host can reach it
+    # (DATABASE_URL in .env.example points here). Change DB_PORT if 5432 is taken.
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -46,6 +82,14 @@ services:
 
   redis:
     image: redis:7-alpine
+    # The queue and the dead-letter queue live here: keep them across a restart.
+    # appendonly writes every change to disk (fsync once a second), on a volume.
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    # Published on localhost so the host CLI and the integration tests can reach it.
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -54,3 +98,4 @@ services:
 
 volumes:
   pgdata:
+  redisdata:

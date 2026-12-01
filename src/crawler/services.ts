@@ -1,0 +1,96 @@
+import { Redis } from "ioredis";
+
+import type { AppConfig } from "../shared/config.js";
+import { createPool, runMigrations, type Pool } from "../shared/db.js";
+import { createLogger } from "../shared/logger.js";
+import { DEFAULT_RETRY_POLICY } from "./backoff.js";
+import type { CrawlContext, CrawlStats } from "./crawler.js";
+import { BrowserRenderer, httpGetText } from "./fetcher.js";
+import type { Frontier } from "./frontier.js";
+import { RedisTokenBucket, type RateLimiter } from "./ratelimit.js";
+import { RobotsCache } from "./robots.js";
+import { DryRunPageStore, PgPageStore, type PageStore } from "./store.js";
+import type { SiteConfig } from "./types.js";
+
+const log = createLogger("services");
+
+/**
+ * The long-lived pieces one process needs to crawl: Redis (rate limit), the
+ * headless browser, the page store, a robots.txt cache per site. Created once
+ * per process and shared by every page it crawls; the CLI and the worker both
+ * build them here, so they can't drift apart.
+ */
+export interface CrawlServices {
+  config: AppConfig;
+  redis: Redis;
+  limiter: RateLimiter;
+  renderer: BrowserRenderer;
+  store: PageStore;
+  robotsFor(site: SiteConfig): RobotsCache;
+  close(): Promise<void>;
+}
+
+export async function createCrawlServices(config: AppConfig, options: { dryRun?: boolean } = {}): Promise<CrawlServices> {
+  const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 3 });
+  const limiter = new RedisTokenBucket(redis);
+  const renderer = new BrowserRenderer(config.USER_AGENT);
+
+  let pool: Pool | undefined;
+  let store: PageStore;
+  if (options.dryRun) {
+    store = new DryRunPageStore();
+  } else {
+    pool = createPool(config.DATABASE_URL);
+    await runMigrations(pool);
+    store = new PgPageStore(pool);
+  }
+
+  const robotsBySite = new Map<string, RobotsCache>();
+  const robotsFor = (site: SiteConfig): RobotsCache => {
+    let cache = robotsBySite.get(site.id);
+    if (!cache) {
+      cache = new RobotsCache({
+        userAgent: config.USER_AGENT,
+        timeoutMs: site.fetchTimeoutMs,
+        httpGet: httpGetText,
+        // robots.txt is a request to the site too, so it waits its turn like a page.
+        beforeRequest: async (url) => {
+          await limiter.waitTurn(new URL(url).host, site.minIntervalMs);
+        },
+      });
+      robotsBySite.set(site.id, cache);
+    }
+    return cache;
+  };
+
+  log.info("ready", { dryRun: options.dryRun ?? false });
+  return {
+    config,
+    redis,
+    limiter,
+    renderer,
+    store,
+    robotsFor,
+    close: async () => {
+      await renderer.close();
+      await pool?.end();
+      redis.disconnect();
+      log.info("closed");
+    },
+  };
+}
+
+/** Everything crawlOne() needs for one site, from the shared services and this crawl's frontier. */
+export function contextFor(services: CrawlServices, site: SiteConfig, frontier: Frontier, stats: CrawlStats): CrawlContext {
+  return {
+    site,
+    userAgent: services.config.USER_AGENT,
+    frontier,
+    robots: services.robotsFor(site),
+    limiter: services.limiter,
+    retryPolicy: DEFAULT_RETRY_POLICY,
+    renderer: services.renderer,
+    store: services.store,
+    stats,
+  };
+}

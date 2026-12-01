@@ -8,6 +8,27 @@ on:
 jobs:
   lint-test-build:
     runs-on: ubuntu-latest
+
+    # The integration tests run against real Redis and Postgres. REQUIRE_INTEGRATION
+    # makes a missing service fail the run, instead of quietly skipping those tests.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 12
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: scraper
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      REQUIRE_INTEGRATION: "1"
+      REDIS_URL: redis://localhost:6379
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/scraper
+
     steps:
       - uses: actions/checkout@v4
 
@@ -18,7 +39,8 @@ jobs:
 
       - run: npm ci
       - run: npm run lint
+      - run: npm run build
       - run: npm test
 
-      - name: Build container image
+      - name: Build container images (api and worker targets)
         run: docker compose build

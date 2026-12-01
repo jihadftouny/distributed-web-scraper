@@ -1,80 +1,175 @@
-# Report notes — Phase 1 Distributed Web Scraper
+# Report notes: Phase 1 Distributed Web Scraper
 
-Working notes for the report (15 pts). Sections follow the brief's required structure. Entries are written as decisions happen, in Jihad's words where possible; M9 assembles the PDF from this file. This file moves into the project repo as `docs/report-notes.md` at M0.
+Working notes for the report (15 points). The sections follow the brief's "Report and video" list, in its order. The report PDF is assembled from this file.
 
-Status markers: ✅ decided · 🟡 pending verification in M0 · ⬜ not started.
+**How this file is kept**
+- **One place per fact.** A point lives in the section it belongs to and nowhere else; other sections point to it.
+- **Final decisions only.** When a decision changes, the entry is rewritten in its final form. An earlier pick appears only as a rejected alternative, with its reason.
+- **Decisions live in `docs/decisions.md`.** §5 lists each ADR in one line and never copies its text.
+- **This file is public** (the repo is public): nothing private goes in it.
+
+Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that settles it is named).
 
 ## 1. Theme and the three sites
 
-✅ **Theme: "How AI/CS is taught"** — two classes of sites:
+✅ **Theme: "How AI/CS is taught"**, in two classes of sites:
+- **The Lebanese class:** AUB (core), LAU (stretch extension, only after the core is done).
+- **The world-university class:** Stanford, Yale.
 
-- **The Lebanese class:** AUB (core), LAU (stretch extension).
-- **The world-university class:** Stanford, Yale. (Originally OpenLearn and courses.harvard.edu; both failed verification, see "Why these replacements" below and §7.)
+**Why:** Jihad teaches AI and writes AI curricula (AUB, Microsoft, G42, ZAKA, IOAI Team Lebanon). A dataset of how AI/CS is taught doubles as competitive intelligence for his own curriculum work. The two classes allow cross-site questions in Phase 2 that a single class can't ask ("what AI diplomas exist in Lebanon vs abroad", "how do syllabi differ between a Lebanese and a world university"). He teaches at AUB, so he can check the extracted data against ground truth.
 
-**Why:** Jihad teaches AI and writes AI curricula (AUB, Microsoft, G42, ZAKA, IOAI Team Lebanon). A dataset of how AI/CS is taught — from Lebanese universities to open online platforms — doubles as competitive intelligence for his own curriculum work, and the two-class structure enables cross-site questions in Phase 2 that a single-class theme cannot ask ("what AI diplomas exist in Lebanon vs online", "how do syllabi differ between a Lebanese university and an open platform"). He teaches at AUB, so he can sanity-check the extracted data against ground truth.
-
-**The sites (final, Nov 24): three core + one planned extension.** Scope was debated openly: five sites (incl. USJ) → USJ dropped (French-language catalog; Jihad doesn't speak French, so he cannot sanity-check the extracted data) → LAU deferred to a stretch extension after the core is done. Result: the three required technical slots are covered by the core sites, and LAU is added at the end as a live demonstration that "add a site = config + selectors" is true.
-
-| Slot | Site | Requirement it fills | Status |
+| Slot | Site | Brief's requirement | Status |
 |---|---|---|---|
-| A | AUB catalog | Mostly static HTML | ✅ locked + verified: reachable, server-rendered (86KB raw HTML with real catalog content), robots allows page paths. Note: `Disallow: /*?*/` → crawler must never fetch query-string URLs on AUB |
-| B | Stanford ExploreCourses (`explorecourses.stanford.edu`) | JS-rendered content | ✅ locked + verified: search returns a 796-byte JS shell with zero results in raw HTML; reachable. No robots.txt (404) → all paths allowed by convention |
-| C | Yale catalog (`catalog.yale.edu`, CourseLeaf) | Pagination, 500+ pages | ✅ locked + verified: reachable, robots clean (only admin/internal paths disallowed), thousands of server-rendered course pages; CourseLeaf pagination (`content.php?catoid=…&pageno=…`) mapped at crawl time |
-| ext | LAU catalog | Extension site, Lebanese class — added only after the core is complete | 🟡 robots/ToS checked when the extension starts |
+| A | AUB catalog (`www.aub.edu`, catalogue 2026-27) | Mostly static HTML | ✅ server-rendered pages with real catalog content; config `render: "static"` |
+| B | Stanford ExploreCourses (`explorecourses.stanford.edu`) | Content rendered by JavaScript | ✅ a search page first returns a reload script (796 bytes, zero results in the raw HTML); the courses exist only after it runs; config `render: "browser"` |
+| C | Yale catalog (`catalog.yale.edu`, CourseLeaf) | Pagination or infinite scroll, with 500+ pages | ✅ thousands of server-rendered course pages. Yale has **no pagination**: the 500+ pages are reached through sections and sub-pages. The instructor confirmed this counts (Nov 29): site C is about load on the queue and the workers. |
+| ext | LAU catalog | Extension site, Lebanese class | 🟡 robots.txt and terms checked when the extension starts |
 
-**Why these replacements:** courses.harvard.edu failed verification (TLS serves a `my.harvard.edu` cert → auth-gated app, banned by the brief) and OpenLearn is unreachable from Jihad's machine (network-level block) — see §7. Stanford and Yale keep the two-class theme intact and arguably sharpen it: Lebanese universities vs world universities.
+**How the sites were chosen (Nov 24):** five candidates were narrowed openly. USJ was dropped (French-language catalog: data Jihad can't check is data he shouldn't ship). LAU moved to a stretch extension, added at the end to show that "add a site = config + selectors" is true. courses.harvard.edu and OpenLearn failed verification and were replaced by Stanford and Yale (§7), which keep the two classes and sharpen them: Lebanese universities vs world universities.
 
-**Why AUB anchors the Lebanese class:** English-language catalog (see the English-only decision below), Jihad teaches there and can verify the data, public server-rendered pages.
+✅ **Diplomas and certificates are a slice, not the spine.** A `credential_type` field (degree course, professional diploma, certificate, short course) plus continuing-education pages. Bootcamp-only sites are tens of pages, so they can't fill slot C's 500+.
 
-✅ **Diplomas/certificates are a slice, not the spine.** A `credential_type` field (degree course / professional diploma / certificate / short course) plus continuing-education pages (e.g., AUB continuing education, Saylor certificates). Bootcamp-only sites (ZAKA, SE Factory) are tens of pages — they cannot fill slot C's 500+ pages, so diplomas enter as a data dimension, not as standalone sites.
+✅ **English only.** All crawled content, the report and the video are English: parsing stays deterministic (no language detection), documents stay comparable across sites, and it matches the course's working language.
 
-✅ **English only.** All crawled content, the report, and the video are English. Why: keeps Phase 1 parsing deterministic (no language-detection step), keeps documents comparable across sites, matches the course's working language. Consequence: USJ is out entirely (French-language catalog, and Jihad doesn't speak French — data he can't sanity-check is data he shouldn't ship).
+## 2. Architecture diagram and the life of a URL
 
-## 2. Architecture diagram and URL-life flowchart
+⬜ **Draw both** (report draft, Thursday). The content below is decided and built.
 
-⬜ Draw after M3 (queue + workers exist). Containers: api, worker (scalable), Postgres, Redis, test-server. Flowchart: seed URL → dedupe/seen-set → robots check → rate-limit token → fetch (static or Playwright per site config) → raw store → clean → validate → version → links.
+**Containers** (`docker-compose.yml`): `api`, `worker` (scaled with `--scale worker=N`, no code change), `db` (Postgres 17), `redis` (Redis 7), `testserver` (the local test site that fails on demand).
+- **Redis** holds the shared state: the job queue (BullMQ); each crawl's limits, seen-set, and done and failed sets; one token bucket per site. It writes to a volume with the append-only file, so the queue and the failed jobs survive a Redis restart (up to about a second of writes can be lost: fsync once a second).
+- **Postgres** holds the pages (§4).
+- **Workers are stateless:** nothing the other workers need lives in a worker's memory. Every container runs the same image with the same settings, so scaling is only "run more copies". Each worker runs up to 4 jobs at once: most of a job is waiting (the site, the rate limit), so one thread takes turns between them.
+- **Images:** one Debian base (`node:22-bookworm-slim`) for api and worker; Alpine was rejected because Playwright's Chromium needs glibc. The worker image is **1.28 GB because it carries Chromium**; the api image has no browser. Each worker container gets 1 GB of shared memory for the browser (Docker's 64 MB default makes it crash on big pages). The Dockerfile follows the Session 11 checklist (manifests copied first, `npm ci`, multi-stage, `.dockerignore`, slim base, `USER node`). **Browser memory, his point (Dec 1):** one browser per worker, and each job opens its own session (a private tab) in it, so the open tabs are capped by the jobs a worker runs at once (`WORKER_CONCURRENCY`, 4); more tabs would need more memory, so the cap is the balance between speed and memory. ⬜ Two gaps to close before submission: no digest pin on the base images, no memory or CPU limits in compose (the limit is what keeps a worker's browser from taking the whole machine).
 
-## 3. Sequence diagram: worker crash and recovery
+**The life of a URL, including retries** (the flowchart's steps):
+1. **Found** on a page, or given as a start URL. **Normalized** into one standard form, so the seen-set never counts two spellings of one page as two pages: relative links resolved, scheme and host lowercased, the `#fragment` dropped, tracking parameters removed and the rest sorted, http upgraded to https where the site's config says so. AUB's paths are lowercased too: its SharePoint server serves `/Pages/` and `/pages/` as the same page (checked Nov 27). A pure function, unit-tested on plain strings.
+2. **Scope**, then **robots.txt**. Scope comes first, so we never download the robots.txt of a site we aren't crawling. Out of scope or disallowed: dropped and counted.
+3. **Admitted** by one Redis script in a single step: already seen? room under the page limit? then add it. Too deep (past the crawl's maximum depth): refused before asking Redis.
+4. **Queued** as one job per URL, holding the crawl id, the site, the URL and its depth. The job's id is made from the crawl id and the URL, so the queue refuses a second job for the same URL in the same crawl.
+5. **Taken** by a free worker, which locks it (30 s, renewed every 15 s while it works).
+6. **robots.txt checked again**, right before the fetch.
+7. **A token from the site's bucket** (§6 shows why the limit must be shared). No token: "come back in n ms", wait, ask again.
+8. **Fetched** plainly or in the headless browser, as the site's config says. Every request has a timeout: 30 s for AUB and Yale, 180 s for Stanford, 5 s for the test site.
+9. **A temporary failure** (a timeout, a connection error, 429, 408 or any 5xx) goes to the retry rules: the wait doubles each attempt with a random part (about 0.5 to 1 s, then 1 to 2 s, then 2 to 4 s), or the site's Retry-After if that's longer. A 429 with Retry-After pauses that site for **every** worker. The job waits in the queue's "delayed" state, not on a worker. Any other 4xx (404, 403) is the page's real answer: saved, not retried. A bug in our code fails at once, never retried.
+10. **After the 4th failed attempt**, the job stays in the queue's failed set (the dead-letter queue) with its URL, last error and attempt count. An admin can send it back with fresh attempts (`npm run dlq -- retry <jobId>`); it keeps the same job id.
+11. **Saved** (one row per URL; §4), then its links go back to step 1.
+12. **Done:** the job counts as done after the save (the ack), and the URL joins the crawl's done set. The crawl is finished when done + failed reaches admitted.
 
-⬜ Draw after M4. Scenario: worker killed mid-job (docker kill) → queue visibility timeout → job redelivered → idempotent write → no loss, no duplicate.
+## 3. Sequence diagram: a worker crashes mid-job, and the job is recovered
+
+⬜ **Draw it** (report draft, Thursday). The sequence, as built and measured (§6):
+1. `docker kill` stops the worker at once, with no clean-up, like a real crash. Its jobs stay "active" in Redis.
+2. Nobody renews their locks. The queue can't see a dead worker; **it sees a lock that wasn't renewed.** After at most 30 s, the lock runs out.
+3. Within the next 15 s, another worker's stalled check finds an active job with no lock and puts it back in the queue. A job that stalls a third time fails for good (`maxStalledCount` = 2): a URL that keeps crashing workers must not crash the others.
+4. A free worker takes it and runs the whole job again: robots.txt (it may have changed), its turn in the rate limit, the fetch.
+5. The rerun re-adds the page's links even if they're already on the seen-set: the dead worker may have marked a link seen and died before queuing its job. The queue ignores the jobs it already holds (same job id).
+6. The save updates the same row (`ON CONFLICT (url) DO UPDATE`), and the job is acked.
+
+**Why a 30-second lock:** a slow page isn't the danger, because the worker keeps renewing its lock while it waits on the network (an `await` leaves the thread free). The danger of a short lock (5 s) is a **busy** thread, such as a big page to parse, missing a renewal: the lock runs out on a live job and a second worker takes it. A long lock (5 min) would leave a dead worker's jobs waiting 5 minutes. 30 s, renewed every 15 s, leaves room for a busy moment and brings a dead worker's jobs back in under a minute.
+
+**Naming:** a queue's "visibility timeout" is BullMQ's lock (`lockDuration`), and the "ack" is the job function returning after the save.
 
 ## 4. Data model, including versioning
 
-⬜ After M5. Tables: pages_raw, documents, document_versions, links, crawls, dlq_jobs, users. Versioning: content-hash + ETag/Last-Modified change detection; new version on change; removed flag, never delete.
+✅ **Built: `pages_raw`**, one row per normalized URL: `url` (UNIQUE, so a second save updates instead of duplicating), `site`, `final_url` (where redirects ended), `status_code`, `content_type`, `etag`, `last_modified`, `html`, `bytes`, `render_mode` (`static` or `browser`), `fetched_at`, `duration_ms`. Created by a migration under a Postgres advisory lock, so several containers starting at once run it exactly once.
 
-## 5. Technology choices, with rejected alternatives
+✅ **Crawl state is in Redis, not in tables:** each crawl's id, limits, seen-set, and done and failed sets (§2). The dead-letter queue is the queue's own failed set, not a table (ADR-006, §5).
 
-Decisions land here as they are made (each also gets a `docs/decisions.md` entry in the repo):
+⬜ **Versioning and the cleaned data** (Step 5b, Wednesday): cleaned documents as blocks (title, headings, paragraphs, lists, tables); schema validation with logged rejections; tables as the extra content type; the links table (source page, target URL, link text); a new version when a re-crawl changes a page, old versions kept, pages that disappear marked removed, never deleted; foreign keys indexed (Postgres doesn't do it for you).
+- Open call: **the content hash.** Jihad's lean: hash the raw HTML, to skip cleaning work when nothing changed. Evidence against using it alone: the saved AUB page carries the time it was served, so a raw-HTML hash would likely change on every crawl.
+- Open call: **what one Stanford document is.** A search page shows "1 - 10 of 93 results", and no course has its own link.
 
-- **Language:** ⬜ M0 decision conversation — Node/TypeScript (recommended) vs Python.
-- **Queue:** ⬜ M3 — BullMQ vs RabbitMQ.
-- **Database:** ⬜ M5 — Postgres (relational + JSONB + tsvector FTS) vs SQLite+separate search.
-- **Rate limiter:** ⬜ M2 — Redis Lua token bucket vs per-worker delay (the wrong answer; document why it fails the 8-workers-1-req/s test).
+⬜ **Users and roles** (Step 5c): the table behind admin and viewer.
 
-## 6. Fault tolerance and scaling benchmark
+## 5. Technology choices, each with one rejected alternative
 
-⬜ After M4 (failure scenarios) and M8 (1/2/4-worker benchmark, chart, plateau explanation).
+Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jihad's words.
+- ✅ **ADR-001, Language:** TypeScript on Node.js; Python rejected.
+- ✅ **ADR-002, Database:** PostgreSQL; MongoDB rejected.
+- ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered). ⬜ Open since Nov 30: a stronger reject line for RabbitMQ ("its extra feature, copying one message to several queues, is something our crawl doesn't need"), Jihad's yes or no.
+- ✅ **ADR-004, Done after the save, saves safe to repeat:** `ON CONFLICT (url) DO UPDATE`; "done when taken" and `DO NOTHING` rejected.
+- ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
+- ✅ **ADR-006, Failures:** a 30 s default timeout; retry only what can pass; exponential backoff with jitter (ceiling 1 minute); Retry-After honoured for every worker on that site (capped at 2 minutes); 4 attempts, then the queue's own failed set. 2 attempts and a table of our own rejected.
+- ✅ **ADR-007, JavaScript pages:** a browser setting per site; wait for one element the real page has; redirects on the browser path checked on every hop with the plain fetch's check. A browser for every page, detecting per page, the page's "loaded" signal and checking the final address afterwards rejected.
 
-## 7. Compliance: robots.txt, ToS, rate limits per site
+**How the decisions were made (Jihad, Dec 1: show the thought process in the report).** Each decision followed the same order: his own call and reasoning first, then the options, then the decision. Twice the first call changed once its catch was clear, and the ADR keeps the first pick as the rejected alternative with the reason: ADR-004, `DO NOTHING` (picked "to save processing") switched to `DO UPDATE` once it was clear a later crawl could never refresh the row; ADR-007, the page's "loaded" signal (picked because waiting for an element looked like "too much fixing") switched to waiting for one element once it was clear the signal fires for Stanford's empty wrapper and the element is one line in the same per-site settings. ADR-006's attempts went from 2 to 4 the same way.
+- ⬜ **Step 5b, versioning** (Wednesday): the calls in §4.
+- ⬜ **Step 5c, API and auth** (Thursday): a real full-text index (never `LIKE '%term%'`), the two roles, keyset paging, and the API framework (the stub uses Fastify with no decision recorded; the course and the final project use Express).
+- ⬜ **Step 5d, UI** (Thursday): the framework, whether the UI gets its own container, what the dashboard shows.
+- 🟡 **Smaller choices made in the code, to confirm or record:** Playwright for the browser (the brief's example); Cheerio as the HTML parser (the brief bans regex); one Debian base image (§2).
 
-✅ **Coursera — evaluated and rejected (Nov 24).** Coursera's robots.txt *allows* course pages (`/courses` pagination pages 1–5 explicitly allowed, only `-perf`/`-noperf` variants disallowed). But its Terms of Use (effective Jan 1, 2026) state users are not allowed to "visit or use our Services for any form of content, data, or text scraping (including but not limited to screen scraping, web harvesting, or web data extracting) through manual, mechanical, or automated means including by the use of bots". The brief: "if the terms forbid crawling, pick another site." **Lesson for the report: robots.txt permitting ≠ permission — ToS is the other half of compliance, and both must be checked.** Sources: coursera.org/robots.txt, coursera.org/about/terms.
+## 6. Fault tolerance and the scaling benchmark
 
-✅ **Class Central — rejected (Nov 24).** robots.txt fetch returned HTTP 403 (bot protection). The brief bans bypassing bot detection.
+**Why the rate limit must be shared** (the failure ADR-005 fixes). Step 1's polite wait lives in each worker's memory, so four workers each keep their own gap and the site gets four times the limit. Measured Nov 27 (`npm run prove:rate`: 8 fetchers, a limit of 4 a second, 24 requests, arrival times taken by the server):
 
-🟡 **Verification pass 1 (Nov 24, run from Jihad's machine — the environment the crawler will actually run in):**
-- **AUB: PASS.** Reachable, server-rendered, robots allows page paths. `Disallow: /*?*/` → no query-string URLs (URL normalization must drop/refuse them for AUB). Local quirk: Windows curl needs `--ssl-no-revoke` (CRL server unreachable) — check Node fetch behavior in M1.
-- **courses.harvard.edu: FAIL.** TLS handshake serves a cert for `my.harvard.edu` (Amazon-issued) → the hostname fronts an auth-gated app; the brief bans crawling behind logins. Out.
-- **OpenLearn: FAIL.** TCP connect to 443 fails repeatedly from Jihad's machine while external fetch services reach it fine → network-level block (ISP or OU firewall). A crawler that can't reach its site isn't a crawler. Out.
-- **MIT OCW:** reachable, robots `Allow: /` + sitemap. Course *pages* static, but `/search/` listing is a verified JS shell → candidate for slot B, not C.
-- **Stanford ExploreCourses:** reachable; homepage server-rendered but `/search?q=…` returns a 796-byte JS shell → candidate for slot B. robots.txt check pending.
-- **Yale catalog:** reachable, robots clean (admin paths only disallowed), CourseLeaf with thousands of course pages → candidate for slot C.
-- **OER Commons: FAIL.** robots.txt returns 403 (bot protection) → out per the brief.
-- **Lesson for the report:** verify reachability, robots and rendering *from the machine that will run the crawler*, before writing any code. Two of three original picks failed for reasons no amount of code would fix. The environment is part of the system.
+| | Shared bucket | Each keeps its own gap |
+|---|---|---|
+| Requests per second | 3.80 | 44.06 |
+| Most in any 1 s | 4 | 24 |
+| Smallest gap | 246 ms | 0 ms |
 
-**Verification pass 2 (Nov 24) — final three sites locked:**
-- **Stanford ExploreCourses:** no robots.txt (404) → all paths allowed by convention. ToS (stanford.edu/site/terms.html) read in full: no anti-scraping clause; the relevant clause restricts *republishing* ("may not copy, reproduce, retransmit, distribute, publish") — we store extracted facts (titles, codes, schedules) for a private educational tool, we don't republish content. Personal, non-commercial use fits the assignment.
-- **Yale catalog:** robots clean. No site-wide ToS page found (`yale.edu/terms` returns empty) → robots.txt is the governing document, and it only disallows admin/internal paths.
-- **AUB:** no ToS page found at `aub.edu.lb/terms` → robots.txt governs; path-based catalog pages allowed.
-- Environment ready: Docker 29.4.2 + Compose v5.1.3 present; gh personal profile (`jihadftouny`) authenticated with repo+workflow scopes.
+Honest scope: the proof runs 8 fetchers in one process, each with its own Redis connection, as separate workers would have. Step 1's private gap was never run in four containers. A test against real Redis sends 8 requests for one token at the same instant: exactly one gets it. A CLI crawl of 15 test pages at a 200 ms gap: the smallest gap the server saw was 215 ms.
 
-**Rate limits + User-Agent (to finalize in M1 config):** descriptive UA with contact (`FtounyCourseCrawler/0.1 (+repo URL; contact: jihad@ftouny.com)`); default 1 req/s per domain, per-site overrides in config. LAU's checks run when the extension starts.
+**Jitter, Jihad's point:** the shared bucket already lets only one request per gap reach a site, so retries that come back at the same moment still can't hit it together. Jitter is kept because the brief requires it, and it spreads out the retries' requests to the bucket. It matters most where clients share no limiter.
+
+**The brief's failure scenarios** (`npm run prove:failures`, all at once against the local test site; all PASS in both runs, Nov 27):
+
+| Scenario | Ended | Attempts | Waits between the site's requests: laptop run (3 worker processes) | Container run (4 worker containers) |
+|---|---|---|---|---|
+| 2a. Timeout twice, then it works | completed | 3 | 7.1 s, 6.7 s (5 s timeout + backoff) | 6.8 s, 6.4 s |
+| 2b. Times out every time | dead-letter queue | 4 | 5.9 s, 7.0 s, 7.3 s | 8.1 s, 6.6 s, 8.8 s |
+| 3. 429 with Retry-After: 3, twice | completed | 3 | 3.1 s, 3.4 s | 3.4 s, 3.8 s |
+| 4. Always 500 | dead-letter queue | 4 | 1.0 s, 1.8 s, 3.9 s (the doubling, with jitter) | 7.3 s, 1.2 s, 2.5 s |
+| Dead-letter retry: 503 five times, then an admin retry | dead-letter queue, then completed | 4, then 2 more requests | not listed | 3.8 s, 4.3 s, 3.6 s |
+
+- Scenario 4's first wait in the container run (7.3 s against a backoff of about 1 s) is scenario 3's Retry-After pausing the whole test site for every worker, as designed.
+- `npm run dlq -- list` showed both dead letters with URL, 4 attempts, failure time and last error.
+- After the admin retry the site got exactly 2 more requests (its 5th failure, then the success), because the retry starts with fresh attempts.
+
+**A worker killed mid-job** (scenario 1; the sequence is in §3):
+
+| Run | Setup | Killed | Admitted / done / failed | Rows | Killed jobs done again | Fetched twice |
+|---|---|---|---|---|---|---|
+| Nov 27 | 4 worker containers, 60 test pages (each answers after 1.5 s) | 1 worker holding 4 jobs | 60 / 60 / 0 | 60, all distinct URLs | 51 to 52 s after the kill | 2 of 4 |
+| Nov 30 | 2 worker containers, 40 test pages (same test site) | 1 worker holding 4 jobs | 40 / 40 / 0 | 40, for 40 distinct URLs | 37 to 38 s after the kill | 3 of 4 |
+
+- **What proves it:** nothing lost = done equals admitted, with failed at 0 (done is a set, so a job that ran twice still counts once). Nothing saved twice = rows equal distinct URLs equal admitted.
+- **Duplicate work, not duplicate data.** The brief says "nothing is lost or duplicated", yet killed pages reached the site twice. The second fetch is the rerun; its save updated the same row. Avoiding the second fetch would cost a check on every job to save one fetch after a crash.
+- Recovery time = the 30 s lock running out + up to 15 s for the next stalled check + the page itself and its turn in the rate limit.
+
+**Other runs** (✅ measured):
+- Nov 30, 2 worker containers, real AUB crawl: 20 admitted, 20 done, 0 failed in 24 s (50 pages a minute); jobs split 13 and 7; 20 rows for 20 distinct URLs.
+- Nov 27, 2 worker processes on the laptop, 40 test pages at a 100 ms gap: 6 s; jobs split 23 and 17; the site got 40 requests for 40 different pages, never closer than 100 ms; 40 rows.
+- Nov 27, live, 5 pages each: AUB (one real HTTP 500, retried once, then 200); Yale (52 links refused by robots.txt); Stanford 2 pages in 39 s. In containers, two workers each rendered one Stanford page (home page 11.1 s, a search page about 25 s).
+- Tests: 76 passing, including the integration tests against real Redis, Postgres and BullMQ (Dec 1). ⬜ CI runs for the first time at the push.
+
+**Known limits** (say them in the report):
+- Stanford is slow on its side: pages took from 13 s to over 3 minutes on Nov 27. On the same connection, Google and AUB sent their first byte in about 1 s, while Stanford took about 2 s to connect and about 4 s more even for a 1.4 KB static icon. On the browser path the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.
+- **Future work** (Jihad's idea, beyond the brief): stop retrying a URL that failed in two or three crawls at separate times ("it's clearly broken"). Each new crawl already tries every URL again, because the job id includes the crawl id.
+
+⬜ **Scaling benchmark** (Thursday, after the full crawl starts): the same 500+ pages with 1, 2 and 4 workers, on the local test site (not Stanford); time and pages per minute in a chart. Expected: the speedup stops growing at the shared per-site rate limit (ADR-001, ADR-005). More workers help across sites and with the work that isn't a request, never past one site's limit.
+
+## 7. Compliance: robots.txt, terms of service and rate limits for each site
+
+| Site | robots.txt | Terms of service | Rate limit (gap between requests) |
+|---|---|---|---|
+| AUB | Allows the catalog paths; `Disallow: /*?*/`. We skip **every** URL with a query string, stricter than robots.txt. | No terms page found (`aub.edu.lb/terms`): robots.txt governs. | 1 s |
+| Stanford | None (404): every path allowed by convention. Login and profile pages are never followed; `/browse` (older years only) and `/about` (site information) are skipped. | stanford.edu/site/terms.html, read in full: no anti-scraping clause. Its clause restricts republishing ("may not copy, reproduce, retransmit, distribute, publish"); we store extracted facts (titles, codes, schedules) for a private educational tool. | 2 s, gentler because the site is slow |
+| Yale | Clean: only admin and internal paths disallowed. Menu links on http are upgraded to https. | No site-wide terms page found (`yale.edu/terms` is empty): robots.txt governs. | 1 s |
+
+✅ **How robots.txt is honoured:** checked twice, when a link is found and again right before its own fetch, mainly for compliance (the rules may change during a crawl). A disallowed URL is skipped; the crawl goes on. A robots.txt `Crawl-delay` longer than the site's gap wins. An unreachable robots.txt is retried after 60 s instead of blocking the site for the whole run; good rules refresh after 24 h.
+
+✅ **User-Agent with a contact:** `FtounyCourseCrawler/0.1 (+https://github.com/jihadftouny/distributed-web-scraper; contact: ftouny@outlook.com)`.
+
+✅ **The rate limit is per site and shared by all workers** (ADR-005, §6). It counts one request per page: on the browser path, the files the browser loads with a page (scripts, styles) aren't counted separately.
+
+🟡 **The browser path follows redirects without the scope and robots.txt checks** (found Nov 29). The plain fetch follows redirects by hand and checks both before every hop; the browser follows them itself and only reports where it ended. Decided Dec 1 (ADR-007): the same check runs on every hop inside the browser, before the request goes out. To verify: the code and a test proving a redirect to a disallowed address is blocked.
+
+⬜ **Republishing the export** (report draft, Thursday): the repo is public and the sample export (100+ cleaned documents per site) goes in it. Confirm each site's terms allow that; if a site's terms don't, keep its export out and say so in the report.
+
+**Sites rejected for compliance or reachability (Nov 24):**
+- **Coursera:** robots.txt allows course pages, but its Terms of Use forbid "any form of content, data, or text scraping ... through manual, mechanical, or automated means". The brief: if the terms forbid crawling, pick another site. **Lesson: robots.txt allowing it is not permission; the terms are the other half.**
+- **Class Central, OER Commons:** robots.txt answered 403 (bot protection). The brief bans bypassing bot detection.
+- **courses.harvard.edu:** its TLS certificate is for `my.harvard.edu`, an app behind a login. The brief bans crawling behind logins.
+- **OpenLearn:** unreachable from the machine that runs the crawler (connections to port 443 fail), while outside services reach it.
+- **Lesson:** verify reachability, robots.txt and rendering from the machine that will run the crawler, before writing any code. Two of the three original picks failed for reasons no code would fix.

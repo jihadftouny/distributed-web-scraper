@@ -1,0 +1,2725 @@
+
+
+
+
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en" lang="en">
+<head>
+<meta http-equiv="X-UA-Compatible" content="IE=8" />
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<title>Stanford University Explore Courses</title>
+<link rel="shortcut icon" href="favicon.ico"/>
+<link rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700,300italic,400italic,600italic,700italic" />
+<link rel="stylesheet" href="https://explorecourses.stanford.edu/css/crsearch.css.optimized.432d26bfd847cc7b.css" type="text/css"  />
+<script type="text/javascript">
+// Ensure a long-lived cookie indicating JavaScript is enabled
+(function() {
+  try {
+    document.cookie = 'jsenabled=1; path=/; max-age=2147483647; SameSite=Lax';
+  } catch (e) { /* no-op */ }
+})();
+</script>
+<script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/prototype/1.7.0.0/prototype.js"></script> 
+<script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/scriptaculous/1.9.0/scriptaculous.js"></script> 
+		
+		<script type="text/javascript">
+		function flip(detailsBoxId)
+		{
+			if(document.getElementById(detailsBoxId).style.display == 'none') Effect.BlindDown(detailsBoxId);
+			else Effect.BlindUp(detailsBoxId);
+			return undefined;
+		}
+		</script>
+</head>
+<body id="mainpage">
+  
+  
+
+<!--  HEADER  -->
+
+	<div id="header">
+	  <div class="wrap">
+		<div id="topNav">
+			<div id="adminNav">&nbsp;</div>
+			<a href="https://explorecourses.stanford.edu/about">About</a> |
+			
+				
+					<a href="https://bulletin.stanford.edu/">University Bulletin</a>
+				
+				
+			
+			|
+			
+				
+					<a href="https://explorecourses.stanford.edu/login?redirect=https%3A%2F%2Fexplorecourses.stanford.edu%2Fmyprofile">Sign in</a>
+				
+				
+			
+		</div>
+		<div id="logo">
+			<a href="/"><img src="https://explorecourses.stanford.edu/images/stanford-white.f5b5e52b436b2da0.png" alt="Stanford University"  /></a>
+		</div>
+		<div id="sitename">
+			<div id="bulletintext">
+				<a href="/" style="font-family: inherit; line-height: 1em;">Bulletin<small style="font-family: inherit; line-height: 1.4em;">ExploreCourses</small></a>
+			</div>
+		</div>
+	  </div>
+	</div>
+
+
+
+  <!--  MAIN PAGE CONTAINER  -->
+  <div id="container">	
+	  
+	  <!--  SEARCH / NAV BAR -->
+	  <div id="topRow">
+	    
+	    
+	
+		<table id="years">
+	      <tr>
+	      
+	      
+	      	
+	        
+	        	<td><a href="https://explorecourses.stanford.edu/browse?academicYear=20222023">2022-2023</a></td>
+	        
+	      
+	      
+	      
+	      	
+	        
+	        	<td><a href="https://explorecourses.stanford.edu/browse?academicYear=20232024">2023-2024</a></td>
+	        
+	      
+	      
+	      
+	      	
+	        
+	        	<td><a href="https://explorecourses.stanford.edu/browse?academicYear=20242025">2024-2025</a></td>
+	        
+	      
+	      
+	      
+	      	
+	        
+	        	<td><a href="https://explorecourses.stanford.edu/browse?academicYear=20252026">2025-2026</a></td>
+	        
+	      
+	      
+	      
+	      	
+	        	<td class="selected"><a href="#" onclick="return false;">2026-2027</a></td>
+	        
+	        
+	      
+	      
+	      </tr>
+	    </table>
+	
+	    
+	    <table id="topControls">
+	      <tr>
+	      	<td class="left"></td>
+	        <td class="content" id="searchbox">
+	    	  
+
+<form id="coursesearch" method="get" action="search" onsubmit="addCollapsed();">
+  <div>
+  	
+  		
+		    <input type="hidden" name="view" value="catalog"/>
+		
+		
+	
+	
+	<input type="hidden" name="filter-coursestatus-Active" value="on" />
+	
+    <input type="hidden" name="page" value="0" />
+    <input type="hidden" name="catalog" value="" />
+    <input type="hidden" name="academicYear" value="" />
+    <input class="inputBox" onfocus="searchFocus()" onblur="searchBlur()" type="text" title="search" value=""  name="q" id="search_courses_input" alt="Search Courses" />
+    <input type="hidden" name="collapse" id="collapsedFiltersSearch" value="" />
+    <input id="submit" type="submit" value="go" />
+  </div>
+</form>
+
+<script type="text/javascript">
+input = document.getElementById('search_courses_input');
+var defaultText = 'course name, instructor, title, or keyword...';
+
+searchFocus = function()
+{
+	if (input.value == defaultText)
+	{
+		input.value = '';
+	}
+};
+
+searchBlur = function()
+{
+	if (input.value == '')
+	{
+		input.value = defaultText;
+	}
+};
+
+searchBlur();
+
+addCollapsed = function()
+{
+	document.getElementById('collapsedFiltersSearch').value = collapsed;
+};
+</script>
+	        </td>
+	        <td class="right"></td>
+	         <td class="spacer">&nbsp;</td>
+	        <td id="bubbles"></td>
+	      </tr>
+	    </table>
+	  </div>
+
+		
+	
+	
+	
+	
+	
+	
+	  
+	<!--  RESULTS HEADER -->
+	<div id="resultsHeader">
+	 	<div class="resultsSummary">
+	 	  <h1 class="searchTerm">Browse by Subject</h1>
+		</div>
+	</div>
+	
+	<div id="mainContent">
+		<div class="departmentsContainer">
+		
+			<h2 class="schoolName">Department of Athletics, Physical Education and Recreation</h2>
+			<ul title="Department of Athletics, Physical Education and Recreation departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ATHLETIC&filter-departmentcode-ATHLETIC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Athletics and Club Sports (ATHLETIC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HORSE&filter-departmentcode-HORSE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Horse (HORSE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KIN&filter-departmentcode-KIN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Kinesiology (KIN)
+					</a></li>
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="Department of Athletics, Physical Education and Recreation departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OUTDOOR&filter-departmentcode-OUTDOOR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Outdoor Education (OUTDOOR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PHYSWELL&filter-departmentcode-PHYSWELL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Physical Wellness (PHYSWELL)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Doerr School of Sustainability</h2>
+			<ul title="Doerr School of Sustainability departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EARTHSYS&filter-departmentcode-EARTHSYS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Earth Systems (EARTHSYS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ENERGY&filter-departmentcode-ENERGY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Energy Science and Engineering (ENERGY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ENVRES&filter-departmentcode-ENVRES=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Environment and Resources (ENVRES)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EBS&filter-departmentcode-EBS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Environmental Behavioral Science (EBS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EPS&filter-departmentcode-EPS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Earth and Planetary Sciences (EPS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ESS&filter-departmentcode-ESS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Earth System Science (ESS)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="Doerr School of Sustainability departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GEP&filter-departmentcode-GEP=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Global Environmental Policy (GEP)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OCEANS&filter-departmentcode-OCEANS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Oceans (OCEANS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GEOPHYS&filter-departmentcode-GEOPHYS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Geophysics (GEOPHYS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SUSTAIN&filter-departmentcode-SUSTAIN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Sustainability (SUSTAIN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SUST&filter-departmentcode-SUST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Sustainability Science and Practice (SUST)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Graduate School of Business</h2>
+			<ul title="Graduate School of Business departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ACCT&filter-departmentcode-ACCT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Accounting (ACCT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ALP&filter-departmentcode-ALP=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Action Learning Programs (ALP)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BUSGEN&filter-departmentcode-BUSGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Business General Pathways (BUSGEN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MGTECON&filter-departmentcode-MGTECON=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Economic Analysis &amp; Policy (MGTECON)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FINANCE&filter-departmentcode-FINANCE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Finance (FINANCE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GSBGEN&filter-departmentcode-GSBGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						GSB General &amp; Interdisciplinary (GSBGEN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GSBGID&filter-departmentcode-GSBGID=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						GSB Interdisciplinary (GSBGID)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="Graduate School of Business departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HRMGT&filter-departmentcode-HRMGT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Human Resource Management (HRMGT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MKTG&filter-departmentcode-MKTG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Marketing (MKTG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OIT&filter-departmentcode-OIT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Operations Information &amp; Technology (OIT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OB&filter-departmentcode-OB=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Organizational Behavior (OB)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=POLECON&filter-departmentcode-POLECON=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Political Economics (POLECON)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=STRAMGT&filter-departmentcode-STRAMGT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Strategic Management (STRAMGT)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">School of Education</h2>
+			<ul title="School of Education departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EDUC&filter-departmentcode-EDUC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Education (EDUC)
+					</a></li>
+				
+			
+			</ul>
+			<ul title="School of Education departments - part 2">
+			
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">School of Engineering</h2>
+			<ul title="School of Engineering departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=AA&filter-departmentcode-AA=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Aeronautics &amp; Astronautics (AA)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIOE&filter-departmentcode-BIOE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Bioengineering (BIOE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHEMENG&filter-departmentcode-CHEMENG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chemical Engineering (CHEMENG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CEE&filter-departmentcode-CEE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Civil &amp; Environmental Engineering (CEE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CME&filter-departmentcode-CME=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Computational &amp; Mathematical Engineering (CME)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CS&filter-departmentcode-CS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Computer Science (CS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DESIGN&filter-departmentcode-DESIGN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Design (DESIGN)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="School of Engineering departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DESINST&filter-departmentcode-DESINST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Design Institute (DESINST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EE&filter-departmentcode-EE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Electrical Engineering (EE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ENGR&filter-departmentcode-ENGR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Engineering (ENGR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MS%26E&filter-departmentcode-MS%26E=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Management Science &amp; Engineering (MS&amp;E)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MATSCI&filter-departmentcode-MATSCI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Materials Science &amp; Engineer (MATSCI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ME&filter-departmentcode-ME=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Mechanical Engineering (ME)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SCCM&filter-departmentcode-SCCM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Scientific Computing &amp; Comput&#039;l Math (SCCM)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">School of Humanities &amp; Sciences</h2>
+			<ul title="School of Humanities &amp; Sciences departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=AFRICAAM&filter-departmentcode-AFRICAAM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						African &amp; African American Studies (AFRICAAM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=AMELANG&filter-departmentcode-AMELANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						African &amp; Middle Eastern Languages (AMELANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=AMHRLANG&filter-departmentcode-AMHRLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Amharic (AMHRLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ASLLANG&filter-departmentcode-ASLLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						American Sign Language (ASLLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=AMSTUD&filter-departmentcode-AMSTUD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						American Studies (AMSTUD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ANTHRO&filter-departmentcode-ANTHRO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Anthropology (ANTHRO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=APPPHYS&filter-departmentcode-APPPHYS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Applied Physics (APPPHYS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARABLANG&filter-departmentcode-ARABLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Arabic Language (ARABLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARCHLGY&filter-departmentcode-ARCHLGY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Archaeology (ARCHLGY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARMELANG&filter-departmentcode-ARMELANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Armenian (ARMELANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARTHIST&filter-departmentcode-ARTHIST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Art History (ARTHIST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARTSTUDI&filter-departmentcode-ARTSTUDI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Art Studio (ARTSTUDI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ARTSINST&filter-departmentcode-ARTSINST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Arts Institute (ARTSINST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ASNAMST&filter-departmentcode-ASNAMST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Asian American Studies (ASNAMST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIO&filter-departmentcode-BIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biology (BIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIOHOPK&filter-departmentcode-BIOHOPK=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biology/Hopkins Marine (BIOHOPK)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIOPHYS&filter-departmentcode-BIOPHYS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biophysics (BIOPHYS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CATLANG&filter-departmentcode-CATLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Catalan Language Courses (CATLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHEM&filter-departmentcode-CHEM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chemistry (CHEM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHRKELNG&filter-departmentcode-CHRKELNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Cherokee (CHRKELNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHILATST&filter-departmentcode-CHILATST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chicana/o-Latina/o Studies (CHILATST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHINA&filter-departmentcode-CHINA=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chinese (CHINA)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHINLANG&filter-departmentcode-CHINLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chinese Language (CHINLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CLASSICS&filter-departmentcode-CLASSICS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Classics (CLASSICS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=COMM&filter-departmentcode-COMM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Communication (COMM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=COMPLIT&filter-departmentcode-COMPLIT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Comparative Literature (COMPLIT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CSRE&filter-departmentcode-CSRE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Comparative Studies in Race &amp; Ethnicity (CSRE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CZECLANG&filter-departmentcode-CZECLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Czech (CZECLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DANCE&filter-departmentcode-DANCE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Dance (DANCE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DATASCI&filter-departmentcode-DATASCI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Data Science (DATASCI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DLCL&filter-departmentcode-DLCL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Division of Literatures, Cultures, &amp; Languages (DLCL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TAPS&filter-departmentcode-TAPS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Drama (TAPS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DUTCHLNG&filter-departmentcode-DUTCHLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Dutch (DUTCHLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EALC&filter-departmentcode-EALC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						East Asian Languages &amp; Cultures (EALC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EASTASN&filter-departmentcode-EASTASN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						East Asian Studies (EASTASN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ECON&filter-departmentcode-ECON=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Economics (ECON)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ENGLISH&filter-departmentcode-ENGLISH=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						English (ENGLISH)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ESOLLANG&filter-departmentcode-ESOLLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						English for Speakers of Other Languages (ESOLLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ETHICSOC&filter-departmentcode-ETHICSOC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Ethics in Society (ETHICSOC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FEMGEN&filter-departmentcode-FEMGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Feminist, Gender and Sexuality Studies (FEMGEN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FILILANG&filter-departmentcode-FILILANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Filipino (FILILANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FILMEDIA&filter-departmentcode-FILMEDIA=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Film and Media Studies (FILMEDIA)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FILMPROD&filter-departmentcode-FILMPROD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Film Production (FILMPROD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FINNLANG&filter-departmentcode-FINNLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Finnish (FINNLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FRENLANG&filter-departmentcode-FRENLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						French Language (FRENLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FRENCH&filter-departmentcode-FRENCH=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						French Studies (FRENCH)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GERLANG&filter-departmentcode-GERLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						German Language (GERLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GERMAN&filter-departmentcode-GERMAN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						German Studies (GERMAN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GLOBAL&filter-departmentcode-GLOBAL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Global Studies (GLOBAL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GUJARLNG&filter-departmentcode-GUJARLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Gujarati (GUJARLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HAITLANG&filter-departmentcode-HAITLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Haitian Creole (HAITLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HAWALANG&filter-departmentcode-HAWALANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Hawaiian (HAWALANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HEBRLANG&filter-departmentcode-HEBRLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Hebrew (HEBRLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HINDLANG&filter-departmentcode-HINDLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Hindi (HINDLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HISTORY&filter-departmentcode-HISTORY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						History (HISTORY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HPS&filter-departmentcode-HPS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						History &amp; Philosophy of Science (HPS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HITTLANG&filter-departmentcode-HITTLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Hittite (HITTLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HNGRLANG&filter-departmentcode-HNGRLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Hungarian (HNGRLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HUMBIO&filter-departmentcode-HUMBIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Human Biology (HUMBIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HUMRTS&filter-departmentcode-HUMRTS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Human Rights (HUMRTS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HUMSCI&filter-departmentcode-HUMSCI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Humanities &amp; Sciences (HUMSCI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HUMCORE&filter-departmentcode-HUMCORE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Humanities Core (HUMCORE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ILAC&filter-departmentcode-ILAC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Iberian &amp; Latin American Cultures (ILAC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=IGBOLANG&filter-departmentcode-IGBOLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Igbo (IGBOLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=IIS&filter-departmentcode-IIS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Institute for International Studies (FSI) (IIS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=INTLPOL&filter-departmentcode-INTLPOL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						International Policy (INTLPOL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=INTNLREL&filter-departmentcode-INTNLREL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						International Relations (INTNLREL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=INUPQLNG&filter-departmentcode-INUPQLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Inupiaq (INUPQLNG)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="School of Humanities &amp; Sciences departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ITALLANG&filter-departmentcode-ITALLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Italian Language (ITALLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ITALIAN&filter-departmentcode-ITALIAN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Italian Studies (ITALIAN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=JAPAN&filter-departmentcode-JAPAN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Japanese (JAPAN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=JAPANLNG&filter-departmentcode-JAPANLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Japanese Language (JAPANLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=JEWISHST&filter-departmentcode-JEWISHST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Jewish Studies (JEWISHST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KAZKHLNG&filter-departmentcode-KAZKHLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Kazakh (KAZKHLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KHMRLANG&filter-departmentcode-KHMRLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Khmer (KHMRLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KINYLANG&filter-departmentcode-KINYLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Kinyarwanda (KINYLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KOREA&filter-departmentcode-KOREA=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Korean (KOREA)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=KORLANG&filter-departmentcode-KORLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Korean Language (KORLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LAKOTLNG&filter-departmentcode-LAKOTLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Lakota (LAKOTLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LATINAM&filter-departmentcode-LATINAM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Latin American Studies (LATINAM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LINGUIST&filter-departmentcode-LINGUIST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Linguistics (LINGUIST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LUGALANG&filter-departmentcode-LUGALANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Luganda (LUGALANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MLA&filter-departmentcode-MLA=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Master of Liberal Arts (MLA)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MCS&filter-departmentcode-MCS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Mathematical &amp; Computational Science (MCS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MATH&filter-departmentcode-MATH=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Mathematics (MATH)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MEDVLST&filter-departmentcode-MEDVLST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Medieval Studies (MEDVLST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GREELANG&filter-departmentcode-GREELANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Modern Greek (GREELANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MTL&filter-departmentcode-MTL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Modern Thought &amp; Literature (MTL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MUSIC&filter-departmentcode-MUSIC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Music (MUSIC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NAHUALNG&filter-departmentcode-NAHUALNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Nahuatl (NAHUALNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NATIVEAM&filter-departmentcode-NATIVEAM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Native American Studies (NATIVEAM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NVJOLANG&filter-departmentcode-NVJOLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Navajo (NVJOLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OROMLANG&filter-departmentcode-OROMLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Oromo (OROMLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PERSLANG&filter-departmentcode-PERSLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Persian (PERSLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PHIL&filter-departmentcode-PHIL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Philosophy (PHIL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PHYSICS&filter-departmentcode-PHYSICS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Physics (PHYSICS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=POLSHLNG&filter-departmentcode-POLSHLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Polish (POLSHLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=POLISCI&filter-departmentcode-POLISCI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Political Science (POLISCI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PORTLANG&filter-departmentcode-PORTLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Portuguese Language (PORTLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PSYCH&filter-departmentcode-PSYCH=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Psychology (PSYCH)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PUBLPOL&filter-departmentcode-PUBLPOL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Public Policy (PUBLPOL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PUNJLANG&filter-departmentcode-PUNJLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Punjabi (PUNJLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=QUECHLNG&filter-departmentcode-QUECHLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Quechua (QUECHLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=RELIGST&filter-departmentcode-RELIGST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Religious Studies (RELIGST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ROMALANG&filter-departmentcode-ROMALANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Romanian (ROMALANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=RUSSLANG&filter-departmentcode-RUSSLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Russian (RUSSLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=REES&filter-departmentcode-REES=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Russian, East European, &amp; Eurasian Studies (REES)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SAMOALNG&filter-departmentcode-SAMOALNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Samoan (SAMOALNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SNSKTLNG&filter-departmentcode-SNSKTLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Sanskrit (SNSKTLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=STS&filter-departmentcode-STS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Science, Technology, &amp; Society (STS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SERBLANG&filter-departmentcode-SERBLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Serbian (SERBLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SLAVIC&filter-departmentcode-SLAVIC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Slavic Studies (SLAVIC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SLVNLANG&filter-departmentcode-SLVNLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Slovenian (SLVNLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SOC&filter-departmentcode-SOC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Sociology (SOC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SPANLANG&filter-departmentcode-SPANLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Spanish Language (SPANLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ILAC&filter-departmentcode-ILAC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Spanish, Portuguese, &amp; Catalan Literature (ILAC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SPECLANG&filter-departmentcode-SPECLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Special Language Program (SPECLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SIW&filter-departmentcode-SIW=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Stanford in Washington (SIW)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=STATS&filter-departmentcode-STATS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Statistics (STATS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SWAHLANG&filter-departmentcode-SWAHLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Swahili (SWAHLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SYMSYS&filter-departmentcode-SYMSYS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Symbolic Systems (SYMSYS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TAMILANG&filter-departmentcode-TAMILANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Tamil (TAMILANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TAPS&filter-departmentcode-TAPS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Theater and Performance Studies (TAPS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TIBETLNG&filter-departmentcode-TIBETLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Tibetan Language (TIBETLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TIGRYLNG&filter-departmentcode-TIGRYLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Tigrinya (TIGRYLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TURKLANG&filter-departmentcode-TURKLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Turkish (TURKLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=TWILANG&filter-departmentcode-TWILANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Twi (TWILANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=UKRNLANG&filter-departmentcode-UKRNLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Ukrainian (UKRNLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=URBANST&filter-departmentcode-URBANST=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Urban Studies (URBANST)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=URDULANG&filter-departmentcode-URDULANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Urdu (URDULANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=UYGHLANG&filter-departmentcode-UYGHLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Uyghur (UYGHLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=VIETLANG&filter-departmentcode-VIETLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Vietnamese (VIETLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=YDDSHLNG&filter-departmentcode-YDDSHLNG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Yiddish (YDDSHLNG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=YORULANG&filter-departmentcode-YORULANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Yoruba (YORULANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=YUPKLANG&filter-departmentcode-YUPKLANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Yup&#039;ik (YUPKLANG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ZULULANG&filter-departmentcode-ZULULANG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Zulu (ZULULANG)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Law School</h2>
+			<ul title="Law School departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LAW&filter-departmentcode-LAW=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Law (LAW)
+					</a></li>
+				
+			
+				
+			
+			</ul>
+			<ul title="Law School departments - part 2">
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LAWGEN&filter-departmentcode-LAWGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Law, Nonprofessional (LAWGEN)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">School of Medicine</h2>
+			<ul title="School of Medicine departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ANES&filter-departmentcode-ANES=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Anesthesia (ANES)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIOC&filter-departmentcode-BIOC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biochemistry (BIOC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BMDS&filter-departmentcode-BMDS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biomedical Data Science (BMDS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BMP&filter-departmentcode-BMP=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biomedical Physics (BMP)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=BIOS&filter-departmentcode-BIOS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Biosciences Interdisciplinary (BIOS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CBIO&filter-departmentcode-CBIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Cancer Biology (CBIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CTS&filter-departmentcode-CTS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Cardiothoracic Surgery (CTS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CSB&filter-departmentcode-CSB=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Chemical &amp; Systems Biology (CSB)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CHPR&filter-departmentcode-CHPR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Community Health and Prevention Research (CHPR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=COMPMED&filter-departmentcode-COMPMED=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Comparative Medicine (COMPMED)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DERM&filter-departmentcode-DERM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Dermatology (DERM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=DBIO&filter-departmentcode-DBIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Developmental Biology (DBIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EMED&filter-departmentcode-EMED=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Emergency Medicine (EMED)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=EPI&filter-departmentcode-EPI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Epidemiology (EPI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=FAMMED&filter-departmentcode-FAMMED=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Family and Community Medicine (FAMMED)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=GENE&filter-departmentcode-GENE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Genetics (GENE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=HRP&filter-departmentcode-HRP=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Health Research &amp; Policy (HRP)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=IMMUNOL&filter-departmentcode-IMMUNOL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Immunology (IMMUNOL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LEAD&filter-departmentcode-LEAD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Leadership Innovations (LEAD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=LIFE&filter-departmentcode-LIFE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Lifeworks (LIFE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MED&filter-departmentcode-MED=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Medicine (MED)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=INDE&filter-departmentcode-INDE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Medicine Interdisciplinary (INDE)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="School of Medicine departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MI&filter-departmentcode-MI=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Microbiology &amp; Immunology (MI)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=MCP&filter-departmentcode-MCP=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Molecular &amp; Cellular Physiology (MCP)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NBIO&filter-departmentcode-NBIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Neurobiology (NBIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NENS&filter-departmentcode-NENS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Neurology &amp; Neurological Sciences (NENS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NEPR&filter-departmentcode-NEPR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Neurosciences Program (NEPR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=NSUR&filter-departmentcode-NSUR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Neurosurgery (NSUR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OBGYN&filter-departmentcode-OBGYN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Obstetrics &amp; Gynecology (OBGYN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OPHT&filter-departmentcode-OPHT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Ophthalmology (OPHT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ORTHO&filter-departmentcode-ORTHO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Orthopedic Surgery (ORTHO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OTOHNS&filter-departmentcode-OTOHNS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Otolaryngology (OTOHNS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PATH&filter-departmentcode-PATH=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Pathology (PATH)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PEDS&filter-departmentcode-PEDS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Pediatrics (PEDS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PAS&filter-departmentcode-PAS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Physician Assistant Studies (PAS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PSYC&filter-departmentcode-PSYC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Psychiatry (PSYC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=RADO&filter-departmentcode-RADO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Radiation Oncology (RADO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=RAD&filter-departmentcode-RAD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Radiology (RAD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SOMGEN&filter-departmentcode-SOMGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						School of Medicine General (SOMGEN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=STEMREM&filter-departmentcode-STEMREM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Stem Cell Biology and Regenerative Medicine (STEMREM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SBIO&filter-departmentcode-SBIO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Structural Biology (SBIO)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SURG&filter-departmentcode-SURG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Surgery (SURG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=UROL&filter-departmentcode-UROL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Urology (UROL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=WELLNESS&filter-departmentcode-WELLNESS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Wellness Education (WELLNESS)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Office of Vice Provost for Undergraduate Education</h2>
+			<ul title="Office of Vice Provost for Undergraduate Education departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=CTL&filter-departmentcode-CTL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Center for Teaching and Learning (CTL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=COLLEGE&filter-departmentcode-COLLEGE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Civic, Liberal, and Global Education (COLLEGE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ESF&filter-departmentcode-ESF=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Education as Self-Fashioning (ESF)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ITALIC&filter-departmentcode-ITALIC=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Immersion in the Arts (ITALIC)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SOAR&filter-departmentcode-SOAR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Online Bridge Course (SOAR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ORALCOMM&filter-departmentcode-ORALCOMM=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Oral Communications (ORALCOMM)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPGEN&filter-departmentcode-OSPGEN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies General (OSPGEN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPAUSTL&filter-departmentcode-OSPAUSTL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Australia (OSPAUSTL)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPBEIJ&filter-departmentcode-OSPBEIJ=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Beijing (OSPBEIJ)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPBER&filter-departmentcode-OSPBER=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Berlin (OSPBER)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPCPTWN&filter-departmentcode-OSPCPTWN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Cape Town (OSPCPTWN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPFLOR&filter-departmentcode-OSPFLOR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Florence (OSPFLOR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPHONGK&filter-departmentcode-OSPHONGK=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Hong Kong (OSPHONGK)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPISTAN&filter-departmentcode-OSPISTAN=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Istanbul (OSPISTAN)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPKYOTO&filter-departmentcode-OSPKYOTO=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Kyoto (OSPKYOTO)
+					</a></li>
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+			</ul>
+			<ul title="Office of Vice Provost for Undergraduate Education departments - part 2">
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPKYOCT&filter-departmentcode-OSPKYOCT=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Kyoto (KCJS) (OSPKYOCT)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPMADRD&filter-departmentcode-OSPMADRD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Madrid (OSPMADRD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPOXFRD&filter-departmentcode-OSPOXFRD=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Oxford (OSPOXFRD)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPPARIS&filter-departmentcode-OSPPARIS=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Paris (OSPPARIS)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=OSPSANTG&filter-departmentcode-OSPSANTG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Overseas Studies in Santiago (OSPSANTG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=RESPROG&filter-departmentcode-RESPROG=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Residential Programs (RESPROG)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ROTCAF&filter-departmentcode-ROTCAF=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						ROTC Air Force (ROTCAF)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ROTCARMY&filter-departmentcode-ROTCARMY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						ROTC Army (ROTCARMY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=ROTCNAVY&filter-departmentcode-ROTCNAVY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						ROTC Navy (ROTCNAVY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SINY&filter-departmentcode-SINY=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Stanford in New York (SINY)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=SLE&filter-departmentcode-SLE=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Structured Liberal Education (SLE)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=THINK&filter-departmentcode-THINK=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Thinking Matters (THINK)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=UAR&filter-departmentcode-UAR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Undergraduate Advising and Research (UAR)
+					</a></li>
+				
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=PWR&filter-departmentcode-PWR=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Writing &amp; Rhetoric, Program in (PWR)
+					</a></li>
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Office of Vice Provost for Teaching and Learning</h2>
+			<ul title="Office of Vice Provost for Teaching and Learning departments - part 1"> 
+			
+				
+					
+					<li><a href="search?view=catalog&academicYear=&page=0&q=VPTL&filter-departmentcode-VPTL=on&filter-coursestatus-Active=on&filter-term-Winter=on">
+						Teaching and Learning (VPTL)
+					</a></li>
+				
+			
+			</ul>
+			<ul title="Office of Vice Provost for Teaching and Learning departments - part 2">
+			
+				
+			
+			</ul>
+		
+			<h2 class="schoolName">Undergraduate General Education Requirements</h2>
+			<ul title="WAYs">
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYAII=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-A-II: Aesthetic and Interpretive Inquiry</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYAQR=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-AQR: Applied Quantitative Reasoning</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYCE=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-CE: Creative Expression</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYEDP=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-EDP: Exploring Difference and Power</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYER=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-ER: Ethical Reasoning</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYFR=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-FR: Formal Reasoning</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYSI=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-SI: Social Inquiry</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-WAYSMA=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">WAY-SMA: Scientific Method and Analysis</a></li>
+			</ul>
+			<ul title="GERs">
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERDBEngrAppSci=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">DB-EngrAppSci: Engineering and Applied Sciences</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERDBHum=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">DB-Hum: Humanities</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERDBMath=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">DB-Math: Mathematics</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERDBNatSci=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">DB-NatSci: Natural Sciences</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERDBSocSci=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">DB-SocSci: Social Sciences</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERECAmerCul=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">EC-AmerCul: American Cultures</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERECGlobalCom=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">EC-GlobalCom: Global Community</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERECGender=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">EC-Gender: Gender Studies</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERECEthicReas=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">EC-EthicReas: Ethical Reasoning</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&catalog=&filter-ger-GERECEthicReas=on&collapse=,5,&filter-coursestatus-Active=on&academicYear=">EC-EthicReas: Ethical Reasoning</a></li>
+			</ul>
+			
+			<h2 class="schoolName">More Course Lists</h2>
+			<ul title="more course lists">
+				<li><a href="search?q=all%20courses&view=catalog&page=0&filter-component-IDS=on&filter-component-ISF=on&filter-component-ISS=on&collapse=,6,&filter-coursestatus-Active=on&academicYear=">Introductory Seminars</a></li>
+				<li><a href="search?q=all%20courses&view=catalog&page=0&filter-component-API=on&collapse=,6,&filter-coursestatus-Active=on&academicYear=">Arts Intensive Program</a></li>
+				<li><a href="search?view=catalog&filter-coursestatus-Active=on&page=0&catalog=&q=CIGH%3A%3A*&collapse=&academicYear=">Community Global Health</a></li>
+				<li><a href="search?view=catalog&filter-coursestatus-Active=on&page=0&catalog=&q=Design+Institute+class&collapse=,6,&academicYear=">Design Institute</a></li>
+				<li><a href="search?q=%25&view=catalog&page=0&academicYear=&filter-term-Summer=on&filter-component-SCS=on&collapse=%2C6%2C&filter-coursestatus-Active=on">Sophomore College Courses (SCS)</a></li>
+				
+			</ul>
+			<ul title="more course lists">
+				<li>
+					<a href="javascript:flip('CardinalCourses')">Cardinal Courses</a>
+					<div id="CardinalCourses" style="display: none; padding-left: 20px;">
+						<ul title="Cardinal Courses" style="width: 100%;">
+							<li><a href="search?q=CARDCOURSES%3A%3A*&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:All Courses</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Aeduc&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Education</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Aeng&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Engineering</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Aenv&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Environment</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Ahealth&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Health</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Ahumanrights&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Human Rights</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Aidentity&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:Identity</a></li>
+							<li><a href="search?q=CARDCOURSES%3A%3Ageneral&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Cardinal Courses:General</a></li>
+						</ul>
+					</div>
+					
+				</li>
+				<li>
+					<a href="javascript:flip('Pathways')">Pathways</a>
+					<div id="Pathways" style="display: none; padding-left: 20px;">
+						<ul title="Pathways" style="width: 100%;">
+							<li><a href="search?q=PATHWAYS%3A%3A*&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: All Courses</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Aactivism&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Community Organizing and Activism</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Acelr&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Community Engaged Learning and Research</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Aservice&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Direct Service</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Aphilan&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Philanthropy</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Apolicy&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Policy and Governance</a></li>
+							<li><a href="search?q=PATHWAYS%3A%3Aentre&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Pathways: Social Entrepreneurship and Corporate Social Responsibility</a></li>
+						</ul>
+					</div>
+				</li>
+				<li>
+					<a href="javascript:flip('GSB CSI Certificates')">GSB CSI Certificates</a>
+					<div id="GSB CSI Certificates" style="display: none; padding-left: 20px;">
+						<ul title="GSB CSI Certificates" style="width: 100%;">
+							<li><a href="search?q=CSI%3A%3Acertificate&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">All Certificate Courses</a></li>
+							<li><a href="search?q=CSI%3A%3Aimpactfunding&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Impact Funding</a></li>
+							<li><a href="search?q=CSI%3A%3Apolicy-government&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Policy &amp; Government</a></li>
+							<li><a href="search?q=CSI%3A%3Anonprofit&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Nonprofit</a></li>
+							<li><a href="search?q=CSI%3A%3Aresponsiblebusiness&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Responsible Business</a></li>
+							<li><a href="search?q=CSI%3A%3Asocialentrepreneurship&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Social Entrepreneurship</a></li>
+							<li><a href="search?q=CSI%3A%3Adiversity&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Diversity</a></li>
+							<li><a href="search?q=CSI%3A%3Aeconomicdevelopment&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Economic Development</a></li>
+							<li><a href="search?q=CSI%3A%3Aeducation&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Education</a></li>
+							<li><a href="search?q=CSI%3A%3Aenergy-environment&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Energy &amp; Environment</a></li>
+							<li><a href="search?q=CSI%3A%3Afood-ag&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Food &amp; Agriculture</a></li>
+							<li><a href="search?q=CSI%3A%3Ahealth&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Health</a></li>
+							<li><a href="search?q=CSI%3A%3Ahumanrights&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Human Rights</a></li>
+							<li><a href="search?q=CSI%3A%3Apoverty&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Poverty Alleviation</a></li>
+							<li><a href="search?q=CSI%3A%3Aprojectcourse&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Project Based Courses</a></li>
+						</ul>
+					</div>
+				</li>
+				<li>
+					<a href="javascript: flip('VPGE')" onclick="flip('VPGE'); return false;">Vice Provost for Graduate Education</a>
+					<div id="VPGE" style="display: none; padding-left: 20px;">
+						<ul title="Vice Provost for Graduate Education" style="width: 100%;">
+							<li><a href="search?q=VPGE%3A%3A*&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">All Professional Development Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3ASpecialized&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Specialized Content Knowledge &amp; Skills Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3ATeaching&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Teaching Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3ACommunication&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Communication Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3ALeadership&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Leadership &amp; Management Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3APersonal&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Personal Development Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3ACareer&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Career Development Courses</a></li>
+							<li><a href="search?q=VPGE%3A%3AInterdisciplinary&view=catalog&page=0&academicYear=&filter-term-Autumn=on&filter-term-Winter=on&filter-term-Spring=on&filter-term-Summer=on&collapse=&filter-coursestatus-Active=on">Interdisciplinary Learning Courses</a></li>
+						</ul>
+					</div>
+				</li>
+			</ul>
+		</div>
+	</div>
+  </div>
+  <!--  FOOTER  -->    
+
+<div id="footerStripe">  	  	
+  	&copy; Stanford University |
+  	<a href="http://stanford.edu/site/terms.html">Terms of Use</a> |
+  	<a href="http://stanford.edu/site/copyright.html">Copyright Complaints</a>
+</div>
+<script type="text/javascript">
+var gaJsHost = (("https:" == document.location.protocol) ? "https://ssl." : "http://www.");
+document.write(unescape("%3Cscript src='" + gaJsHost + "google-analytics.com/ga.js' type='text/javascript'%3E%3C/script%3E"));
+</script>
+<script type="text/javascript">
+try {
+var pageTracker = _gat._getTracker("UA-3165447-5");
+pageTracker._trackPageview();
+} catch(err) {}</script>
+  <script type="text/javascript" src="https://ajax.googleapis.com/ajax/libs/prototype/1.6.0.3/prototype.js" > </script>
+  <!-- TODO: Do this only after everything else has completely loaded. -->
+  <div><img src="login?redirect=https%3A%2F%2Fexplorecourses.stanford.edu%2F" style="width: 1px; height: 1px;" /></div>
+  
+	<script type="text/javascript">
+	<!-- Hotjar Tracking Code for Explore Courses -->
+	    (function(h,o,t,j,a,r){
+	        h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};
+	        h._hjSettings={hjid:3860827,hjsv:6};
+	        a=o.getElementsByTagName('head')[0];
+	        r=o.createElement('script');r.async=1;
+	        r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
+	        a.appendChild(r);
+	    })(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
+	</script>
+	
+</body>
+</html>
