@@ -1,9 +1,11 @@
 import * as cheerio from "cheerio";
+import type { AnyNode } from "domhandler";
 
 import type { PageLink, ParsedPage, SiteConfig } from "./types.js";
 
 /**
- * Parsing: HTML in, page title and links out. M5 adds the content blocks.
+ * Parsing: HTML in, page title and links out. The content blocks are
+ * cleaning's job (clean.ts).
  *
  * Pure function: no network, no database, no logging. That is what lets the
  * brief's unit tests run on saved HTML files instead of live sites.
@@ -16,30 +18,43 @@ export function parsePage(
 ): ParsedPage {
   const $ = cheerio.load(html);
 
-  // A <base href> changes what relative links point to; without one, links
-  // are relative to the page's own URL.
-  const base = resolveBase($("base[href]").first().attr("href"), pageUrl);
-
   const title =
     collapseWhitespace($(site.selectors.title).first().text()) ||
     collapseWhitespace($("title").first().text());
 
+  const { links, skipped } = linksIn($, $.root(), pageBase($, pageUrl));
+  return { title, links, skippedLinks: skipped, metaRobots: readMetaRobots($) };
+}
+
+/**
+ * What relative links on this page are relative to: its <base href> when it
+ * sets one, otherwise the page's own URL.
+ */
+export function pageBase($: cheerio.CheerioAPI, pageUrl: string): string {
+  return resolveBase($("base[href]").first().attr("href"), pageUrl);
+}
+
+/**
+ * Every <a href> inside `scope` (the whole page, or one part of it such as
+ * one Stanford course), made absolute against `base`. Empty links, #anchors
+ * and non-web schemes (mailto:, javascript:...) are skipped and counted.
+ */
+export function linksIn($: cheerio.CheerioAPI, scope: cheerio.Cheerio<AnyNode>, base: string): { links: PageLink[]; skipped: number } {
   const links: PageLink[] = [];
-  let skippedLinks = 0;
-  $("a[href]").each((_, element) => {
+  let skipped = 0;
+  scope.find("a[href]").each((_, element) => {
     const href = ($(element).attr("href") ?? "").trim();
     if (href === "" || href.startsWith("#") || hasNonWebScheme(href)) {
-      skippedLinks++;
+      skipped++;
       return;
     }
     try {
       links.push({ href: new URL(href, base).toString(), text: collapseWhitespace($(element).text()) });
     } catch {
-      skippedLinks++;
+      skipped++;
     }
   });
-
-  return { title, links, skippedLinks, metaRobots: readMetaRobots($) };
+  return { links, skipped };
 }
 
 function resolveBase(baseHref: string | undefined, pageUrl: string): string {
