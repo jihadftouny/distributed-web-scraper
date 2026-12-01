@@ -223,3 +223,96 @@ seen-set's check-and-add.
 - More workers can't beat one site's limit (ADR-001): they help across sites
   and with the work that isn't a request, so the benchmark's speedup stops
   growing at the limit.
+
+# ADR-006: Failures: timeouts, retries, Retry-After and failed jobs
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+Sites time out, answer 429 with Retry-After, or fail for good. Without a
+timeout a hanging site never even fails, so no retry rule runs. The brief: on
+429, 503 or connection errors, retry with exponential backoff and jitter and
+honour Retry-After; a URL that keeps failing goes to a dead-letter queue with
+its URL, last error and attempt count, and admins can retry it.
+
+## Decision
+
+1. **A timeout on every request:** 30 seconds by default. If a site takes
+   longer, the worker stops waiting and is free for other jobs. A slow site
+   can set its own (Stanford's pages took 13 s to over 3 minutes).
+2. **Retry only what can pass:** timeouts, connection errors, 429 and 5xx.
+   A 404 is the page's real answer: saved, and the job completes.
+3. **Exponential backoff with jitter,** with a ceiling of 1 minute: the wait
+   doubles after each failure, and half of it is random so workers that
+   failed together don't come back together.
+4. **Honour Retry-After, for every worker:** if the site sends it, the job
+   waits at least that long, and every worker stops sending to that site for
+   that time. The site said "slow down" to our crawler, not to one request.
+   One header can't stop a site for long: past 2 minutes, the attempt gives
+   up instead.
+5. **4 attempts in all,** then the job stays in the queue's own failed list
+   (the dead-letter queue) with its URL, last error and attempt count. An
+   admin sends it back with fresh attempts.
+
+## Alternatives considered (and why rejected)
+
+- **2 attempts** (my first call). A site that hiccups twice would send a page
+  that works on the third try straight to the failed list. Two more tries
+  cost a few seconds.
+- **Our own table of failed jobs in Postgres,** tracking failures across
+  crawls. It goes beyond what the brief asks. The next crawl tries every URL
+  again anyway (a new crawl makes new jobs), and the queue already keeps the
+  failed job with what the brief asks for.
+
+## Consequences
+
+- With one shared bucket per site (ADR-005), retries that come back together
+  still can't hit the site together; the jitter is kept because the brief
+  asks for it, and it spreads out the retries' requests to the bucket.
+- A failed job lives in Redis, which writes to disk on a volume.
+
+# ADR-007: JavaScript pages: a browser per site, wait for the real page, redirects checked on every hop
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+Stanford's search pages first send a wrapper whose script builds the course
+list. A plain fetch never runs scripts, so it saves a page with no courses.
+Only a browser runs them (Playwright drives a headless Chromium).
+
+## Decision
+
+1. **Which pages get the browser: a setting per site.** A person looks at the
+   site once and sets it; if the site changes, we fix the setting.
+2. **What the browser waits for: one element the real page has** (for
+   Stanford, its footer), named in the same per-site settings, with a time
+   limit. A one-line change if the site changes.
+3. **Redirects on the browser path are checked on every hop with the same
+   check the plain fetch uses** (is the new address part of this crawl, does
+   robots.txt allow it), before the request goes out. No new check is
+   written: the same function is passed into the browser path.
+
+## Alternatives considered (and why rejected)
+
+- **A browser for every page.** Opening Chromium for every page is expensive,
+  and the brief rules it out: "Do not render every page in a browser."
+- **Detect it per page** (plain fetch first, the browser if the page looks
+  empty). Two requests for every JavaScript page, both counted against the
+  site's limit.
+- **The page's own "loaded" signal** (my first pick for what to wait for). On
+  Stanford it fires when the wrapper has loaded, before its script has built
+  the courses, so it would read the empty page. I'd also thought waiting for
+  an element meant too much fixing, but it's one line in the same per-site
+  settings, the same maintenance as the browser setting itself.
+- **Checking the redirect's final address afterwards.** Too late: robots.txt
+  says don't fetch, and the request would already have gone out.
+
+## Consequences
+
+- The worker image carries Chromium (1.28 GB); the api image has no browser.
+- If the element never appears, the page is kept as it is, after the time
+  limit, and the log says so.
