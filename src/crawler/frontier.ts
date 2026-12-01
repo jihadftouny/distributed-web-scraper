@@ -18,7 +18,9 @@ export interface Frontier {
    *
    * Never split this into has() + add(): the gap between the two calls is a
    * race once several workers share the set (two workers both see "new" and
-   * both crawl the page). In Redis this becomes a single SADD.
+   * both crawl the page). In Redis this becomes one script that checks the
+   * seen-set and the page limit and adds the URL (ADMIT_LUA in
+   * src/queue/redisFrontier.ts); Redis runs one script at a time.
    */
   addIfNew(url: string, depth: number): Promise<boolean>;
 }
