@@ -316,3 +316,134 @@ Only a browser runs them (Playwright drives a headless Chromium).
 - The worker image carries Chromium (1.28 GB); the api image has no browser.
 - If the element never appears, the page is kept as it is, after the time
   limit, and the log says so.
+
+# ADR-008: Versions and change detection
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+Today a re-crawl overwrites a page's row, so there is no history. The brief:
+a re-crawl that changes a page creates a new version, old versions are kept,
+pages that disappear are marked removed (never deleted), and only pages whose
+content changed produce a new version. Use ETag / Last-Modified where the site
+supports them, and the content hash otherwise.
+
+## Decision
+
+1. **Noticing a change (the brief's rule):** send back the saved ETag and
+   Last-Modified; a "not modified" answer (304) means nothing to download.
+   Otherwise the content hash decides.
+2. **The hash covers the cleaned content** (the title and the blocks), not the
+   raw HTML: anything that changes on every visit, like the time the page was
+   served, mustn't count as a change.
+3. **One versions table.** Each row is the whole document at one moment: URL,
+   site, title, blocks, hash, version number, crawl time.
+4. **Removed = the site says so:** a re-crawl gets 404 or 410. The page and
+   every version stay; the removal is recorded as a new version row marked
+   removed, so old rows are never changed.
+
+## Alternatives considered (and why rejected)
+
+- **Hashing the raw HTML** (my lean on Nov 29, to skip cleaning when nothing
+  changed). The saved AUB page carries the time it was served inside a script,
+  so its raw HTML differs on every visit: every crawl would make a false new
+  version, which the brief's rule forbids.
+- **The current version in place, old ones copied to a history table.** Two
+  writes per change, and a worker killed between them (Step 3) leaves the two
+  tables disagreeing.
+- **A documents table plus a versions table.** Each fact once, but two tables
+  and a join to read the latest version; one table is simpler to save and to
+  export.
+- **Removed = a full re-crawl didn't reach it.** Our crawls always have a page
+  limit (Yale has thousands of pages; we take 500+), so a crawl never covers a
+  whole site, and every page past the limit would be marked removed.
+
+## Consequences
+
+- The latest version of a page is its row with the highest version number.
+- A page the site stops linking to, but still serves, is never marked removed.
+- Changing the cleaning code changes every hash: the next re-crawl after such
+  a change makes a new version of every page. Say so in the report.
+
+# ADR-009: Structure, the extra content type, and links
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+The brief: keep each page's structure (title, headings, paragraphs, lists,
+tables) as separate blocks, not one text blob, because Phase 2 reuses it;
+handle tables or linked PDFs; store each page's links (source page, target
+URL, link text).
+
+## Decision
+
+1. **A blocks table, one row per block,** linked to its version, with its
+   position, type, heading level and text.
+2. **Tables as the extra content type,** stored as table blocks (a header row
+   and rows of cells). Same HTML, same parser.
+3. **Links per version, all of them** (in scope or not: the brief says "the
+   links it contains"): one row per link with the source version, the target
+   URL and the link text, and an index on the target URL so "which pages link
+   to this one" is one query.
+
+## Alternatives considered (and why rejected)
+
+- **One JSON list of blocks in a column.** Adds complexity: I'd have to parse
+  JSON to use it.
+- **One text column with Markdown.** Not useful: the structure has to be
+  parsed again, and the brief warns against one text blob.
+- **Linked PDFs.** A new library and a new kind of job, for text the HTML
+  pages largely hold already.
+- **Only the latest links, or only in-scope links.** Loses the link history,
+  and part of what the page contains.
+- **Each link also pointing at the target page's own row.** Needs a stable page
+  row to point at (we keep one versions table) and a second write later, since
+  the target is often crawled after the source. Future work if Graph RAG
+  wants it.
+
+## Consequences
+
+- Many rows: a page of 150 blocks is 150 rows per version. Read a page's
+  blocks in one query, never one query per page (the N+1 trap).
+- The foreign keys get their own indexes (Postgres doesn't add them).
+
+# ADR-010: Documents and validation
+
+Date: 2026-12-01
+Status: accepted
+
+## Context
+
+The brief counts documents (at least 100 cleaned documents per site) and wants
+every cleaned document validated against a schema, with invalid ones rejected
+with a logged reason. One Stanford search page lists about 10 courses.
+
+## Decision
+
+1. **One Stanford course is one document.** Our goal is courses; a search
+   results page isn't useful as a document. A course has no link of its own, so
+   its identity is its course code.
+2. **Zod checks every cleaned document before it's saved,** and every
+   rejection is also saved as a row (URL, site, reason, time). Database
+   constraints stay behind it.
+
+## Alternatives considered (and why rejected)
+
+- **One search-results page as one document.** Ten unrelated courses in one
+  document; 100 documents would mean about 100 rendered pages at about 140 s
+  each; one added course shifts every later page and makes false versions.
+- **Rejections in the logs only.** Going through logs to count them isn't
+  cheap; one more table is fine.
+- **Database constraints only.** The reason would be a constraint's name, not
+  the field that was wrong.
+
+## Consequences
+
+- If Stanford adds a course, others move to another results page: the course
+  code, not the page URL, keeps a course's identity.
+- Rejections can be counted for the report and shown on the dashboard as
+  errors.

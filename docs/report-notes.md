@@ -75,9 +75,8 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 
 ✅ **Crawl state is in Redis, not in tables:** each crawl's id, limits, seen-set, and done and failed sets (§2). The dead-letter queue is the queue's own failed set, not a table (ADR-006, §5).
 
-⬜ **Versioning and the cleaned data** (Step 5b, Wednesday): cleaned documents as blocks (title, headings, paragraphs, lists, tables); schema validation with logged rejections; tables as the extra content type; the links table (source page, target URL, link text); a new version when a re-crawl changes a page, old versions kept, pages that disappear marked removed, never deleted; foreign keys indexed (Postgres doesn't do it for you).
-- Open call: **the content hash.** Jihad's lean: hash the raw HTML, to skip cleaning work when nothing changed. Evidence against using it alone: the saved AUB page carries the time it was served, so a raw-HTML hash would likely change on every crawl.
-- Open call: **what one Stanford document is.** A search page shows "1 - 10 of 93 results", and no course has its own link.
+🟡 **Versioning and the cleaned data** (decided Dec 1 night: ADR-008, 009, 010; built Wednesday, Step 5b): one versions table (each row the whole document at one moment); a change noticed by ETag / Last-Modified first, then the hash of the cleaned content; removed = the site answers 404 or 410, recorded as a new version marked removed, never deleted; a blocks table, one row per block; tables as the extra content type (table blocks); links per version, all of them, indexed on the target URL; one Stanford course = one document, identified by its course code; Zod before every save, rejections also saved as rows. Foreign keys indexed (Postgres doesn't do it for you).
+- **Say in the report:** the served time inside AUB's raw HTML is why the hash covers the cleaned content; changing the cleaning code changes every hash, so the next re-crawl versions every page; a page the site stops linking to but still serves is never marked removed (crawls have a page limit, so "not reached" can't mean removed).
 
 ⬜ **Users and roles** (Step 5c): the table behind admin and viewer.
 
@@ -91,7 +90,9 @@ Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jih
 - ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
 - ✅ **ADR-006, Failures:** a 30 s default timeout; retry only what can pass; exponential backoff with jitter (ceiling 1 minute); Retry-After honoured for every worker on that site (capped at 2 minutes); 4 attempts, then the queue's own failed set. 2 attempts and a table of our own rejected.
 - ✅ **ADR-007, JavaScript pages:** a browser setting per site; wait for one element the real page has; redirects on the browser path checked on every hop with the plain fetch's check. A browser for every page, detecting per page, the page's "loaded" signal and checking the final address afterwards rejected.
-- ⬜ **Step 5b, versioning** (Wednesday): the calls in §4.
+- ✅ **ADR-008, Versions and change detection:** one versions table; ETag / Last-Modified, then the cleaned-content hash; removed = 404 or 410. Raw-HTML hash, a history table, a documents table and "not reached" rejected.
+- ✅ **ADR-009, Structure, tables and links:** a blocks table; tables as the extra type; links per version, all of them. A JSON column, Markdown, PDFs and in-scope-only links rejected.
+- ✅ **ADR-010, Documents and validation:** one Stanford course = one document; Zod plus a rejections table. One results page per document and logs-only rejected.
 - ⬜ **Step 5c, API and auth** (Thursday): a real full-text index (never `LIKE '%term%'`), the two roles, keyset paging, and the API framework (the stub uses Fastify with no decision recorded; the course and the final project use Express).
 - ⬜ **Step 5d, UI** (Thursday): the framework, whether the UI gets its own container, what the dashboard shows.
 - 🟡 **Smaller choices made in the code, to confirm or record:** Playwright for the browser (the brief's example); Cheerio as the HTML parser (the brief bans regex); one Debian base image (§2).
