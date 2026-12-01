@@ -23,6 +23,11 @@ const log = createLogger("testserver");
  *   /scenario/always-fail/<id>?status=500          that status, every time
  *   any page: ?delay=<ms>                          answers after a delay
  * After its N failures a scenario URL answers 200 with a small page.
+ *
+ * Redirects (Step 5a, ADR-007), to prove the browser checks every hop:
+ *   /scenario/redirect/<id>?to=<url>&status=302    a redirect to `to` (path or full URL)
+ *   /scenario/script-nav/<id>?to=<url>             a page whose own script navigates to `to`,
+ *                                                  then shows #ready after 300 ms if it is still there
  */
 export interface TestServerOptions {
   port?: number;
@@ -86,6 +91,19 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     const delay = Number(url.searchParams.get("delay") ?? 0);
     if (delay > 0) await sleep(delay);
 
+    if (/^\/scenario\/redirect\/[\w-]+$/.test(path)) {
+      const to = url.searchParams.get("to") ?? "/";
+      log.info("scenario", { kind: "redirect", path, to });
+      res.writeHead(Number(url.searchParams.get("status") ?? 302), { location: to });
+      res.end();
+      return;
+    }
+    if (/^\/scenario\/script-nav\/[\w-]+$/.test(path)) {
+      const to = url.searchParams.get("to") ?? "/";
+      log.info("scenario", { kind: "script-nav", path, to });
+      return sendHtml(res, 200, scriptNavHtml(to));
+    }
+
     const scenario = /^\/scenario\/(timeout|throttle|flaky|always-fail)\/[\w-]+$/.exec(path);
     if (scenario) return handleScenario(scenario[1]!, path, url.searchParams, res);
 
@@ -141,6 +159,12 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
         server.close((error) => (error ? reject(error) : resolve()));
       }),
   };
+}
+
+/** A page whose script tries to go elsewhere at once, then marks itself #ready if it's still there. */
+function scriptNavHtml(to: string): string {
+  const target = JSON.stringify(to).replace(/</g, "\\u003c");
+  return `<!doctype html><html><head><title>Script navigation</title></head><body><p id="origin">The page before the script's navigation</p><script>location.href = ${target}; setTimeout(() => document.body.insertAdjacentHTML("beforeend", '<div id="ready">still here</div>'), 300);</script></body></html>`;
 }
 
 function childrenOf(n: number, pages: number, fanout: number): number[] {
