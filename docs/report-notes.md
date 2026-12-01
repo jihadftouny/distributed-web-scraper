@@ -49,7 +49,7 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 5. **Taken** by a free worker, which locks it (30 s, renewed every 15 s while it works).
 6. **robots.txt checked again**, right before the fetch.
 7. **A token from the site's bucket** (§6 shows why the limit must be shared). No token: "come back in n ms", wait, ask again.
-8. **Fetched** plainly or in the headless browser, as the site's config says. Every request has a timeout: 30 s for AUB and Yale, 180 s for Stanford, 5 s for the test site.
+8. **Fetched** plainly or in the headless browser, as the site's config says (`render`); in the browser the page is read once one element the real page has appears (Stanford: its footer). Every redirect hop, on either path, is checked for scope and robots.txt before it goes out (§7). Every request has a timeout: 30 s for AUB and Yale, 180 s for Stanford, 5 s for the test site.
 9. **A temporary failure** (a timeout, a connection error, 429, 408 or any 5xx) goes to the retry rules: the wait doubles each attempt with a random part (about 0.5 to 1 s, then 1 to 2 s, then 2 to 4 s), or the site's Retry-After if that's longer. A 429 with Retry-After pauses that site for **every** worker. The job waits in the queue's "delayed" state, not on a worker. Any other 4xx (404, 403) is the page's real answer: saved, not retried. A bug in our code fails at once, never retried.
 10. **After the 4th failed attempt**, the job stays in the queue's failed set (the dead-letter queue) with its URL, last error and attempt count. An admin can send it back with fresh attempts (`npm run dlq -- retry <jobId>`); it keeps the same job id.
 11. **Saved** (one row per URL; §4), then its links go back to step 1.
@@ -91,12 +91,12 @@ Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jih
 - ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
 - ✅ **ADR-006, Failures:** a 30 s default timeout; retry only what can pass; exponential backoff with jitter (ceiling 1 minute); Retry-After honoured for every worker on that site (capped at 2 minutes); 4 attempts, then the queue's own failed set. 2 attempts and a table of our own rejected.
 - ✅ **ADR-007, JavaScript pages:** a browser setting per site; wait for one element the real page has; redirects on the browser path checked on every hop with the plain fetch's check. A browser for every page, detecting per page, the page's "loaded" signal and checking the final address afterwards rejected.
-
-**How the decisions were made (Jihad, Dec 1: show the thought process in the report).** Each decision followed the same order: his own call and reasoning first, then the options, then the decision. Twice the first call changed once its catch was clear, and the ADR keeps the first pick as the rejected alternative with the reason: ADR-004, `DO NOTHING` (picked "to save processing") switched to `DO UPDATE` once it was clear a later crawl could never refresh the row; ADR-007, the page's "loaded" signal (picked because waiting for an element looked like "too much fixing") switched to waiting for one element once it was clear the signal fires for Stanford's empty wrapper and the element is one line in the same per-site settings. ADR-006's attempts went from 2 to 4 the same way.
 - ⬜ **Step 5b, versioning** (Wednesday): the calls in §4.
 - ⬜ **Step 5c, API and auth** (Thursday): a real full-text index (never `LIKE '%term%'`), the two roles, keyset paging, and the API framework (the stub uses Fastify with no decision recorded; the course and the final project use Express).
 - ⬜ **Step 5d, UI** (Thursday): the framework, whether the UI gets its own container, what the dashboard shows.
 - 🟡 **Smaller choices made in the code, to confirm or record:** Playwright for the browser (the brief's example); Cheerio as the HTML parser (the brief bans regex); one Debian base image (§2).
+
+**How the decisions were made (Jihad, Dec 1: show the thought process in the report).** Each decision followed the same order: his own call and reasoning first, then the options, then the decision. Twice the first call changed once its catch was clear, and the ADR keeps the first pick as the rejected alternative with the reason: ADR-004, `DO NOTHING` (picked "to save processing") switched to `DO UPDATE` once it was clear a later crawl could never refresh the row; ADR-007, the page's "loaded" signal (picked because waiting for an element looked like "too much fixing") switched to waiting for one element once it was clear the signal fires for Stanford's empty wrapper and the element is one line in the same per-site settings. ADR-006's attempts went from 2 to 4 the same way.
 
 ## 6. Fault tolerance and the scaling benchmark
 
@@ -141,10 +141,11 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 - Nov 30, 2 worker containers, real AUB crawl: 20 admitted, 20 done, 0 failed in 24 s (50 pages a minute); jobs split 13 and 7; 20 rows for 20 distinct URLs.
 - Nov 27, 2 worker processes on the laptop, 40 test pages at a 100 ms gap: 6 s; jobs split 23 and 17; the site got 40 requests for 40 different pages, never closer than 100 ms; 40 rows.
 - Nov 27, live, 5 pages each: AUB (one real HTTP 500, retried once, then 200); Yale (52 links refused by robots.txt); Stanford 2 pages in 39 s. In containers, two workers each rendered one Stanford page (home page 11.1 s, a search page about 25 s).
-- Tests: 76 passing, including the integration tests against real Redis, Postgres and BullMQ (Dec 1). ⬜ CI runs for the first time at the push.
+- Tests: 86 passing (Dec 1), including the integration tests against real Redis, Postgres and BullMQ, and the browser test that proves a refused redirect never reaches the site. M1 to M4 and the redirect check merged into `main` and pushed on Dec 1. 🟡 CI: the first runs on the merged `main`.
 
 **Known limits** (say them in the report):
 - Stanford is slow on its side: pages took from 13 s to over 3 minutes on Nov 27. On the same connection, Google and AUB sent their first byte in about 1 s, while Stanford took about 2 s to connect and about 4 s more even for a 1.4 KB static icon. On the browser path the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.
+- **The per-site browser setting misses silently** (ADR-007's price): if one page of a site set to `static` needed JavaScript, it would be fetched plainly and saved without that content, and nothing flags it. A person sets the setting by looking at the site, and fixes it if the site changes.
 - **Future work** (Jihad's idea, beyond the brief): stop retrying a URL that failed in two or three crawls at separate times ("it's clearly broken"). Each new crawl already tries every URL again, because the job id includes the crawl id.
 
 ⬜ **Scaling benchmark** (Thursday, after the full crawl starts): the same 500+ pages with 1, 2 and 4 workers, on the local test site (not Stanford); time and pages per minute in a chart. Expected: the speedup stops growing at the shared per-site rate limit (ADR-001, ADR-005). More workers help across sites and with the work that isn't a request, never past one site's limit.
@@ -163,7 +164,7 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 
 ✅ **The rate limit is per site and shared by all workers** (ADR-005, §6). It counts one request per page: on the browser path, the files the browser loads with a page (scripts, styles) aren't counted separately.
 
-🟡 **The browser path follows redirects without the scope and robots.txt checks** (found Nov 29). The plain fetch follows redirects by hand and checks both before every hop; the browser follows them itself and only reports where it ended. Decided Dec 1 (ADR-007): the same check runs on every hop inside the browser, before the request goes out. To verify: the code and a test proving a redirect to a disallowed address is blocked.
+✅ **Redirects on the browser path are checked on every hop** (ADR-007). Found Nov 29: the plain fetch follows redirects by hand and checks scope and robots.txt before every hop, but the browser followed them itself and only reported where it ended. Playwright's request hook never sees redirect hops, so the browser path now makes the page request itself with redirects off and runs the same `beforeRedirect` check on each one; navigations started by the page's own script are checked too. If the check says no, the request never leaves and the page we were on is kept. Proved by the test "BrowserRenderer: every hop is checked before it leaves (ADR-007)": the test site's own request log shows a refused redirect or script navigation never arrives, while allowed ones still work (Dec 1).
 
 ⬜ **Republishing the export** (report draft, Thursday): the repo is public and the sample export (100+ cleaned documents per site) goes in it. Confirm each site's terms allow that; if a site's terms don't, keep its export out and say so in the report.
 
