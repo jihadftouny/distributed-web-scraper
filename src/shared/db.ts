@@ -39,6 +39,87 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       );
     `,
   },
+  {
+    // ADR-008: one table of versions. Each row is the whole document at one
+    // moment; rows are only ever added, never changed or deleted.
+    id: "002_versions",
+    sql: `
+      CREATE TABLE versions (
+        id            BIGSERIAL   PRIMARY KEY,
+        site          TEXT        NOT NULL,
+        document_key  TEXT        NOT NULL,  -- who the document is: its URL; a Stanford course: its course code (ADR-010)
+        version       INTEGER     NOT NULL CHECK (version >= 1),
+        url           TEXT        NOT NULL,  -- the page it was read from (a Stanford course: the results page it was on)
+        title         TEXT        NOT NULL,
+        content_hash  TEXT,                  -- SHA-256 of the cleaned content (title + blocks); none on a removed marker
+        removed       BOOLEAN     NOT NULL DEFAULT false,  -- the site answered 404 or 410 (ADR-008)
+        course_code   TEXT,                  -- site-specific field: Stanford's course code
+        crawled_at    TIMESTAMPTZ NOT NULL,
+        -- The database's own guard behind the save path's lock: one row per
+        -- version number. Its index (site, document_key, version) also serves
+        -- "the latest version of this document" (the highest version number).
+        UNIQUE (site, document_key, version),
+        CHECK (removed OR content_hash IS NOT NULL)
+      );
+    `,
+  },
+  {
+    // ADR-009: one row per block, in page order. Tables (the extra content
+    // type) keep a header row and rows of cells as text arrays.
+    id: "003_blocks",
+    sql: `
+      CREATE TABLE blocks (
+        id            BIGSERIAL PRIMARY KEY,
+        version_id    BIGINT    NOT NULL REFERENCES versions (id),
+        position      INTEGER   NOT NULL CHECK (position >= 0),
+        type          TEXT      NOT NULL CHECK (type IN ('heading', 'paragraph', 'list', 'table')),
+        heading_level SMALLINT  CHECK (heading_level BETWEEN 1 AND 6),
+        text          TEXT      NOT NULL,  -- a list: one item per line; a table: one row per line, cells joined by " | "
+        table_header  TEXT[],              -- a table's header row (empty when it has none)
+        table_rows    TEXT[][],            -- a table's body: rows of cells, padded to the same width
+        -- Postgres doesn't index a foreign key by itself. This index starts
+        -- with version_id, so it is the foreign key's index too: "every block
+        -- of this version, in order" is one index scan.
+        UNIQUE (version_id, position),
+        CHECK ((type = 'heading') = (heading_level IS NOT NULL)),
+        CHECK ((type = 'table') = (table_header IS NOT NULL AND table_rows IS NOT NULL))
+      );
+    `,
+  },
+  {
+    // ADR-009: every link of every version, in scope or not.
+    id: "004_links",
+    sql: `
+      CREATE TABLE links (
+        id          BIGSERIAL PRIMARY KEY,
+        version_id  BIGINT    NOT NULL REFERENCES versions (id),
+        position    INTEGER   NOT NULL CHECK (position >= 0),
+        target_url  TEXT      NOT NULL,
+        link_text   TEXT      NOT NULL,
+        UNIQUE (version_id, position)  -- also the foreign key's index (version_id first)
+      );
+      -- "Which pages link to this one" is one query on this index.
+      CREATE INDEX links_target_url_idx ON links (target_url);
+    `,
+  },
+  {
+    // ADR-010: a document that fails validation is not saved; the rejection is.
+    id: "005_rejections",
+    sql: `
+      CREATE TABLE rejections (
+        id            BIGSERIAL   PRIMARY KEY,
+        site          TEXT        NOT NULL,
+        url           TEXT        NOT NULL,
+        document_key  TEXT        NOT NULL,  -- what the document would have been called ('' when that was the problem)
+        reason        TEXT        NOT NULL,
+        content_hash  TEXT        NOT NULL,  -- of the rejected content
+        rejected_at   TIMESTAMPTZ NOT NULL,
+        -- Safe to repeat (ADR-004): the same content rejected again (a job that
+        -- runs twice, or a re-crawl) updates its row instead of adding one.
+        UNIQUE (site, url, content_hash)
+      );
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */
