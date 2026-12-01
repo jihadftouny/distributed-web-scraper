@@ -89,8 +89,10 @@ Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jih
 - ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered). ⬜ Open since Nov 30: a stronger reject line for RabbitMQ ("its extra feature, copying one message to several queues, is something our crawl doesn't need"), Jihad's yes or no.
 - ✅ **ADR-004, Done after the save, saves safe to repeat:** `ON CONFLICT (url) DO UPDATE`; "done when taken" and `DO NOTHING` rejected.
 - ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
-- ⬜ **ADR-006, Failures** (to write after the Step 4 walkthrough): retry with exponential backoff and jitter (Jihad's ceiling: 1 minute), Retry-After honoured with every worker on that site pausing, 4 attempts, a 30 s default timeout, failed jobs kept in the queue's own failed set; a table of our own rejected as beyond what the brief asks. Open: the cap on Retry-After.
-- ⬜ **Step 5a, JavaScript pages** (Tuesday): which pages get the browser and how the crawler knows; what it waits for before reading the page; how the browser path keeps the scope and robots.txt checks on redirects (§7).
+- ✅ **ADR-006, Failures:** a 30 s default timeout; retry only what can pass; exponential backoff with jitter (ceiling 1 minute); Retry-After honoured for every worker on that site (capped at 2 minutes); 4 attempts, then the queue's own failed set. 2 attempts and a table of our own rejected.
+- ✅ **ADR-007, JavaScript pages:** a browser setting per site; wait for one element the real page has; redirects on the browser path checked on every hop with the plain fetch's check. A browser for every page, detecting per page, the page's "loaded" signal and checking the final address afterwards rejected.
+
+**How the decisions were made (Jihad, Dec 1: show the thought process in the report).** Each decision followed the same order: his own call and reasoning first, then the options, then the decision. Twice the first call changed once its catch was clear, and the ADR keeps the first pick as the rejected alternative with the reason: ADR-004, `DO NOTHING` (picked "to save processing") switched to `DO UPDATE` once it was clear a later crawl could never refresh the row; ADR-007, the page's "loaded" signal (picked because waiting for an element looked like "too much fixing") switched to waiting for one element once it was clear the signal fires for Stanford's empty wrapper and the element is one line in the same per-site settings. ADR-006's attempts went from 2 to 4 the same way.
 - ⬜ **Step 5b, versioning** (Wednesday): the calls in §4.
 - ⬜ **Step 5c, API and auth** (Thursday): a real full-text index (never `LIKE '%term%'`), the two roles, keyset paging, and the API framework (the stub uses Fastify with no decision recorded; the course and the final project use Express).
 - ⬜ **Step 5d, UI** (Thursday): the framework, whether the UI gets its own container, what the dashboard shows.
@@ -161,7 +163,7 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 
 ✅ **The rate limit is per site and shared by all workers** (ADR-005, §6). It counts one request per page: on the browser path, the files the browser loads with a page (scripts, styles) aren't counted separately.
 
-⬜ **The browser path follows redirects without the scope and robots.txt checks** (found Nov 29). The plain fetch follows redirects by hand and checks both before every hop; the browser follows them itself and only reports where it ended. The fix is a Step 5a call, before the merge.
+🟡 **The browser path follows redirects without the scope and robots.txt checks** (found Nov 29). The plain fetch follows redirects by hand and checks both before every hop; the browser follows them itself and only reports where it ended. Decided Dec 1 (ADR-007): the same check runs on every hop inside the browser, before the request goes out. To verify: the code and a test proving a redirect to a disallowed address is blocked.
 
 ⬜ **Republishing the export** (report draft, Thursday): the repo is public and the sample export (100+ cleaned documents per site) goes in it. Confirm each site's terms allow that; if a site's terms don't, keep its export out and say so in the report.
 
