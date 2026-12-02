@@ -1,0 +1,342 @@
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { encodeDocumentId } from "../api/documentId.js";
+import type { Pool } from "../shared/db.js";
+import { createLogger } from "../shared/logger.js";
+
+const log = createLogger("export");
+
+/**
+ * The sample data export (the brief's deliverable: at least 100 cleaned
+ * documents per site, including one with several versions).
+ *
+ * - `<site>.jsonl`: one line per document at its latest version (documents
+ *   whose latest version is a removal marker are left out and counted),
+ *   in document-key order. Blocks and links are read for a batch of
+ *   documents in one query each, never one query per document (ADR-009).
+ * - `several-versions.json`: one document with every version, oldest first.
+ * - `README.md`: what is in the folder, the counts, the date, the command.
+ *
+ * Read-only: the workers are the only writers.
+ */
+
+export interface ExportBlock {
+  type: "heading" | "paragraph" | "list" | "table";
+  /** A heading's level (1 to 6); null otherwise. */
+  level: number | null;
+  text: string;
+  /** A table's header row (empty when it has none); null otherwise. */
+  header: string[] | null;
+  /** A table's rows of cells; null otherwise. */
+  rows: string[][] | null;
+}
+
+export interface ExportLink {
+  targetUrl: string;
+  text: string;
+}
+
+/** One cleaned document at one version: the brief's fields plus the site-specific one and its links. */
+export interface ExportDocument {
+  /** The API's document id (base64url of site + newline + document key): GET /documents/:id. */
+  id: string;
+  site: string;
+  /** Who the document is: the page's URL, or a Stanford course's code (ADR-008, ADR-010). */
+  documentKey: string;
+  version: number;
+  /** The page it was read from (a Stanford course: the results page it was on). */
+  url: string;
+  title: string;
+  /** Stanford's course code; null for page documents. */
+  courseCode: string | null;
+  /** SHA-256 of the cleaned title and blocks; null on a removal marker. */
+  contentHash: string | null;
+  removed: boolean;
+  /** When this version was crawled. */
+  crawledAt: string;
+  blocks: ExportBlock[];
+  links: ExportLink[];
+}
+
+export interface VersionRow {
+  id: string;
+  site: string;
+  document_key: string;
+  version: number;
+  url: string;
+  title: string;
+  course_code: string | null;
+  content_hash: string | null;
+  removed: boolean;
+  crawled_at: Date;
+}
+
+interface BlockRow {
+  version_id: string;
+  type: ExportBlock["type"];
+  heading_level: number | null;
+  text: string;
+  table_header: string[] | null;
+  table_rows: string[][] | null;
+}
+
+interface LinkRow {
+  version_id: string;
+  target_url: string;
+  link_text: string;
+}
+
+/** Documents read per batch: their blocks and links come in one query each. */
+const BATCH = 200;
+
+/** A version row with its blocks and links, in the export's shape (pure; unit-tested). */
+export function toExportDocument(row: VersionRow, blocks: BlockRow[], links: LinkRow[]): ExportDocument {
+  return {
+    id: encodeDocumentId(row.site, row.document_key),
+    site: row.site,
+    documentKey: row.document_key,
+    version: row.version,
+    url: row.url,
+    title: row.title,
+    courseCode: row.course_code,
+    contentHash: row.content_hash,
+    removed: row.removed,
+    crawledAt: row.crawled_at.toISOString(),
+    blocks: blocks.map((b) => ({ type: b.type, level: b.heading_level, text: b.text, header: b.table_header, rows: b.table_rows })),
+    links: links.map((l) => ({ targetUrl: l.target_url, text: l.link_text })),
+  };
+}
+
+/** Each version's blocks and links, for many versions at once (two queries, whatever the count). */
+async function withContent(pool: Pool, rows: VersionRow[]): Promise<ExportDocument[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const [blocks, links] = await Promise.all([
+    pool.query<BlockRow>(
+      "SELECT version_id, type, heading_level, text, table_header, table_rows FROM blocks WHERE version_id = ANY($1::bigint[]) ORDER BY version_id, position",
+      [ids],
+    ),
+    pool.query<LinkRow>("SELECT version_id, target_url, link_text FROM links WHERE version_id = ANY($1::bigint[]) ORDER BY version_id, position", [ids]),
+  ]);
+  const blocksOf = groupBy(blocks.rows, (b) => b.version_id);
+  const linksOf = groupBy(links.rows, (l) => l.version_id);
+  return rows.map((row) => toExportDocument(row, blocksOf.get(row.id) ?? [], linksOf.get(row.id) ?? []));
+}
+
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const group = groups.get(k);
+    if (group) group.push(item);
+    else groups.set(k, [item]);
+  }
+  return groups;
+}
+
+export interface SiteExport {
+  site: string;
+  file: string;
+  /** Documents written (latest version, not removed). */
+  documents: number;
+  /** Documents whose latest version is a removal marker: not written. */
+  removed: number;
+  /** Documents with more than one version. */
+  withSeveralVersions: number;
+  blocks: number;
+  tables: number;
+  links: number;
+  bytes: number;
+}
+
+/**
+ * Writes one site's documents, each at its latest version, as JSON Lines.
+ * `limit` keeps the first N documents in key order (for a smaller export).
+ */
+export async function exportSite(pool: Pool, site: string, outDir: string, limit?: number): Promise<SiteExport> {
+  const { rows: latest } = await pool.query<VersionRow & { versions: number }>(
+    `SELECT DISTINCT ON (document_key)
+            id, site, document_key, version, url, title, course_code, content_hash, removed, crawled_at,
+            count(*) OVER (PARTITION BY document_key)::int AS versions
+       FROM versions
+      WHERE site = $1
+      ORDER BY document_key, version DESC`,
+    [site],
+  );
+  const current = latest.filter((r) => !r.removed);
+  const kept = limit === undefined ? current : current.slice(0, limit);
+  log.info("site read", { site, documents: latest.length, removed: latest.length - current.length, kept: kept.length, limit });
+
+  const lines: string[] = [];
+  const summary: SiteExport = { site, file: `${site}.jsonl`, documents: 0, removed: latest.length - current.length, withSeveralVersions: 0, blocks: 0, tables: 0, links: 0, bytes: 0 };
+  for (let start = 0; start < kept.length; start += BATCH) {
+    const batch = kept.slice(start, start + BATCH);
+    for (const doc of await withContent(pool, batch)) {
+      lines.push(JSON.stringify(doc));
+      summary.documents++;
+      summary.blocks += doc.blocks.length;
+      summary.tables += doc.blocks.filter((b) => b.type === "table").length;
+      summary.links += doc.links.length;
+    }
+    log.debug("batch written", { site, from: start, to: start + batch.length });
+  }
+  summary.withSeveralVersions = kept.filter((r) => r.versions > 1).length;
+  const path = join(outDir, summary.file);
+  await writeFile(path, lines.length > 0 ? `${lines.join("\n")}\n` : "", "utf8");
+  summary.bytes = (await stat(path)).size;
+  log.info("site exported", { ...summary });
+  return summary;
+}
+
+export interface VersionsExport {
+  site: string;
+  documentKey: string;
+  id: string;
+  file: string;
+  versions: ExportDocument[];
+}
+
+/** The document with the most versions (the most recent one on a tie); null when no document has more than one. */
+export async function findMultiVersionDocument(pool: Pool): Promise<{ site: string; documentKey: string } | null> {
+  const { rows } = await pool.query<{ site: string; document_key: string; versions: number }>(
+    `SELECT site, document_key, count(*)::int AS versions
+       FROM versions
+      GROUP BY site, document_key
+     HAVING count(*) > 1
+      ORDER BY count(*) DESC, max(crawled_at) DESC
+      LIMIT 1`,
+  );
+  const row = rows[0];
+  return row ? { site: row.site, documentKey: row.document_key } : null;
+}
+
+/** One document with every version, oldest first, as pretty-printed JSON. */
+export async function exportVersions(pool: Pool, site: string, documentKey: string, outDir: string): Promise<VersionsExport> {
+  const { rows } = await pool.query<VersionRow>(
+    `SELECT id, site, document_key, version, url, title, course_code, content_hash, removed, crawled_at
+       FROM versions WHERE site = $1 AND document_key = $2 ORDER BY version`,
+    [site, documentKey],
+  );
+  if (rows.length === 0) throw new Error(`No document "${documentKey}" on site "${site}".`);
+  const versions = await withContent(pool, rows);
+  const result: VersionsExport = { site, documentKey, id: encodeDocumentId(site, documentKey), file: "several-versions.json", versions };
+  await writeFile(join(outDir, result.file), `${JSON.stringify({ id: result.id, site, documentKey, versions }, null, 2)}\n`, "utf8");
+  log.info("versions exported", { site, documentKey, versions: versions.length, file: result.file });
+  return result;
+}
+
+export interface ReadmeInput {
+  date: string;
+  command: string;
+  sites: SiteExport[];
+  limit?: number;
+  versions: VersionsExport | null;
+  /** How the multi-version document got its versions, in a sentence or two. */
+  versionsNote?: string;
+}
+
+/** The export's README (pure; unit-tested). */
+export function renderReadme(input: ReadmeInput): string {
+  const total = input.sites.reduce((n, s) => n + s.documents, 0);
+  const mb = (bytes: number): string => `${(bytes / 1_000_000).toFixed(1)} MB`;
+  const lines = [
+    "# Sample data export",
+    "",
+    `Made on ${input.date} with \`${input.command}\`, from the database the crawls filled. ${total} cleaned documents in all.`,
+    "",
+    "| Site | File | Documents | Blocks | Tables | Links | Size |",
+    "|---|---|---|---|---|---|---|",
+    ...input.sites.map((s) => `| ${s.site} | \`${s.file}\` | ${s.documents} | ${s.blocks} | ${s.tables} | ${s.links} | ${mb(s.bytes)} |`),
+    "",
+  ];
+  if (input.limit !== undefined) lines.push(`Each site is cut to its first ${input.limit} documents in key order, to keep the export small.`, "");
+  const removed = input.sites.filter((s) => s.removed > 0);
+  if (removed.length > 0) lines.push(`Left out: documents whose latest version marks them removed (${removed.map((s) => `${s.site}: ${s.removed}`).join(", ")}).`, "");
+
+  lines.push(
+    "## One line, one document",
+    "",
+    "Each line of a `.jsonl` file is one cleaned document at its latest version:",
+    "",
+    "- `id`: the API's document id (`GET /documents/:id`): base64url of the site and the document key. `site` and `documentKey` give the same two in clear.",
+    "- `documentKey`: the page's URL (AUB, Yale), or the course code (Stanford: one course is one document, ADR-010).",
+    "- `version`, `url` (the page it was read from), `title`, `courseCode` (Stanford only), `contentHash` (SHA-256 of the cleaned title and blocks), `removed`, `crawledAt`.",
+    "- `blocks`: the content in page order: `heading` (with its `level`), `paragraph`, `list` (one item per line), `table` (`header` and `rows` of cells; `text` is the same table as lines).",
+    "- `links`: every link in it, in scope or not: `targetUrl` and `text`.",
+    "",
+  );
+
+  if (input.versions) {
+    const v = input.versions;
+    lines.push(
+      "## A document with several versions",
+      "",
+      `\`${v.file}\`: \`${v.documentKey}\` on site \`${v.site}\`, with all ${v.versions.length} versions, oldest first (each with its blocks and links).`,
+      "",
+    );
+    if (input.versionsNote) lines.push(input.versionsNote, "");
+    lines.push(
+      "| Version | Crawled at | Hash | Title | First paragraph |",
+      "|---|---|---|---|---|",
+      ...v.versions.map((d) => {
+        const paragraph = d.removed ? "(removed)" : (d.blocks.find((b) => b.type === "paragraph")?.text ?? "");
+        return `| ${d.version} | ${d.crawledAt} | ${d.contentHash ? `\`${d.contentHash.slice(0, 12)}\`` : "none"} | ${cell(d.title)} | ${cell(paragraph)} |`;
+      }),
+      "",
+    );
+  }
+  return lines.join("\n");
+}
+
+/** Text that is safe inside one Markdown table cell. */
+function cell(text: string): string {
+  return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+}
+
+/** Said in the README when the multi-version document comes from the local test site and no note is given. */
+export const TEST_SITE_NOTE =
+  "It comes from the local test site (`testsite`), not a real one: the real catalogs didn't change between our crawls. The brief allows serving a copy of a page locally and editing it between crawls. The page's text was changed on the test server (`/__edit`) between crawls that ran through the queue and the workers like any other; each crawl whose cleaned content differed made a new version, and an unchanged one made none.";
+
+export interface ExportOptions {
+  outDir: string;
+  sites: string[];
+  limit?: number;
+  /** The multi-version document; found automatically when not given. */
+  versionsOf?: { site: string; documentKey: string };
+  /** How it got its versions; TEST_SITE_NOTE when it is the test site's and none is given. */
+  versionsNote?: string;
+  command: string;
+  now?: Date;
+}
+
+export interface ExportResult {
+  sites: SiteExport[];
+  versions: VersionsExport | null;
+  readme: string;
+}
+
+/** The whole export: one file per site, the multi-version document, the README. */
+export async function exportAll(pool: Pool, options: ExportOptions): Promise<ExportResult> {
+  await mkdir(options.outDir, { recursive: true });
+  log.info("export starting", { outDir: options.outDir, sites: options.sites.join(","), limit: options.limit });
+  const sites: SiteExport[] = [];
+  for (const site of options.sites) sites.push(await exportSite(pool, site, options.outDir, options.limit));
+
+  const target = options.versionsOf ?? (await findMultiVersionDocument(pool));
+  if (!options.versionsOf) log.info("multi-version document picked (the most versions)", { ...(target ?? { found: false }) });
+  const versions = target ? await exportVersions(pool, target.site, target.documentKey, options.outDir) : null;
+  if (!versions) log.warn("no document has more than one version: several-versions.json not written");
+
+  const readme = renderReadme({
+    date: (options.now ?? new Date()).toISOString().slice(0, 10),
+    command: options.command,
+    sites,
+    limit: options.limit,
+    versions,
+    versionsNote: options.versionsNote ?? (versions?.site === "testsite" ? TEST_SITE_NOTE : undefined),
+  });
+  await writeFile(join(options.outDir, "README.md"), readme, "utf8");
+  log.info("export finished", { outDir: options.outDir, documents: sites.reduce((n, s) => n + s.documents, 0), bytes: sites.reduce((n, s) => n + s.bytes, 0) });
+  return { sites, versions, readme };
+}
