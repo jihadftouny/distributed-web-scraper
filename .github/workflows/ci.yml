@@ -36,6 +36,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui/package-lock.json
 
       - run: npm ci
       # The browser path's integration test (ADR-007: every redirect hop checked) needs Chromium.
@@ -44,5 +47,16 @@ jobs:
       - run: npm run build
       - run: npm test
 
-      - name: Build container images (api and worker targets)
+      # The UI is its own package (ui/): its own install, lint, tests and build.
+      - run: npm ci
+        working-directory: ui
+      - run: npm run lint
+        working-directory: ui
+      - run: npm test
+        working-directory: ui
+      - run: npm run build
+        working-directory: ui
+
+      # Every image compose builds: api, worker, testserver and ui (ui/Dockerfile).
+      - name: Build container images (api, worker, testserver, ui)
         run: docker compose build
