@@ -598,3 +598,98 @@ brief suggests the endpoint paths and has no login endpoint.
 ## Consequences
 
 - Two paging styles, both in the OpenAPI file and both handled by the UI.
+
+# ADR-015: The dashboard and live updates
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+The brief: everyone sees crawl progress, queue length, active workers and
+errors, updating live ("polling is fine"); admins can also start crawls and
+retry failed jobs. The video shows crawls of all three sites.
+
+## Decision
+
+1. **One row per site** (AUB, Stanford, Yale), each with its latest crawl's
+   progress (done and failed out of admitted) and its errors in red (the URL
+   and the reason), filterable by result. Queue length and active workers
+   once, since all sites share them.
+2. **Admin controls:** start a crawl, and the failed-jobs list (the
+   dead-letter queue) with a Retry button per job.
+3. **Polling every 5 seconds.** The dashboard only listens; starting a crawl
+   or retrying a job is an ordinary request.
+
+## Alternatives considered (and why rejected)
+
+- **Any one crawl, picked from a list** (my first call). Shows the three
+  sites one at a time, while the video shows them together.
+- **Numbers only.** An error count doesn't say which URLs failed or why.
+- **A WebSocket** (my first call: "anything else is too much"). It's the
+  heaviest of the three: a two-way connection, for a page that only listens.
+- **Server-sent events.** A new endpoint, and the API would still have to
+  find out about changes.
+
+## Consequences
+
+- The screen can be up to 5 seconds behind.
+
+# ADR-016: Who's signed in, and where the token lives
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+After login, the dashboard, search and the document page all need the user
+and the role, and a page reload mustn't sign you out.
+
+## Decision
+
+1. **React Context holds the user and the role** (one home any page reads,
+   through a `useAuth()` hook).
+2. **The token (ADR-013) lives in an HttpOnly cookie**, which the page's
+   scripts can't read; the browser sends it with every call. SameSite stops
+   other sites from sending it. Login sets it, logout clears it.
+3. After a reload, the app asks the API who's signed in.
+
+## Alternatives considered (and why rejected)
+
+- **Passing the user down by hand through every component.** Components in
+  between carry a value they don't use.
+- **A store library (Redux, Zustand).** The handbook: not for small apps.
+- **localStorage.** Any script on the page can read it; Session 03: never
+  store auth tokens there.
+- **In memory only.** A reload signs you out.
+
+## Consequences
+
+- ADR-013's check reads the token from the cookie (and from the Authorization
+  header, for Swagger and scripts).
+- ADR-014's endpoint list gains `GET /auth/me` and `POST /auth/logout`.
+
+# ADR-017: The UI — React in its own container
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+The brief: "a basic UI in a framework of your choice; function matters, not
+looks", and each component in its own container.
+
+## Decision
+
+React (built with Vite) and Bootstrap, in its own container: a small web
+server serves the built pages and forwards the API calls, so the browser sees
+one address (no cross-site settings, and the cookie is sent with every call).
+
+## Alternatives considered (and why rejected)
+
+- **Served by the API's container.** One container fewer, but a grader may
+  count the UI as a component that should have its own.
+- **Plain HTML pages, no framework.** The brief asks for a framework, and the
+  final project uses React.
+- **shadcn/ui** (the final project's kit). More setup than Bootstrap, for looks
+  the brief doesn't grade.
