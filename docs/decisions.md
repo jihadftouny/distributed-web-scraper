@@ -467,3 +467,134 @@ with a logged reason. One Stanford search page lists about 10 courses.
   code, not the page URL, keeps a course's identity.
 - Rejections can be counted for the report and shown on the dashboard as
   errors.
+
+# ADR-011: API framework — Express
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+The brief: "an API with a framework of your choice, documented with
+OpenAPI/Swagger". The API stub (a health check) was written on Fastify with no
+decision behind it.
+
+## Decision
+
+Express. The course's handbooks and the final project's starter kit both use
+it, so the same patterns (middleware for auth and roles, Zod checks on the
+input) carry straight over to the final project.
+
+## Alternatives considered (and why rejected)
+
+- **Fastify** (what the stub used). Fine on its own, but nothing in the course
+  or the final project uses it: a second way of doing the same things.
+
+## Consequences
+
+- The stub moves from Fastify to Express before Step 5c is built.
+
+# ADR-012: Search — Postgres full-text search on the latest version
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+The brief: keyword search with a real full-text index, not `LIKE '%term%'`,
+with highlighted snippets and a filter by site.
+
+## Decision
+
+1. **Postgres full-text search with a word index (GIN)**, in the database we
+   already have: no new server (ADR-002's reason 3).
+2. **Only each document's latest version is searched**, because that's what
+   matters for an application that's trying to find courses. Documents whose
+   latest version is marked removed are left out.
+3. **Postgres builds the highlighted snippet** from the matching text.
+
+## Alternatives considered (and why rejected)
+
+- **Fuzzy search first** (my first call). Catching typos is an extra on top of
+  full-text search (Postgres's `pg_trgm`), not what the brief asks for. Future
+  work.
+- **`LIKE '%term%'`.** The brief rules it out: it reads every row and matches
+  letters, not words.
+- **A separate search engine (Elasticsearch).** A second data store to keep in
+  sync and another container, for relevance tuning we don't need.
+- **Searching every version.** Old versions would crowd the results with text
+  the site no longer shows.
+
+## Consequences
+
+- The word rules are English, like every site we crawl.
+
+# ADR-013: Logins and the two roles
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+Every endpoint except the health check needs authentication, with two roles:
+admin (manages crawls and failed jobs, and can do everything a viewer can)
+and viewer (read-only). The API's users are people (an admin, a grader), not
+the workers: the workers talk to Redis and Postgres directly.
+
+## Decision
+
+1. **The role is written inside the token at login**, and middleware (code
+   that runs before each route) checks it: no token, or a bad or expired one,
+   gets **401**; a viewer on an admin route gets **403 Forbidden**.
+2. **Two accounts, an admin and a viewer,** created at start-up from the
+   settings, with the passwords stored hashed and nothing in the repo. No
+   users table: we need two roles, not a list of users.
+3. Tokens are short-lived (an hour), so a role change shows soon.
+
+## Alternatives considered (and why rejected)
+
+- **A permission list per role.** An extra layer for only two roles.
+- **The role read from the database on every request.** A query on every
+  request, for instant role changes we don't need.
+- **A users table.** More than two fixed accounts need.
+
+## Consequences
+
+- A viewer trying an admin action gets 403, never a 5xx: 4xx is the client
+  asking for something it can't have, 5xx is the server failing.
+
+# ADR-014: Paging and the endpoint list
+
+Date: 2026-12-02
+Status: accepted
+
+## Context
+
+Lists are handed back in pages (say 20 at a time), never all at once: after
+the full crawl there are hundreds of documents and thousands of blocks. The
+brief suggests the endpoint paths and has no login endpoint.
+
+## Decision
+
+1. **The documents list continues after the last one seen** (`?after=<last
+   id>`): the database reads only that page's rows, and nothing repeats or
+   goes missing between pages.
+2. **Search results use page numbers** (`?page=2`), because they're sorted by
+   how well each one matches, and that score isn't a stored, unique column to
+   continue from. With a small total, page numbers are fine.
+3. **The brief's paths as they are, plus `POST /auth/login`** (the one public
+   endpoint besides `/health`) **and `GET /crawls`,** so the dashboard can find
+   the running crawl. Every other endpoint needs a token.
+
+## Alternatives considered (and why rejected)
+
+- **"After the last one" for search too** (my first pick). It can't follow a
+  match score.
+- **Page numbers everywhere.** Deep pages of the documents list get slower:
+  every skipped row is still read.
+- **Every path under `/v1`.** Every path would differ from the brief's table,
+  for a contract we don't expect to break.
+
+## Consequences
+
+- Two paging styles, both in the OpenAPI file and both handled by the UI.
