@@ -1,7 +1,7 @@
 import type { Browser, Page, Response as BrowserResponse, Route } from "playwright";
 
 import { createLogger } from "../shared/logger.js";
-import type { FetchResult, SiteConfig } from "./types.js";
+import type { FetchResult, SiteConfig, Validators } from "./types.js";
 
 const log = createLogger("fetcher");
 
@@ -21,9 +21,19 @@ export interface FetchDeps {
   userAgent: string;
   renderer: BrowserRenderer;
   beforeRedirect: BeforeRedirect;
+  /** The saved copy's ETag and Last-Modified (ADR-008): the site may answer 304, "not modified". */
+  validators?: Validators | null;
 }
 
-/** Downloads one page the way its site needs: a plain request, or the headless browser. */
+/**
+ * Downloads one page the way its site needs: a plain request, or the headless browser.
+ *
+ * The saved ETag and Last-Modified go out only on the plain path. On the
+ * browser path they would describe the wrapper document, not the page its
+ * script builds: Stanford's wrapper can stay the same while the course list
+ * it loads changes, so a 304 there would hide a real change. Those pages are
+ * compared by the hash of their cleaned content instead.
+ */
 export async function fetchPage(url: string, site: SiteConfig, deps: FetchDeps): Promise<FetchResult> {
   if (site.render === "browser") {
     return deps.renderer.render(url, {
@@ -36,7 +46,20 @@ export async function fetchPage(url: string, site: SiteConfig, deps: FetchDeps):
     userAgent: deps.userAgent,
     timeoutMs: site.fetchTimeoutMs,
     beforeRedirect: deps.beforeRedirect,
+    validators: deps.validators ?? null,
   });
+}
+
+/**
+ * The conditional request headers: "send the page only if it changed since
+ * this copy". A site that supports them answers 304 with no body when it
+ * didn't. Pure, unit-tested.
+ */
+export function conditionalHeaders(validators: Validators | null | undefined): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (validators?.etag) headers["if-none-match"] = validators.etag;
+  if (validators?.lastModified) headers["if-modified-since"] = validators.lastModified;
+  return headers;
 }
 
 /**
@@ -48,15 +71,18 @@ export async function fetchPage(url: string, site: SiteConfig, deps: FetchDeps):
  */
 export async function fetchStatic(
   url: string,
-  options: { userAgent: string; timeoutMs: number; beforeRedirect: BeforeRedirect },
+  options: { userAgent: string; timeoutMs: number; beforeRedirect: BeforeRedirect; validators?: Validators | null },
 ): Promise<FetchResult> {
   const startedAt = Date.now();
+  // On every hop: the validators came from the document the redirects led to
+  // last time, and a redirect itself ignores them.
+  const conditional = conditionalHeaders(options.validators);
   let current = url;
   for (let redirects = 0; ; redirects++) {
-    log.debug("GET", { url: current, redirects });
+    log.debug("GET", { url: current, redirects, ...conditional });
     const response = await fetch(current, {
       redirect: "manual",
-      headers: { "user-agent": options.userAgent, accept: ACCEPT_HTML },
+      headers: { "user-agent": options.userAgent, accept: ACCEPT_HTML, ...conditional },
       signal: AbortSignal.timeout(options.timeoutMs),
     });
 

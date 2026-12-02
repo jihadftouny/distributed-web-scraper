@@ -23,6 +23,17 @@ export const aub: SiteConfig = {
   render: "static",
   fetchTimeoutMs: 30_000,
   minIntervalMs: 1_000,
-  // The <h1> on AUB pages is the university name on every page; <title> names the page.
-  selectors: { title: "title" },
+  selectors: {
+    // The <h1> on AUB pages is the university name on every page; <title> names the page.
+    title: "title",
+    // SharePoint's main placeholder: the page's own content, without the site's menus and footer.
+    content: "#DeltaPlaceHolderMain",
+    remove: [
+      ".breadcrumb-container", // Home > Registrar > Catalogue
+      ".rightnavsection", // the side menu: every section of the catalogue, on every page
+      "#DeltaPlaceHolderMain > h1", // hidden: the university name again
+      '[id^="ctl00_PlaceHolderMain_"][id$="_label"]', // hidden SharePoint field labels ("Page Content")
+      ".ms-hide", // SharePoint's hidden help menu
+    ],
+  },
 };

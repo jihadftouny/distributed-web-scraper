@@ -17,6 +17,7 @@
     "prove:failures": "tsx src/cli/prove-failures.ts",
     "prove:kill": "tsx src/cli/prove-kill.ts",
     "prove:rate": "tsx src/cli/prove-rate-limit.ts",
+    "prove:versions": "tsx src/cli/prove-versions.ts",
     "start:api": "node dist/api/index.js",
     "start:worker": "node dist/worker/index.js",
     "test": "vitest run",

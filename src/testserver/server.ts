@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -28,6 +29,22 @@ const log = createLogger("testserver");
  *   /scenario/redirect/<id>?to=<url>&status=302    a redirect to `to` (path or full URL)
  *   /scenario/script-nav/<id>?to=<url>             a page whose own script navigates to `to`,
  *                                                  then shows #ready after 300 ms if it is still there
+ *
+ * Versions (Step 5b, ADR-008). The brief allows serving local copies and
+ * editing them between crawls:
+ *   /scenario/doc/<id>          a small document (site header, menu, footer, a heading,
+ *                               a paragraph, a data table, a list of links)
+ *   /scenario/served-time/<id>  the same document, plus the time it was served (in a script
+ *                               and in the footer), and no ETag: its raw HTML differs on every
+ *                               visit while its content doesn't, like AUB's pages
+ *   /scenario/empty/<id>        a page with no title and no content (fails validation)
+ * The tree pages and /scenario/doc send an ETag and a Last-Modified, and
+ * answer 304 with no body when the crawler sends back a match
+ * (If-None-Match, or If-Modified-Since when no ETag is sent).
+ * Between crawls, control routes change pages:
+ *   /__edit?path=/scenario/doc/a&text=...       that page's paragraph now reads `text`
+ *   /__remove?path=/scenario/doc/b&status=404    that page now answers 404 (or 410)
+ * /__reset clears them, with the request log.
  */
 export interface TestServerOptions {
   port?: number;
@@ -45,6 +62,8 @@ export interface RequestRecord {
   /** Arrival time, ms since the epoch. */
   at: number;
   userAgent: string | null;
+  /** What the server answered (set when the answer is sent; null for a request still open or cut off). */
+  status: number | null;
 }
 
 export interface TestServer {
@@ -62,6 +81,13 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   let records: RequestRecord[] = [];
   /** Requests seen per scenario path, to fail the first N. */
   let scenarioHits = new Map<string, number>();
+  /** Pages edited between crawls (/__edit): path -> the new paragraph text. */
+  let edits = new Map<string, string>();
+  /** Pages removed between crawls (/__remove): path -> the status they answer now. */
+  let removed = new Map<string, number>();
+  /** When each edited page last changed, for its Last-Modified; the others changed when the server started. */
+  let changedAt = new Map<string, number>();
+  const startedAt = Date.now();
 
   const server = createServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
@@ -80,10 +106,32 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     if (path === "/__reset") {
       records = [];
       scenarioHits = new Map();
+      edits = new Map();
+      removed = new Map();
+      changedAt = new Map();
       return sendJson(res, { reset: true });
     }
+    if (path === "/__edit") {
+      const target = url.searchParams.get("path") ?? "";
+      const text = url.searchParams.get("text") ?? "Edited.";
+      edits.set(target, text);
+      changedAt.set(target, Date.now());
+      log.info("page edited", { path: target, text });
+      return sendJson(res, { edited: target, text });
+    }
+    if (path === "/__remove") {
+      const target = url.searchParams.get("path") ?? "";
+      const status = Number(url.searchParams.get("status") ?? 404);
+      removed.set(target, status);
+      log.info("page removed", { path: target, status });
+      return sendJson(res, { removed: target, status });
+    }
 
-    records.push({ method: req.method ?? "GET", path: url.pathname + url.search, at: Date.now(), userAgent: req.headers["user-agent"] ?? null });
+    const record: RequestRecord = { method: req.method ?? "GET", path: url.pathname + url.search, at: Date.now(), userAgent: req.headers["user-agent"] ?? null, status: null };
+    records.push(record);
+    res.on("finish", () => {
+      record.status = res.statusCode;
+    });
     log.debug("request", { method: req.method, path: url.pathname + url.search });
 
     if (path === "/robots.txt") return sendText(res, 200, "User-agent: *\nDisallow: /__\nAllow: /\n");
@@ -107,13 +155,45 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     const scenario = /^\/scenario\/(timeout|throttle|flaky|always-fail)\/[\w-]+$/.exec(path);
     if (scenario) return handleScenario(scenario[1]!, path, url.searchParams, res);
 
-    if (path === "/") return sendHtml(res, 200, pageHtml(0, "Test site home", childrenOf(0, pages, fanout)));
+    const gone = removed.get(path);
+    if (gone !== undefined) return sendHtml(res, gone, pageHtml(-1, "Not found", []));
+    const note = edits.get(path);
+
+    const doc = /^\/scenario\/(doc|served-time|empty)\/([\w-]+)$/.exec(path);
+    if (doc) {
+      const [, kind, id] = doc;
+      if (kind === "doc") return sendVersioned(req, res, path, docHtml(id!, note));
+      if (kind === "served-time") return sendHtml(res, 200, docHtml(id!, note, new Date().toISOString()));
+      return sendHtml(res, 200, "<!doctype html><html><head><title></title></head><body></body></html>");
+    }
+
+    if (path === "/") return sendVersioned(req, res, path, pageHtml(0, "Test site home", childrenOf(0, pages, fanout), note));
     const match = /^\/page\/(\d+)$/.exec(path);
     if (match) {
       const n = Number(match[1]);
-      if (n >= 1 && n <= pages) return sendHtml(res, 200, pageHtml(n, `Test page ${n}`, childrenOf(n, pages, fanout)));
+      if (n >= 1 && n <= pages) return sendVersioned(req, res, path, pageHtml(n, `Test page ${n}`, childrenOf(n, pages, fanout), note));
     }
     return sendHtml(res, 404, pageHtml(-1, "Not found", []));
+  }
+
+  /**
+   * A page with validators: its ETag is a hash of its HTML (so an edit
+   * changes it), its Last-Modified the time of its last edit. A request that
+   * sends back a match gets 304 and no body.
+   */
+  function sendVersioned(req: IncomingMessage, res: ServerResponse, path: string, html: string): void {
+    const etag = `"${createHash("sha1").update(html).digest("hex").slice(0, 16)}"`;
+    const modifiedAt = changedAt.get(path) ?? startedAt;
+    const lastModified = new Date(modifiedAt).toUTCString();
+    const headers = { etag, "last-modified": lastModified };
+    if (notModified(req, etag, modifiedAt)) {
+      log.debug("not modified", { path, etag });
+      res.writeHead(304, headers);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { ...headers, "content-type": "text/html; charset=utf-8" });
+    res.end(html);
   }
 
   async function handleScenario(kind: string, path: string, params: URLSearchParams, res: ServerResponse): Promise<void> {
@@ -167,6 +247,48 @@ function scriptNavHtml(to: string): string {
   return `<!doctype html><html><head><title>Script navigation</title></head><body><p id="origin">The page before the script's navigation</p><script>location.href = ${target}; setTimeout(() => document.body.insertAdjacentHTML("beforeend", '<div id="ready">still here</div>'), 300);</script></body></html>`;
 }
 
+/**
+ * HTTP's rule: If-None-Match decides when it is sent (any listed ETag
+ * matches: not modified); otherwise If-Modified-Since does (not changed since
+ * that time, to the second, as HTTP dates carry no milliseconds).
+ */
+function notModified(req: IncomingMessage, etag: string, modifiedAt: number): boolean {
+  const ifNoneMatch = req.headers["if-none-match"];
+  if (ifNoneMatch !== undefined) return ifNoneMatch.split(",").some((tag) => tag.trim() === etag || tag.trim() === "*");
+  const ifModifiedSince = Date.parse(req.headers["if-modified-since"] ?? "");
+  return !Number.isNaN(ifModifiedSince) && Math.floor(modifiedAt / 1000) * 1000 <= ifModifiedSince;
+}
+
+/**
+ * A small document with the furniture cleaning has to remove (site header,
+ * menu, footer) and the structure it has to keep (headings, a paragraph, a
+ * data table, a list of links, one on the site and one elsewhere).
+ * With `servedAt`, the time it was served goes into a script and the footer:
+ * the raw HTML changes on every visit, the cleaned content doesn't.
+ */
+function docHtml(id: string, note: string | undefined, servedAt?: string): string {
+  const time = servedAt ? `<script>var servedAt = "${servedAt}";</script>` : "";
+  return `<!doctype html><html><head><title>Document ${escapeHtml(id)}</title>${time}</head><body>
+<header><a href="/">Local test site</a></header>
+<nav><a href="/">Home</a> <a href="/page/1">Page 1</a></nav>
+<main>
+<h1>Document ${escapeHtml(id)}</h1>
+<p>${escapeHtml(note ?? "The first version of this document.")}</p>
+<h2>Courses</h2>
+<table>
+<thead><tr><th>Code</th><th>Title</th><th>Credits</th></tr></thead>
+<tbody><tr><td>TEST 101</td><td>Crawling politely</td><td>3</td></tr><tr><td>TEST 102</td><td>Keeping versions</td><td>3</td></tr></tbody>
+</table>
+<ul><li><a href="/page/1">A page on this site</a></li><li><a href="https://example.org/elsewhere">A page elsewhere</a></li></ul>
+</main>
+<footer>Local test site${servedAt ? `. Served at ${servedAt}` : ""}</footer>
+</body></html>`;
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 function childrenOf(n: number, pages: number, fanout: number): number[] {
   const first = n * fanout + 1;
   const children: number[] = [];
@@ -174,11 +296,11 @@ function childrenOf(n: number, pages: number, fanout: number): number[] {
   return children;
 }
 
-function pageHtml(n: number, title: string, children: number[]): string {
+function pageHtml(n: number, title: string, children: number[], note?: string): string {
   const links = children.map((c) => `<li><a href="/page/${c}">Page ${c}</a></li>`).join("");
   return `<!doctype html><html><head><title>${title}</title></head><body>
 <h1>${title}</h1>
-<p>Synthetic page ${n} of the local test site. It exists to test the crawler, not to be read.</p>
+<p>${note === undefined ? `Synthetic page ${n} of the local test site. It exists to test the crawler, not to be read.` : escapeHtml(note)}</p>
 <ul>${links}</ul>
 <p><a href="/">Home</a></p>
 </body></html>`;

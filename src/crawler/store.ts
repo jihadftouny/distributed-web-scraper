@@ -1,12 +1,16 @@
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
-import type { FetchResult } from "./types.js";
+import type { FetchResult, RenderMode, Validators } from "./types.js";
 
 const log = createLogger("store");
 
 /** Where raw pages go. The crawler only knows this interface, so a dry run can swap the database out. */
 export interface PageStore {
   savePage(siteId: string, page: FetchResult): Promise<void>;
+  /** The saved copy's ETag and Last-Modified, sent back on the next visit; null when there is no successful copy with either. */
+  savedValidators(url: string): Promise<Validators | null>;
+  /** The saved copy, as it was downloaded: what a 304 ("not modified") answer refers to. */
+  loadPage(url: string): Promise<FetchResult | null>;
 }
 
 /**
@@ -16,8 +20,9 @@ export interface PageStore {
  * there updates that row (ON CONFLICT ... DO UPDATE) instead of adding a
  * second one. So when a job runs twice (M3: a worker is killed mid-job and
  * another worker repeats it), the table ends up the same as if it ran once.
- * The latest download wins; M5's versioning keeps the history of the cleaned
- * documents.
+ * The latest download wins; the versions table keeps the history of the
+ * cleaned documents (ADR-008). A 304 answer doesn't touch the row: nothing
+ * new was downloaded.
  */
 export class PgPageStore implements PageStore {
   constructor(private readonly pool: Pool) {}
@@ -56,12 +61,64 @@ export class PgPageStore implements PageStore {
     );
     log.debug("saved", { url: page.requestedUrl, status: page.status });
   }
+
+  async savedValidators(url: string): Promise<Validators | null> {
+    // Only a successful copy: a saved 404 page's ETag says nothing about the real page.
+    const { rows } = await this.pool.query<{ etag: string | null; last_modified: string | null }>(
+      `SELECT etag, last_modified FROM pages_raw
+        WHERE url = $1 AND status_code BETWEEN 200 AND 299 AND (etag IS NOT NULL OR last_modified IS NOT NULL)`,
+      [url],
+    );
+    const row = rows[0];
+    return row ? { etag: row.etag, lastModified: row.last_modified } : null;
+  }
+
+  async loadPage(url: string): Promise<FetchResult | null> {
+    const { rows } = await this.pool.query<{
+      final_url: string;
+      status_code: number;
+      content_type: string | null;
+      etag: string | null;
+      last_modified: string | null;
+      html: string;
+      render_mode: RenderMode;
+      fetched_at: Date;
+      duration_ms: number;
+    }>(
+      "SELECT final_url, status_code, content_type, etag, last_modified, html, render_mode, fetched_at, duration_ms FROM pages_raw WHERE url = $1",
+      [url],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      requestedUrl: url,
+      finalUrl: row.final_url,
+      status: row.status_code,
+      contentType: row.content_type,
+      etag: row.etag,
+      lastModified: row.last_modified,
+      retryAfter: null,
+      body: row.html,
+      fetchedAt: row.fetched_at,
+      durationMs: row.duration_ms,
+      mode: row.render_mode,
+      redirects: 0,
+    };
+  }
 }
 
-/** --dry-run: crawl without a database; pages are logged, not saved. */
+/** --dry-run: crawl without a database; pages are logged, not saved, and nothing is ever "saved before". */
 export class DryRunPageStore implements PageStore {
   async savePage(siteId: string, page: FetchResult): Promise<void> {
     log.info("dry run: page not saved", { site: siteId, url: page.requestedUrl, status: page.status });
+  }
+
+  async savedValidators(): Promise<Validators | null> {
+    return null;
+  }
+
+  async loadPage(): Promise<FetchResult | null> {
+    return null;
   }
 }
 

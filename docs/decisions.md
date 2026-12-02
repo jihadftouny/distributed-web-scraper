@@ -133,7 +133,9 @@ BullMQ, on Redis.
 
 - **RabbitMQ.** It does basically the same thing here, but it needs a
   separate server built only for passing messages. That's something new to
-  run and learn, and the deadline is close.
+  run and learn, and the deadline is close. Its extra feature, copying one
+  message to several queues, is something our crawl doesn't need: each job
+  goes to one worker.
 - **Kafka.** Not meant for this task: it's built for "this happened" events
   that many readers read, while our jobs are work to be done once. It's also
   another system to run.
@@ -334,12 +336,16 @@ supports them, and the content hash otherwise.
 
 1. **Noticing a change (the brief's rule):** send back the saved ETag and
    Last-Modified; a "not modified" answer (304) means nothing to download.
-   Otherwise the content hash decides.
+   Otherwise the content hash decides. The browser path (Stanford) sends
+   neither header: they would describe the wrapper page, not the course
+   list its script builds, so Stanford relies on the hash.
 2. **The hash covers the cleaned content** (the title and the blocks), not the
    raw HTML: anything that changes on every visit, like the time the page was
    served, mustn't count as a change.
-3. **One versions table.** Each row is the whole document at one moment: URL,
-   site, title, blocks, hash, version number, crawl time.
+3. **One versions table.** Each row is the document at one moment: site,
+   document key (the URL; a Stanford course's code), the URL it was read
+   from, title, hash, version number, crawl time. Its blocks and links are
+   rows of their own tables, pointing at it (ADR-009).
 4. **Removed = the site says so:** a re-crawl gets 404 or 410. The page and
    every version stay; the removal is recorded as a new version row marked
    removed, so old rows are never changed.
@@ -366,6 +372,19 @@ supports them, and the content hash otherwise.
 - A page the site stops linking to, but still serves, is never marked removed.
 - Changing the cleaning code changes every hash: the next re-crawl after such
   a change makes a new version of every page. Say so in the report.
+- **Phase 2's document ID is the site plus the document key** (decided Dec 2).
+  A documents table with its own number was offered again; I'm fine as long
+  as it doesn't add too much complication, and site + key is already stored,
+  so no new table.
+- **Links aren't part of the hash** (decided Dec 2: a small limitation). A
+  link whose address changes while the page's text stays the same makes no
+  new version. A page's links include its menus, so hashing them would make a
+  new version of every page whenever one menu link changes, which breaks the
+  brief's "only pages whose content changed produce a new version". Future
+  work: hash only the links inside the page's content.
+- **A Stanford course that drops out of the results is never marked removed.**
+  A course has no page of its own to answer 404, and "not reached" can't mean
+  removed (above).
 
 # ADR-009: Structure, the extra content type, and links
 
@@ -428,8 +447,9 @@ with a logged reason. One Stanford search page lists about 10 courses.
    results page isn't useful as a document. A course has no link of its own, so
    its identity is its course code.
 2. **Zod checks every cleaned document before it's saved,** and every
-   rejection is also saved as a row (URL, site, reason, time). Database
-   constraints stay behind it.
+   rejection is also saved as a row (site, URL, document key, reason, content
+   hash, time). The same content rejected again updates its row instead of
+   adding one. Database constraints stay behind it.
 
 ## Alternatives considered (and why rejected)
 

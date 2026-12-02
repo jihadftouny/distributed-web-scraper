@@ -49,10 +49,10 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 5. **Taken** by a free worker, which locks it (30 s, renewed every 15 s while it works).
 6. **robots.txt checked again**, right before the fetch.
 7. **A token from the site's bucket** (§6 shows why the limit must be shared). No token: "come back in n ms", wait, ask again.
-8. **Fetched** plainly or in the headless browser, as the site's config says (`render`); in the browser the page is read once one element the real page has appears (Stanford: its footer). Every redirect hop, on either path, is checked for scope and robots.txt before it goes out (§7). Every request has a timeout: 30 s for AUB and Yale, 180 s for Stanford, 5 s for the test site.
+8. **Fetched** plainly or in the headless browser, as the site's config says (`render`); in the browser the page is read once one element the real page has appears (Stanford: its footer). Every redirect hop, on either path, is checked for scope and robots.txt before it goes out (§7). Every request has a timeout: 30 s for AUB and Yale, 180 s for Stanford, 5 s for the test site. On a re-crawl the plain fetch sends back the saved ETag and Last-Modified, and a 304 means nothing is downloaded (§4).
 9. **A temporary failure** (a timeout, a connection error, 429, 408 or any 5xx) goes to the retry rules: the wait doubles each attempt with a random part (about 0.5 to 1 s, then 1 to 2 s, then 2 to 4 s), or the site's Retry-After if that's longer. A 429 with Retry-After pauses that site for **every** worker. The job waits in the queue's "delayed" state, not on a worker. Any other 4xx (404, 403) is the page's real answer: saved, not retried. A bug in our code fails at once, never retried.
 10. **After the 4th failed attempt**, the job stays in the queue's failed set (the dead-letter queue) with its URL, last error and attempt count. An admin can send it back with fresh attempts (`npm run dlq -- retry <jobId>`); it keeps the same job id.
-11. **Saved** (one row per URL; §4), then its links go back to step 1.
+11. **Saved:** the raw page (one row per URL), then its documents: cleaned, validated, and saved as a new version only if their content changed (§4). Then its links go back to step 1.
 12. **Done:** the job counts as done after the save (the ack), and the URL joins the crawl's done set. The crawl is finished when done + failed reaches admitted.
 
 ## 3. Sequence diagram: a worker crashes mid-job, and the job is recovered
@@ -75,8 +75,35 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 
 ✅ **Crawl state is in Redis, not in tables:** each crawl's id, limits, seen-set, and done and failed sets (§2). The dead-letter queue is the queue's own failed set, not a table (ADR-006, §5).
 
-🟡 **Versioning and the cleaned data** (decided Dec 1 night: ADR-008, 009, 010; built Wednesday, Step 5b): one versions table (each row the whole document at one moment); a change noticed by ETag / Last-Modified first, then the hash of the cleaned content; removed = the site answers 404 or 410, recorded as a new version marked removed, never deleted; a blocks table, one row per block; tables as the extra content type (table blocks); links per version, all of them, indexed on the target URL; one Stanford course = one document, identified by its course code; Zod before every save, rejections also saved as rows. Foreign keys indexed (Postgres doesn't do it for you).
-- **Say in the report:** the served time inside AUB's raw HTML is why the hash covers the cleaned content; changing the cleaning code changes every hash, so the next re-crawl versions every page; a page the site stops linking to but still serves is never marked removed (crawls have a page limit, so "not reached" can't mean removed).
+✅ **Built: versions and the cleaned data** (Step 5b, Dec 1; ADR-008, 009, 010). Four tables, added by migrations under the same advisory lock:
+- `versions`: each row is the whole document at one moment: `site`, `document_key` (the page's URL; for a Stanford course, its course code), `version` (1, 2, 3...), `url` (the page it was read from), `title`, `content_hash` (SHA-256 of the cleaned title and blocks), `removed`, `course_code` (Stanford's site-specific field), `crawled_at`. UNIQUE (site, document_key, version). Rows are only ever added; the latest version is the highest number.
+- `blocks`: one row per block, in page order: `version_id`, `position`, `type` (heading, paragraph, list, table), `heading_level`, `text`. A table block also holds its header row (`table_header`) and its rows of cells (`table_rows`, a two-dimensional text array).
+- `links`: every link of every version, in scope or not: `version_id`, `position`, `target_url`, `link_text`, indexed on `target_url`, so "which pages link to this one" is one query.
+- `rejections`: `site`, `url`, `document_key`, `reason`, `content_hash`, `rejected_at`.
+- Every foreign key has an index that starts with it; an integration test reads the catalog to check.
+
+**A document** is a page on AUB and Yale, and one course on Stanford (a results page lists about 10). Cleaning keeps the content root each site names and drops scripts, styles, menus, site headers and footers, side boxes, form controls and ads. **Zod** checks every document before it is saved; the reason names the field ("title: is empty; blocks: has no content blocks"), and an invalid document is logged and saved as a rejection row, never as a version.
+
+**How a re-crawl decides:** the plain fetch sends back the saved ETag and Last-Modified; a 304 means nothing is downloaded, and the saved copy is read again, so its documents come out unchanged. Otherwise the hash of the cleaned content decides: a new version only when it differs from the latest one. A 404 or 410 adds a version marked removed. The browser path (Stanford) sends neither header: they would describe the wrapper page, not the course list its script builds.
+
+**Safe to repeat (ADR-004):** each document is saved in one transaction under a lock named after it: read the latest version, then write the next one, with its blocks and links, only if the hash differs. A rerun finds the same hash and writes nothing; five saves of one document at the same moment made exactly one version (integration test). A rejection of the same content updates its row.
+
+**What the real sites send** (`pages_raw`, crawls of Nov 27 and 30): Yale sends an ETag and a Last-Modified (5 of 5 pages). AUB sends only a Last-Modified, and it is the time the page was served (20 of 20), so it can never mean "not modified": AUB relies on the hash. Stanford's pages come through the browser, with neither.
+
+**Tables on the real sites** (checked Dec 2 on live pages inside the crawl scope, with the 5b cleaning): AUB, 3 of the first 8 pages (admissions deadlines and SAT minimums, entry requirements by faculty and major, the board of trustees); Yale, 1 of 30 (academic regulations › acceleration policies: 4 columns with real header cells, the page to show in the video). None of the 25 pages saved earlier had one. AUB writes its header rows as bold cells and merges a faculty cell across rows; since Dec 2 a first row of bold cells is the header and a cell spanning rows is repeated into each row it covers (5e36f40, 00e9059). Still open: on AUB's entry-requirements page the header row sits in a one-row table of its own, so it's kept as text and those tables have no header.
+
+**Proved** (`npm run prove:versions`, Dec 1, 2 worker containers, the local test site): five pages crawled three times through the queue; between crawls 1 and 2 one page was edited and one made to answer 404; between 2 and 3 nothing changed.
+
+| Page | The site answered | Versions after crawl 1 / 2 / 3 | Latest |
+|---|---|---|---|
+| Edited between crawls | 200, 200, 304 | 1 / 2 / 2 | v2 (new hash; v1 kept) |
+| Unchanged, with an ETag | 200, 304, 304 | 1 / 1 / 1 | v1 |
+| Answers 404 from crawl 2 | 200, 404, 404 | 1 / 2 / 2 | v2, marked removed; v1 kept |
+| Served time in its HTML, no ETag | 200, 200, 200 | 1 / 1 / 1 | v1 (raw HTML differs, cleaned content doesn't) |
+| No title, no content | 200, 200, 200 | 0 / 0 / 0 | never saved; 1 rejection row |
+
+Crawl 3 (nothing changed, which is what a job that runs twice sees) added no row anywhere. **Cost:** parsing and cleaning one saved page takes about 9 ms for AUB (85 KB, 16 blocks), 2 ms for Yale, 12 ms for a Stanford results page (10 documents), on the laptop.
+- **Say in the report:** the served time inside AUB's raw HTML is why the hash covers the cleaned content; changing the cleaning code changes every hash, so the next re-crawl versions every page; a page the site stops linking to but still serves is never marked removed (crawls have a page limit, so "not reached" can't mean removed), and for the same reason a Stanford course that drops out of the results is never marked removed; links aren't in the hash, so a link whose address changes while the text doesn't makes no new version (hashing them would version every page when a menu link changes; ADR-008); a 304 leaves the `pages_raw` row as it was, `fetched_at` included, so nothing records when a page was last checked.
 
 ⬜ **Users and roles** (Step 5c): the table behind admin and viewer.
 
@@ -85,12 +112,12 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 Each line points to its ADR in `docs/decisions.md`, where the reasons are in Jihad's words.
 - ✅ **ADR-001, Language:** TypeScript on Node.js; Python rejected.
 - ✅ **ADR-002, Database:** PostgreSQL; MongoDB rejected.
-- ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered). ⬜ Open since Nov 30: a stronger reject line for RabbitMQ ("its extra feature, copying one message to several queues, is something our crawl doesn't need"), Jihad's yes or no.
+- ✅ **ADR-003, Job queue:** BullMQ on Redis; RabbitMQ rejected (Kafka also considered).
 - ✅ **ADR-004, Done after the save, saves safe to repeat:** `ON CONFLICT (url) DO UPDATE`; "done when taken" and `DO NOTHING` rejected.
 - ✅ **ADR-005, Shared per-site rate limit:** one token bucket per site in Redis, checked and taken in one script; splitting the limit between workers and a dispatcher process rejected.
 - ✅ **ADR-006, Failures:** a 30 s default timeout; retry only what can pass; exponential backoff with jitter (ceiling 1 minute); Retry-After honoured for every worker on that site (capped at 2 minutes); 4 attempts, then the queue's own failed set. 2 attempts and a table of our own rejected.
 - ✅ **ADR-007, JavaScript pages:** a browser setting per site; wait for one element the real page has; redirects on the browser path checked on every hop with the plain fetch's check. A browser for every page, detecting per page, the page's "loaded" signal and checking the final address afterwards rejected.
-- ✅ **ADR-008, Versions and change detection:** one versions table; ETag / Last-Modified, then the cleaned-content hash; removed = 404 or 410. Raw-HTML hash, a history table, a documents table and "not reached" rejected.
+- ✅ **ADR-008, Versions and change detection:** one versions table; ETag / Last-Modified, then the cleaned-content hash; removed = 404 or 410; Phase 2's document ID = site + document key. Raw-HTML hash, a history table, a documents table and "not reached" rejected.
 - ✅ **ADR-009, Structure, tables and links:** a blocks table; tables as the extra type; links per version, all of them. A JSON column, Markdown, PDFs and in-scope-only links rejected.
 - ✅ **ADR-010, Documents and validation:** one Stanford course = one document; Zod plus a rejections table. One results page per document and logs-only rejected.
 - ⬜ **Step 5c, API and auth** (Thursday): a real full-text index (never `LIKE '%term%'`), the two roles, keyset paging, and the API framework (the stub uses Fastify with no decision recorded; the course and the final project use Express).
@@ -142,7 +169,7 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 - Nov 30, 2 worker containers, real AUB crawl: 20 admitted, 20 done, 0 failed in 24 s (50 pages a minute); jobs split 13 and 7; 20 rows for 20 distinct URLs.
 - Nov 27, 2 worker processes on the laptop, 40 test pages at a 100 ms gap: 6 s; jobs split 23 and 17; the site got 40 requests for 40 different pages, never closer than 100 ms; 40 rows.
 - Nov 27, live, 5 pages each: AUB (one real HTTP 500, retried once, then 200); Yale (52 links refused by robots.txt); Stanford 2 pages in 39 s. In containers, two workers each rendered one Stanford page (home page 11.1 s, a search page about 25 s).
-- Tests: 86 passing (Dec 1), including the integration tests against real Redis, Postgres and BullMQ, and the browser test that proves a refused redirect never reaches the site. M1 to M4 and the redirect check merged into `main` and pushed on Dec 1. ✅ CI (lint, build, tests with Redis and Postgres, the browser test, container builds) passed on both pushes of Dec 1 (3745fcf, ed8f4c2).
+- Tests: 141 passing (Dec 2, Step 5b with the AUB table fixes), including the integration tests against real Redis, Postgres and BullMQ, the browser test that proves a refused redirect never reaches the site, and versioning end to end (the test site, Redis and Postgres). M1 to M4 and the redirect check merged into `main` and pushed on Dec 1. ✅ CI (lint, build, tests with Redis and Postgres, the browser test, container builds) passed on both pushes of Dec 1 (3745fcf, ed8f4c2).
 
 **Known limits** (say them in the report):
 - Stanford is slow on its side: pages took from 13 s to over 3 minutes on Nov 27. On the same connection, Google and AUB sent their first byte in about 1 s, while Stanford took about 2 s to connect and about 4 s more even for a 1.4 KB static icon. On the browser path the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.

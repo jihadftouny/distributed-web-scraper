@@ -20,9 +20,9 @@ describe("parsePage on saved real pages", () => {
     expect(page.skippedLinks).toBeGreaterThan(0);
   });
 
-  it("Yale: title from the <h1> (the <title> has a ' < Yale University' suffix)", () => {
+  it("Yale: title from the page's own <h1> (the <title> has a ' < Yale University' suffix; the header's <h1> is the edition)", () => {
     const page = parsePage(fixture("yale-ycps.html"), "https://catalog.yale.edu/ycps/", yale);
-    expect(page.title).toBe("Yale College Programs of Study 2026–2027");
+    expect(page.title).toBe("A Message from the Dean of Yale College");
     expect(page.links).toContainEqual({ href: "https://catalog.yale.edu/ycps/subjects-of-instruction/", text: "Subjects of Instruction" });
   });
 

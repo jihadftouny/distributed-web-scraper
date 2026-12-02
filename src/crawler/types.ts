@@ -34,11 +34,38 @@ export interface SiteConfig {
   fetchTimeoutMs: number;
   /** Politeness: at least this long between two requests to the site. */
   minIntervalMs: number;
-  /** Where to read things from the page. M5 adds the content selectors. */
+  /** Where to read things from the page. */
   selectors: {
     /** CSS selector for the page title; falls back to <title>. */
     title: string;
+    /**
+     * The page's main content (M5 cleaning): everything outside it is page
+     * furniture. Without it: <main>, then [role=main], then <body>. When it is
+     * set and matches nothing, the page has no content (and its document is
+     * rejected), rather than quietly keeping the whole page.
+     */
+    content?: string;
+    /** Page furniture inside the content to drop as well: breadcrumbs, side menus, a short copy shown next to the full one. */
+    remove?: string[];
   };
+  /**
+   * What one document is (ADR-010). Absent: the page is one document,
+   * identified by its URL. Set: every element matching `item` is one course,
+   * identified by its course code (a Stanford course has no link of its own).
+   */
+  courses?: CourseDocuments;
+}
+
+/** Selectors for sites where one course, not one page, is a document. */
+export interface CourseDocuments {
+  /** One element per course. */
+  item: string;
+  /** Inside the item: the course code ("CS 106A:"; a trailing colon is dropped). */
+  courseCode: string;
+  /** Inside the item: the course title. */
+  title: string;
+  /** What a course code looks like on this site; a document whose code doesn't match is rejected. */
+  courseCodePattern: RegExp;
 }
 
 /** One downloaded page, exactly as it came back. */
@@ -49,7 +76,7 @@ export interface FetchResult {
   finalUrl: string;
   status: number;
   contentType: string | null;
-  /** Kept now so M5 can skip unchanged pages on a re-crawl. */
+  /** Sent back on the next visit (If-None-Match, If-Modified-Since): ADR-008. */
   etag: string | null;
   lastModified: string | null;
   /** The Retry-After header, as sent (seconds or an HTTP date), for 429 and 503 answers. */
@@ -59,6 +86,12 @@ export interface FetchResult {
   durationMs: number;
   mode: RenderMode;
   redirects: number;
+}
+
+/** What a site sent to tell later visits whether the page changed (ADR-008). */
+export interface Validators {
+  etag: string | null;
+  lastModified: string | null;
 }
 
 export interface PageLink {
