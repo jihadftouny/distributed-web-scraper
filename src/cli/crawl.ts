@@ -8,8 +8,8 @@ import { runWithRetries } from "../crawler/retry.js";
 import { contextFor, createCrawlServices } from "../crawler/services.js";
 import { getSite, SITES } from "../crawler/sites/index.js";
 import type { SiteConfig } from "../crawler/types.js";
-import { createCrawlQueue, crawlProgress, newCrawlId, saveCrawlInfo, type CrawlInfo } from "../queue/crawlQueue.js";
-import { RedisFrontier } from "../queue/redisFrontier.js";
+import { createCrawlQueue, crawlProgress } from "../queue/crawlQueue.js";
+import { startCrawl } from "../queue/startCrawl.js";
 import { loadConfig, type AppConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
 
@@ -83,22 +83,13 @@ async function main(): Promise<void> {
   else await crawlThroughQueue(site, options, config);
 }
 
-/** Queue mode: create the crawl, queue the start URLs, optionally watch it finish. */
+/** Queue mode: create the crawl, queue the start URLs (the same startCrawl() as the API's POST /crawls), optionally watch it finish. */
 async function crawlThroughQueue(site: SiteConfig, options: CliOptions, config: AppConfig): Promise<void> {
   const services = await createCrawlServices(config);
   const queueConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   const queue = createCrawlQueue(queueConnection);
   try {
-    const crawl: CrawlInfo = { id: newCrawlId(), siteId: site.id, maxPages: options.maxPages, maxDepth: options.maxDepth, startedAt: new Date().toISOString() };
-    await saveCrawlInfo(services.redis, crawl);
-    const ctx = contextFor(services, site, new RedisFrontier(services.redis, queue, crawl), newCrawlStats());
-    let queued = 0;
-    for (const startUrl of site.startUrls) {
-      const url = await admitUrl(startUrl, ctx);
-      if (url === null) log.warn("start URL refused (see the line above for why)", { startUrl });
-      else if (await ctx.frontier.addIfNew(url, 0)) queued++;
-    }
-    log.info("crawl queued", { crawlId: crawl.id, startUrls: queued });
+    const { crawl } = await startCrawl(services, queue, site, { maxPages: options.maxPages, maxDepth: options.maxDepth });
     console.log(`crawl id: ${crawl.id}`);
     if (options.wait) await watch(services.redis, crawl.id, options.timeoutS);
   } finally {
