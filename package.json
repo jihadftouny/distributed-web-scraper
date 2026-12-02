@@ -10,7 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "crawl": "tsx src/cli/crawl.ts",
-    "dev:api": "tsx watch src/api/index.ts",
+    "dev:api": "tsx watch --env-file-if-exists=.env src/api/index.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
     "dlq": "tsx src/cli/dlq.ts",
     "lint": "eslint .",

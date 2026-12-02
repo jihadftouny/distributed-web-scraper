@@ -13,6 +13,7 @@ x-app-env: &app-env
   TEST_SITE_TIMEOUT_MS: ${TEST_SITE_TIMEOUT_MS:-5000}
 
 services:
+  # The API (Express): logins, the endpoints, Swagger at /docs.
   api:
     build:
       context: .
@@ -20,6 +21,13 @@ services:
     command: node dist/api/index.js
     ports:
       - "${PORT:-3000}:3000"
+    # The logins' secret and passwords (ADR-013) live only in .env.example
+    # (development values) and your .env (yours win). `environment` below
+    # wins over both, so the addresses stay the compose ones.
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
     environment:
       <<: *app-env
       PORT: 3000
