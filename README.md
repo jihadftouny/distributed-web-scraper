@@ -19,7 +19,7 @@ Compliance is checked before any code is written: robots.txt and terms of servic
 docker compose up --build
 ```
 
-One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health), a worker and the local test site. Configuration comes from environment variables — see `.env.example` (all values have working defaults; copy to `.env` only to override).
+One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health, Swagger at http://localhost:3000/docs), a worker and the local test site. Configuration comes from environment variables — see `.env.example` (all values have working defaults; copy to `.env` only to override). The API's secret and the two accounts' passwords have no default in the code: compose reads the development values from `.env.example`, and your `.env` wins over them.
 
 ## Scaling workers
 
@@ -33,6 +33,7 @@ Workers are stateless containers sharing only the queue (Redis) and the database
 
 ```bash
 npm install
+cp .env.example .env # once: dev:api reads its secret and passwords from .env
 npm run dev:api      # API with reload
 npm run dev:worker   # worker with reload
 npm run lint         # eslint
@@ -77,6 +78,43 @@ npm run dlq -- retry <jobId>        # send one back to the queue (fresh attempts
 npm run dlq -- retry --all          # all of them
 ```
 
+## The API: log in and call it
+
+Express, documented with OpenAPI: **http://localhost:3000/docs** (Swagger UI) and `/openapi.json`. Every endpoint except `/health` and login needs a token. Two accounts are made at start-up from the settings (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, `VIEWER_USERNAME`/`VIEWER_PASSWORD`; the development values are in `.env.example`); passwords are kept only as bcrypt hashes.
+
+`POST /auth/login` returns a JWT that lasts an hour and also sets it in an HttpOnly, SameSite=Strict cookie. A browser (and Swagger: run login once with "Try it out") sends the cookie by itself; scripts send the returned token as a Bearer token (Swagger's Authorize button). No token, or an expired one: 401. A viewer on an admin endpoint: 403.
+
+```bash
+# The browser way: a cookie jar
+curl -c cookies.txt -H 'Content-Type: application/json' \
+     -d '{"username":"viewer","password":"viewer-dev-password"}' http://localhost:3000/auth/login
+curl -b cookies.txt 'http://localhost:3000/search?q=machine+learning&site=aub'
+
+# The script way: the token from the login answer
+TOKEN=$(curl -s -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"admin-dev-password"}' http://localhost:3000/auth/login | jq -r .token)
+curl --oauth2-bearer "$TOKEN" -H 'Content-Type: application/json' -d '{"site":"aub","maxPages":20}' http://localhost:3000/crawls
+```
+
+| Method | Path | Role | What it does |
+|---|---|---|---|
+| GET | `/health` | public | Postgres and Redis reachable, queue length, the workers connected (503 when degraded) |
+| POST | `/auth/login` | public | Sign in: the token, and the cookie |
+| GET | `/auth/me` | viewer | Who is signed in, and until when |
+| POST | `/auth/logout` | viewer | Clears the cookie |
+| GET | `/crawls` | viewer | Recent crawls, newest first, with progress (`?site=aub&limit=1`: that site's latest) |
+| POST | `/crawls` | admin | Start a crawl: `{"site": "aub", "maxPages": 20, "maxDepth": 2}` (the same code as `npm run crawl`) |
+| GET | `/crawls/:id` | viewer | A crawl's progress and its URLs by result (`?result=failed` by default, with each one's last error; `done`, `pending`, `all`) |
+| GET | `/pages/:id/raw` | viewer | A raw page: its HTML and fetch details (as JSON) |
+| GET | `/documents` | viewer | Cleaned documents at their latest version, `?site=`, `?removed=true\|false` |
+| GET | `/documents/:id` | viewer | One document: its blocks, links, source URL and raw page id (`?version=2` for an older one) |
+| GET | `/documents/:id/versions` | viewer | Its version history, newest first |
+| GET | `/search?q=` | viewer | Full-text search with highlighted snippets, `?site=` (web-search syntax: `"a phrase"`, `or`, `-excluded`) |
+| GET | `/dlq` | admin | Failed jobs: URL, last error, attempts (`?crawlId=`) |
+| POST | `/dlq/:id/retry` | admin | Send one back to the queue with fresh attempts (the same code as `npm run dlq -- retry`) |
+
+An admin can call every viewer endpoint too. **Paging:** `/documents` continues after the last document seen: pass the answer's `nextAfter` as `?after=` (`nextAfter` is null on the last page). `/search` uses page numbers, `?page=2&limit=20`, with the `total`. A document's `id` is its site and document key, base64url-encoded: use it as the lists return it.
+
 ## Proofs (against the local test site, never a real one)
 
 ```bash
@@ -90,9 +128,9 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 
 ## Layout
 
-- `src/api/`: HTTP API (Fastify). Auth and endpoints arrive in M6.
+- `src/api/`: the HTTP API (Express): `app.ts` wires the routes (`routes/`), `auth.ts` the logins and roles, `schemas.ts` every input and output in Zod, `openapi.ts` the document built from them, `queries/` the SQL behind documents and search.
 - `src/worker/`: the crawl worker: takes jobs from the queue and runs `crawlOne()` on each.
-- `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set) and the dead-letter queue.
+- `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set), the dead-letter queue, `startCrawl()` (shared by the CLI and the API) and the queue's status (length, workers).
 - `src/crawler/`: the crawler core: site settings, URL normalization, scope, robots.txt, parsing, fetching, the rate limit, retry decisions, cleaning into blocks, documents and their validation, storage (raw pages, versions), and `crawlOne()` (everything that happens to one URL).
 - `src/testserver/`: the local test site, with delays and failures on demand.
 - `src/cli/`: `crawl`, `dlq` and the `prove:*` commands.
