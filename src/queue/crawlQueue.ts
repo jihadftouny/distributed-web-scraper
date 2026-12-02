@@ -80,9 +80,32 @@ export function createCrawlQueue(connection: Redis): Queue<CrawlJobData> {
   return new Queue<CrawlJobData>(CRAWL_QUEUE, { connection, defaultJobOptions: CRAWL_JOB_OPTIONS });
 }
 
+/**
+ * The crawls, newest first: two sorted sets of crawl ids scored by start
+ * time, one for every crawl and one per site, so "the latest crawl of each
+ * site" (the dashboard, ADR-015) is one read, never a scan of every key.
+ */
+export const crawlIndexKeys = {
+  all: "crawls",
+  site: (siteId: string) => `crawls:site:${siteId}`,
+};
+
 export async function saveCrawlInfo(redis: Redis, info: CrawlInfo): Promise<void> {
-  await redis.hset(crawlKeys(info.id).info, { ...info, maxPages: String(info.maxPages), maxDepth: String(info.maxDepth) });
+  const score = Date.parse(info.startedAt);
+  // One MULTI: the crawl and its place in both indexes are written together.
+  await redis
+    .multi()
+    .hset(crawlKeys(info.id).info, { ...info, maxPages: String(info.maxPages), maxDepth: String(info.maxDepth) })
+    .zadd(crawlIndexKeys.all, score, info.id)
+    .zadd(crawlIndexKeys.site(info.siteId), score, info.id)
+    .exec();
   log.info("crawl created", { ...info });
+}
+
+/** The most recent crawls, newest first (optionally one site's). Crawls created before the index existed aren't listed. */
+export async function recentCrawlIds(redis: Redis, options: { siteId?: string; limit: number }): Promise<string[]> {
+  const key = options.siteId ? crawlIndexKeys.site(options.siteId) : crawlIndexKeys.all;
+  return redis.zrevrange(key, 0, options.limit - 1);
 }
 
 export async function loadCrawlInfo(redis: Redis, crawlId: string): Promise<CrawlInfo | null> {
@@ -95,6 +118,8 @@ export interface CrawlProgress {
   admitted: number;
   done: number;
   failed: number;
+  /** Admitted, neither done nor failed yet: waiting, running, or waiting for a retry. */
+  pending: number;
   finished: boolean;
 }
 
@@ -102,5 +127,27 @@ export interface CrawlProgress {
 export async function crawlProgress(redis: Redis, crawlId: string): Promise<CrawlProgress> {
   const keys = crawlKeys(crawlId);
   const [admitted, done, failed] = await Promise.all([redis.scard(keys.urls), redis.scard(keys.done), redis.scard(keys.failed)]);
-  return { admitted, done, failed, finished: admitted > 0 && done + failed >= admitted };
+  return { admitted, done, failed, pending: Math.max(0, admitted - done - failed), finished: admitted > 0 && done + failed >= admitted };
+}
+
+export type UrlResult = "done" | "failed" | "pending";
+
+/**
+ * What became of each admitted URL, sorted by URL. A URL in both sets (a
+ * job that failed, was sent back from the dead-letter queue and then
+ * worked) counts as done.
+ */
+export function classifyUrls(admitted: string[], done: string[], failed: string[]): Array<{ url: string; result: UrlResult }> {
+  const doneSet = new Set(done);
+  const failedSet = new Set(failed);
+  return [...admitted]
+    .sort()
+    .map((url) => ({ url, result: doneSet.has(url) ? "done" : failedSet.has(url) ? "failed" : "pending" }));
+}
+
+/** Every admitted URL of a crawl with its result (the three sets, read at once). */
+export async function crawlUrls(redis: Redis, crawlId: string): Promise<Array<{ url: string; result: UrlResult }>> {
+  const keys = crawlKeys(crawlId);
+  const [admitted, done, failed] = await Promise.all([redis.smembers(keys.urls), redis.smembers(keys.done), redis.smembers(keys.failed)]);
+  return classifyUrls(admitted, done, failed);
 }
