@@ -6,3 +6,5 @@ docs
 .env
 *.md
 !README.md
+# The UI builds its own image from ui/ (ui/Dockerfile).
+ui
