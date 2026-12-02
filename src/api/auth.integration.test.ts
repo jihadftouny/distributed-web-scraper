@@ -120,13 +120,14 @@ describe.skipIf(!available)("every endpoint answers as its documented role says"
       expect([401, 403], `${method} ${path}`).not.toContain(asAdmin.status);
       seen.push(`${method.toUpperCase()} ${path} ${role}`);
     }
-    // The brief's table, plus login, me, logout and the crawl list (ADR-014, ADR-016).
+    // The brief's table, plus login, me, logout, the crawl list and the site list (ADR-014, ADR-016).
     expect(seen.sort()).toEqual(
       [
         "GET /health public",
         "POST /auth/login public",
         "GET /auth/me viewer",
         "POST /auth/logout viewer",
+        "GET /sites viewer",
         "GET /crawls viewer",
         "POST /crawls admin",
         "GET /crawls/{id} viewer",

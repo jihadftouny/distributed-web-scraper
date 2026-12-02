@@ -102,6 +102,7 @@ curl --oauth2-bearer "$TOKEN" -H 'Content-Type: application/json' -d '{"site":"a
 | POST | `/auth/login` | public | Sign in: the token, and the cookie |
 | GET | `/auth/me` | viewer | Who is signed in, and until when |
 | POST | `/auth/logout` | viewer | Clears the cookie |
+| GET | `/sites` | viewer | The sites the crawler knows: id, name, static or browser (the UI's dashboard rows and start-crawl form) |
 | GET | `/crawls` | viewer | Recent crawls, newest first, with progress (`?site=aub&limit=1`: that site's latest) |
 | POST | `/crawls` | admin | Start a crawl: `{"site": "aub", "maxPages": 20, "maxDepth": 2}` (the same code as `npm run crawl`) |
 | GET | `/crawls/:id` | viewer | A crawl's progress and its URLs by result (`?result=failed` by default, with each one's last error; `done`, `pending`, `all`) |

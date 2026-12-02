@@ -66,6 +66,19 @@ export const LoginResult = z
   })
   .openapi("LoginResult");
 
+// ---- sites (what the UI needs, ADR-014) ---------------------------------------------
+
+export const Site = z
+  .object({
+    id: z.string().openapi({ description: "What POST /crawls and the `site` filters take.", example: "aub" }),
+    name: z.string().openapi({ example: "AUB Catalogue 2026-27" }),
+    render: z.enum(["static", "browser"]).openapi({ description: "static: plain HTTP requests. browser: a headless browser runs each page's JavaScript (slower)." }),
+  })
+  .openapi("Site");
+export type Site = z.infer<typeof Site>;
+
+export const SiteList = z.object({ items: z.array(Site) }).openapi("SiteList");
+
 // ---- crawls (ADR-014, ADR-015) --------------------------------------------------
 
 export const CrawlsQuery = z.object({ site: siteFilter.optional(), limit: pageSize(20, 100) });

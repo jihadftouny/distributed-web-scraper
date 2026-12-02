@@ -17,6 +17,7 @@ import { documentRoutes } from "./routes/documents.js";
 import { dlqRoutes } from "./routes/dlq.js";
 import { healthRoutes } from "./routes/health.js";
 import { searchRoutes } from "./routes/search.js";
+import { siteRoutes } from "./routes/sites.js";
 
 /** What the API is built from: passed in, so the tests build it on their own queue with a fake crawl starter. */
 export interface ApiDeps {
@@ -47,6 +48,7 @@ export function createApp(deps: ApiDeps): Express {
 
   app.use(healthRoutes(deps));
   app.use(authRoutes(deps));
+  app.use(siteRoutes(deps));
   app.use(crawlRoutes(deps));
   app.use(documentRoutes(deps));
   app.use(searchRoutes(deps));

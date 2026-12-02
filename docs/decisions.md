@@ -598,6 +598,7 @@ brief suggests the endpoint paths and has no login endpoint.
 ## Consequences
 
 - Two paging styles, both in the OpenAPI file and both handled by the UI.
+- Step 5d adds `GET /sites` (viewer): the configured sites, which the UI's dashboard rows and start-crawl form need.
 
 # ADR-015: The dashboard and live updates
 

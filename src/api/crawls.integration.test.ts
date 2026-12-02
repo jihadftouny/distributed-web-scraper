@@ -67,6 +67,16 @@ async function runJob(crawlId: string, siteId: string, url: string): Promise<str
 }
 
 describe.skipIf(!available)("crawls (ADR-014, ADR-015)", () => {
+  it("GET /sites: the configured sites, for the dashboard's rows and the start-crawl form", async () => {
+    const res = await as("viewer").get("/sites").expect(200);
+    expect(res.body.items).toEqual([
+      { id: "aub", name: "AUB Catalogue 2026-27", render: "static" },
+      { id: "stanford", name: "Stanford ExploreCourses", render: "browser" },
+      { id: "yale", name: "Yale University Catalog", render: "static" },
+      { id: "testsite", name: "Local test site", render: "static" },
+    ]);
+  });
+
   it("GET /crawls/{id}: progress, and by default the failed URLs with their reasons; filterable by result", async () => {
     const site = `test-${randomUUID().slice(0, 8)}`;
     const crawlId = await newCrawl(site);

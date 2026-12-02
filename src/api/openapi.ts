@@ -25,6 +25,7 @@ import {
   RetryResult,
   SearchQuery,
   SearchResult,
+  SiteList,
   StartCrawlBody,
   StartedCrawl,
   User,
@@ -102,6 +103,15 @@ const ENDPOINTS: Endpoint[] = [
     summary: "Sign out",
     description: "Clears the cookie. A token copied elsewhere stays valid until it expires (at most an hour).",
     ok: { status: 204, description: "Signed out: the cookie is cleared." },
+  },
+  {
+    method: "get",
+    path: "/sites",
+    access: "viewer",
+    tag: "crawls",
+    summary: "The sites the crawler knows",
+    description: "Each site's id (what POST /crawls and the `site` filters take), its name, and how its pages are fetched. The UI's dashboard rows and start-crawl form read it.",
+    ok: { status: 200, description: "The sites, in the crawler's order.", schema: SiteList },
   },
   {
     method: "get",
