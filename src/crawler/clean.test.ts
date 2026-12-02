@@ -218,6 +218,35 @@ describe("tables (the extra content type)", () => {
     ]);
   });
 
+  it("a cell spanning several rows is repeated into each row it covers, so every value keeps its column (AUB's ccc.aspx)", () => {
+    // As ccc.aspx writes it: a faculty cell with rowspan, its majors in the rows below; plus a span in the last column and a spacer row.
+    const html = `<main><table><tbody>
+      <tr><td rowspan="4"><strong>FAFS</strong></td><td>Agribusiness</td><td>Math SL or HL</td><td rowspan="2">Math AS Level</td></tr>
+      <tr><td>Agriculture</td><td>Chemistry SL or HL</td></tr>
+      <tr><td> </td><td></td></tr>
+      <tr><td>Nutrition</td><td>Biology SL or HL</td><td>Biology AS Level</td></tr>
+      <tr><td>FAS</td><td>Computer Science</td><td>Math HL</td><td>Math A Level</td></tr>
+    </tbody></table></main>`;
+    expect(cleanHtml(html, plain)).toEqual([
+      {
+        type: "table",
+        text: [
+          "FAFS | Agribusiness | Math SL or HL | Math AS Level",
+          "FAFS | Agriculture | Chemistry SL or HL | Math AS Level",
+          "FAFS | Nutrition | Biology SL or HL | Biology AS Level",
+          "FAS | Computer Science | Math HL | Math A Level",
+        ].join("\n"),
+        header: [],
+        rows: [
+          ["FAFS", "Agribusiness", "Math SL or HL", "Math AS Level"],
+          ["FAFS", "Agriculture", "Chemistry SL or HL", "Math AS Level"],
+          ["FAFS", "Nutrition", "Biology SL or HL", "Biology AS Level"],
+          ["FAS", "Computer Science", "Math HL", "Math A Level"],
+        ],
+      },
+    ]);
+  });
+
   it("layout tables are not tables: one column, one row, wrapping another table, or role=presentation", () => {
     const $ = cheerio.load(`
       <table id="one-column"><tr><td>a</td></tr><tr><td>b</td></tr></table>

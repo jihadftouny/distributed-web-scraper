@@ -201,17 +201,14 @@ export function isDataTable($: cheerio.CheerioAPI, table: AnyNode): boolean {
  * row of <thead>; else the first row when it is all <th>; else the first row
  * when it is all <td> and every cell with text in it is wholly bold (<strong>,
  * <b>, or a font-weight of bold or 600+), which is how AUB's SharePoint writes
- * its header rows; none otherwise. Rows with no text are dropped (spacers).
- * Cells spanning several columns count once (to confirm).
+ * its header rows; none otherwise. Rows with no text of their own are dropped
+ * (spacers). A cell spanning several rows is repeated into each row it covers
+ * (cellGrid). Cells spanning several columns count once (to confirm).
  */
 function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
-  const cellsOf = (row: Element): string[] =>
-    $(row)
-      .children("td, th")
-      .toArray()
-      .map((cell) => cleanText(textOf(cell)));
-
   const rows = $(table).find("tr").toArray();
+  const grid = cellGrid($, rows);
+
   const theadRows = $(table).find("thead tr").toArray();
   let headerRow: Element | undefined = theadRows.at(-1);
   if (!headerRow && rows[0] && $(rows[0]).children("td").length === 0 && $(rows[0]).children("th").length > 0) {
@@ -219,11 +216,10 @@ function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
   }
   if (!headerRow && rows[0] && isBoldRow($, rows[0])) headerRow = rows[0];
 
-  const header = headerRow ? cellsOf(headerRow) : [];
-  const body = rows
-    .filter((row) => row !== headerRow && !theadRows.includes(row))
-    .map(cellsOf)
-    .filter((cells) => cells.some((cell) => cell !== ""));
+  const header = grid.find((line) => headerRow !== undefined && line.row === headerRow)?.cells ?? [];
+  const body = grid
+    .filter((line) => line.row !== headerRow && !theadRows.includes(line.row) && line.ownText)
+    .map((line) => line.cells);
 
   const caption = cleanText(textOf($(table).children("caption").get(0)));
   const lines = [caption, ...[header, ...body].filter((cells) => cells.length > 0).map((cells) => cells.join(" | "))];
@@ -235,6 +231,54 @@ function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
     header: header.length > 0 ? pad(header) : [],
     rows: body.map(pad),
   };
+}
+
+/**
+ * Every row's cells at their true column positions. A cell spanning several
+ * rows (rowspan) is repeated into each row it covers, so the cells after it
+ * keep their columns instead of shifting left (ccc.aspx: a faculty cell
+ * spanning its majors). A span ends with its row group (<thead>, <tbody>,
+ * <tfoot>), as in HTML. A cell spanning several columns still takes one
+ * position (to confirm). `ownText`: the row's own cells have text, so a
+ * spacer row under a span is still a spacer.
+ */
+function cellGrid($: cheerio.CheerioAPI, rows: Element[]): { row: Element; cells: string[]; ownText: boolean }[] {
+  /** Per column position: the text of a cell spanning down, and how many more rows it covers. */
+  let spans: ({ text: string; rows: number } | undefined)[] = [];
+  let group: Element["parent"] = null;
+  return rows.map((row) => {
+    if (row.parent !== group) {
+      spans = [];
+      group = row.parent;
+    }
+    const cells: string[] = [];
+    /** Fills the positions held by spans from above, from the current one on; `upTo` also fills gaps with "". */
+    const fillSpans = (upTo = -1): void => {
+      for (;;) {
+        const span = spans[cells.length];
+        if (span !== undefined && span.rows > 0) {
+          cells.push(span.text);
+          span.rows -= 1;
+        } else if (cells.length <= upTo) {
+          cells.push("");
+        } else {
+          return;
+        }
+      }
+    };
+    let ownText = false;
+    for (const cell of $(row).children("td, th").toArray()) {
+      fillSpans();
+      const text = cleanText(textOf(cell));
+      if (text !== "") ownText = true;
+      const rowspan = Number.parseInt($(cell).attr("rowspan") ?? "", 10);
+      spans[cells.length] = rowspan > 1 ? { text, rows: rowspan - 1 } : undefined;
+      cells.push(text);
+    }
+    // Spans to the right of the row's last cell.
+    fillSpans(spans.findLastIndex((span) => span !== undefined && span.rows > 0));
+    return { row, cells, ownText };
+  });
 }
 
 /**
