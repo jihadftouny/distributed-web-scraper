@@ -167,6 +167,42 @@ describe("tables (the extra content type)", () => {
     expect(tdOnly).toMatchObject({ header: [], rows: [["A", "B"], ["1", "2"]] });
   });
 
+  it("with no <thead> or <th> row, a first row of wholly bold <td> cells is the header (AUB's SharePoint tables)", () => {
+    // As admissions.aspx writes it: <strong> (or a bold style) inside plain <td>, an empty cell, whitespace around.
+    const bold = cleanHtml(
+      `<main><table><tbody>
+        <tr><td> <strong>Applying to</strong> </td><td><strong><span>Minimum SAT</span></strong></td><td style="font-weight&#58;bold;">Notes</td><td>&#160;</td></tr>
+        <tr><td><strong>Freshman</strong></td><td>1100</td><td>none</td><td></td></tr>
+      </tbody></table></main>`,
+      plain,
+    )[0];
+    expect(bold).toEqual({
+      type: "table",
+      text: "Applying to | Minimum SAT | Notes | \nFreshman | 1100 | none | ",
+      header: ["Applying to", "Minimum SAT", "Notes", ""],
+      rows: [["Freshman", "1100", "none", ""]],
+    });
+
+    // Not a header: a bold label beside a plain value, a cell only partly bold, bold set back to normal, a <th> in the row.
+    for (const firstRow of [
+      "<td><strong>Chair</strong></td><td>Abdo George Kadifa</td>",
+      "<td><strong>High School Diploma</strong> Based on twelve years</td><td><b>Freshman</b></td>",
+      '<td><strong><span style="font-weight:normal">Plain</span></strong></td><td><b>Bold</b></td>',
+      "<th>Term</th><td><b>Credits</b></td>",
+    ]) {
+      const block = cleanHtml(`<main><table><tr>${firstRow}</tr><tr><td>1</td><td>2</td></tr></table></main>`, plain)[0];
+      expect(block, firstRow).toMatchObject({ header: [] });
+      expect(block?.type === "table" && block.rows).toHaveLength(2);
+    }
+
+    // The <thead> rule comes first: a bold first body row stays a row.
+    const thead = cleanHtml(
+      "<main><table><thead><tr><th>Course</th><th>Credits</th></tr></thead><tr><td><b>CMPS 201</b></td><td><b>3</b></td></tr></table></main>",
+      plain,
+    )[0];
+    expect(thead).toMatchObject({ header: ["Course", "Credits"], rows: [["CMPS 201", "3"]] });
+  });
+
   it("pads short rows so every row has the same width, drops empty rows, and puts the caption first in the text", () => {
     const html = "<main><table><caption>Plan</caption><tr><td>Year 1</td><td>Fall</td><td>Spring</td></tr><tr><td> </td><td></td></tr><tr><td>Total</td></tr></table></main>";
     expect(cleanHtml(html, plain)).toEqual([

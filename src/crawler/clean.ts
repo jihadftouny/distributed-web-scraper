@@ -197,9 +197,12 @@ export function isDataTable($: cheerio.CheerioAPI, table: AnyNode): boolean {
 }
 
 /**
- * A data table as a block. The header row: the last row of <thead>, or else
- * the first row when it is all <th>; none otherwise. Rows with no text are
- * dropped (spacers). Cells spanning several columns count once (to confirm).
+ * A data table as a block. The header row, first rule that matches: the last
+ * row of <thead>; else the first row when it is all <th>; else the first row
+ * when it is all <td> and every cell with text in it is wholly bold (<strong>,
+ * <b>, or a font-weight of bold or 600+), which is how AUB's SharePoint writes
+ * its header rows; none otherwise. Rows with no text are dropped (spacers).
+ * Cells spanning several columns count once (to confirm).
  */
 function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
   const cellsOf = (row: Element): string[] =>
@@ -214,6 +217,7 @@ function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
   if (!headerRow && rows[0] && $(rows[0]).children("td").length === 0 && $(rows[0]).children("th").length > 0) {
     headerRow = rows[0];
   }
+  if (!headerRow && rows[0] && isBoldRow($, rows[0])) headerRow = rows[0];
 
   const header = headerRow ? cellsOf(headerRow) : [];
   const body = rows
@@ -231,6 +235,42 @@ function tableBlock($: cheerio.CheerioAPI, table: Element): Block {
     header: header.length > 0 ? pad(header) : [],
     rows: body.map(pad),
   };
+}
+
+/**
+ * A header row written as bold <td> cells (AUB's SharePoint has no <th>): the
+ * row has no <th>, at least one cell with text, and every cell with text is
+ * wholly bold. A row with one bold label and plain values beside it is not.
+ */
+function isBoldRow($: cheerio.CheerioAPI, row: Element): boolean {
+  if ($(row).children("th").length > 0) return false;
+  const filled = $(row)
+    .children("td")
+    .toArray()
+    .filter((cell) => cleanText(textOf(cell)) !== "");
+  return filled.length > 0 && filled.every((cell) => isWhollyBold(cell, false));
+}
+
+/**
+ * True when every piece of visible text under the node is bold. The nearest
+ * element that sets a weight decides (fontWeight), so <strong> inside a
+ * font-weight:normal span is bold, and a font-weight:normal span inside
+ * <strong> is not.
+ */
+function isWhollyBold(node: AnyNode, bold: boolean): boolean {
+  if (node.type === "text") return bold || cleanText(node.data) === "";
+  if (node.type !== "tag") return true; // comments
+  const here = fontWeight(node) ?? bold;
+  return node.children.every((child) => isWhollyBold(child, here));
+}
+
+/** An element's own weight: bold for <b>, <strong> or a bold style, not bold for a lighter style, undefined when it sets none. */
+function fontWeight(element: Element): boolean | undefined {
+  // The style attribute is a CSS declaration list, not HTML: a regex reads it.
+  const weight = /font-weight\s*:\s*([a-z0-9]+)/i.exec(element.attribs.style ?? "")?.[1]?.toLowerCase();
+  if (weight !== undefined) return weight === "bold" || weight === "bolder" || Number(weight) >= 600;
+  const tag = element.tagName.toLowerCase();
+  return tag === "b" || tag === "strong" ? true : undefined;
 }
 
 /**
