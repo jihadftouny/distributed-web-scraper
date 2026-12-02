@@ -22,6 +22,8 @@ export interface Auth {
   user: User | null;
   /** True until GET /auth/me has answered once: nobody is sent to the login page before that. */
   checking: boolean;
+  /** True after Sign out (not after a 401): the login page then forgets the page the user was on. */
+  signedOut: boolean;
   login(username: string, password: string): Promise<void>;
   logout(): Promise<void>;
 }
@@ -31,6 +33,7 @@ const AuthContext = createContext<Auth | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [checking, setChecking] = useState(true);
+  const [signedOut, setSignedOut] = useState(false);
 
   // On load (and after a reload): who's signed in? A 401 just means nobody is.
   useEffect(() => {
@@ -64,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The answer carries the token too (for scripts); the browser already has it in the cookie.
     const { user: signedIn } = await api.login(username, password);
     log.info("signed in", { username: signedIn.username, role: signedIn.role, expiresAt: signedIn.expiresAt });
+    setSignedOut(false);
     setUser(signedIn);
   }, []);
 
@@ -74,11 +78,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       log.warn("sign-out call failed; forgetting the user here anyway", { error });
     }
+    setSignedOut(true);
     setUser(null);
   }, []);
 
   // A new object only when something in it changes, so readers don't re-render for nothing.
-  const value = useMemo(() => ({ user, checking, login, logout }), [user, checking, login, logout]);
+  const value = useMemo(() => ({ user, checking, signedOut, login, logout }), [user, checking, signedOut, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

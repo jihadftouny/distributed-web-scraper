@@ -39,14 +39,16 @@ export function App() {
 
 /**
  * The guard in front of every page but /login: waits for the first "who's
- * signed in?", then shows the page, or the login page (remembering where
- * the user was going, to come back after signing in).
+ * signed in?", then shows the page, or the login page. It remembers where
+ * the user was going (a link opened while signed out, or a page whose
+ * session ran out), to come back after signing in; not after Sign out, so
+ * the next person starts on the dashboard.
  */
 function RequireAuth() {
-  const { user, checking } = useAuth();
+  const { user, checking, signedOut } = useAuth();
   const location = useLocation();
   if (checking) return <Loading label="Checking who's signed in…" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  if (!user) return <Navigate to="/login" replace state={signedOut ? null : { from: location.pathname + location.search }} />;
   return <Outlet />;
 }
 
