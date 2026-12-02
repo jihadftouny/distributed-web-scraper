@@ -158,6 +158,33 @@ describe.skipIf(!available)("PgDocumentStore (real Postgres)", () => {
     ]);
   });
 
+  it("a new version carries its search words (ADR-012): the title weighted A, the blocks B; a removed marker none", async () => {
+    const site = newSite();
+    const url = "https://t.test/search-words";
+    const blocks: Block[] = [{ type: "heading", level: 1, text: "Neural networks" }, { type: "paragraph", text: "Students train classifiers." }];
+    await store!.saveVersion(doc(site, url, blocks, { title: "Deep Learning" }));
+    await store!.markRemoved(site, url, new Date());
+
+    // "stored" is what the save path wrote; "rebuilt" is migration 006's formula
+    // over the stored title and blocks. They must agree, or versions saved
+    // before the migration would be searched by different words than new ones.
+    const { rows } = await pool!.query(
+      `SELECT v.version, v.search_vector::text AS stored,
+              (setweight(to_tsvector('english', v.title), 'A')
+               || setweight(to_tsvector('english', coalesce(
+                    (SELECT string_agg(b.text, E'\\n' ORDER BY b.position) FROM blocks b WHERE b.version_id = v.id), '')), 'B'))::text AS rebuilt
+         FROM versions v WHERE v.site = $1 ORDER BY v.version`,
+      [site],
+    );
+    expect(rows[0].stored).toBe(rows[0].rebuilt);
+    // English rules: words are stemmed ("Learning" is stored as "learn"); the title's words carry weight A, the body's B.
+    expect(rows[0].stored).toMatch(/'deep':1A/);
+    expect(rows[0].stored).toMatch(/'learn':2A/);
+    expect(rows[0].stored).toMatch(/'train':\d+B/);
+    // The removed marker (version 2) has no content, so nothing to search.
+    expect(rows[1]).toMatchObject({ version: 2, stored: null });
+  });
+
   it("the same rejection saved twice is one row, with the later time", async () => {
     const site = newSite();
     const rejection = { site, url: "https://t.test/bad", documentKey: "https://t.test/bad", reason: "title: is empty", contentHash: "b".repeat(64), rejectedAt: new Date("2026-12-01T10:00:00Z") };

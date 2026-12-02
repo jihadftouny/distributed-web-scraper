@@ -124,6 +124,16 @@ export function contentHash(title: string, blocks: Block[]): string {
 }
 
 /**
+ * The body text full-text search reads (ADR-012): every block's text, in page
+ * order, one block per line. A table block's text already holds its rows. The
+ * title is indexed separately, with a higher weight. Migration 006 builds the
+ * same text from the stored blocks for the versions saved before it.
+ */
+export function searchBody(blocks: Block[]): string {
+  return blocks.map((block) => block.text).join("\n");
+}
+
+/**
  * A link's stored target. On the site's own hosts it gets the same
  * normalization as the crawl's URLs (lowercased paths on AUB, https on Yale),
  * so it matches the URL a page is stored under; elsewhere only the generic

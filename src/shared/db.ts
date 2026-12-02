@@ -120,6 +120,27 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       );
     `,
   },
+  {
+    // ADR-012: keyword search. Each version's words, by the English rules
+    // (stemmed, stop words dropped): the title's with weight A, the blocks'
+    // text with weight B, so a match in the title ranks higher. The save path
+    // fills the column when it writes the version (the blocks live in their
+    // own table, so it can't be a generated column); a removed marker has no
+    // content and no vector. The GIN index maps each word to the versions
+    // that hold it: a search reads the index, never every row. The UPDATE
+    // fills the versions saved before this migration, once.
+    id: "006_search",
+    sql: `
+      ALTER TABLE versions ADD COLUMN search_vector tsvector;
+      UPDATE versions v
+         SET search_vector =
+               setweight(to_tsvector('english', v.title), 'A')
+            || setweight(to_tsvector('english', coalesce(
+                 (SELECT string_agg(b.text, E'\\n' ORDER BY b.position) FROM blocks b WHERE b.version_id = v.id), '')), 'B')
+       WHERE NOT v.removed;
+      CREATE INDEX versions_search_idx ON versions USING GIN (search_vector);
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */
