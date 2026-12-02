@@ -18,12 +18,14 @@ const log = createLogger("services");
 /**
  * The long-lived pieces one process needs to crawl: Redis (rate limit), the
  * headless browser, the page store, a robots.txt cache per site. Created once
- * per process and shared by every page it crawls; the CLI and the worker both
- * build them here, so they can't drift apart.
+ * per process and shared by every page it crawls; the CLI, the worker and the
+ * API all build them here, so they can't drift apart.
  */
 export interface CrawlServices {
   config: AppConfig;
   redis: Redis;
+  /** Postgres, migrations applied; null in a dry run. The API reads documents through it. */
+  pool: Pool | null;
   limiter: RateLimiter;
   renderer: BrowserRenderer;
   store: PageStore;
@@ -72,6 +74,7 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
   return {
     config,
     redis,
+    pool: pool ?? null,
     limiter,
     renderer,
     store,
