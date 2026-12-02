@@ -19,7 +19,7 @@ Compliance is checked before any code is written: robots.txt and terms of servic
 docker compose up --build
 ```
 
-One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health, Swagger at http://localhost:3000/docs), a worker and the local test site. Configuration comes from environment variables — see `.env.example` (all values have working defaults; copy to `.env` only to override). The API's secret and the two accounts' passwords have no default in the code: compose reads the development values from `.env.example`, and your `.env` wins over them.
+One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health, Swagger at http://localhost:3000/docs), a worker, the local test site and the web UI (**http://localhost:8080**). Configuration comes from environment variables — see `.env.example` (all values have working defaults; copy to `.env` only to override). The API's secret and the two accounts' passwords have no default in the code: compose reads the development values from `.env.example`, and your `.env` wins over them.
 
 ## Scaling workers
 
@@ -78,6 +78,32 @@ npm run dlq -- retry <jobId>        # send one back to the queue (fresh attempts
 npm run dlq -- retry --all          # all of them
 ```
 
+## The web UI
+
+Open **http://localhost:8080** after `docker compose up --build` and sign in with one of the two accounts (development values from `.env.example`; your `.env` wins):
+
+| Account | Password | Sees |
+|---|---|---|
+| `admin` | `admin-dev-password` | everything a viewer sees, plus the start-crawl form and the failed jobs with a Retry button each |
+| `viewer` | `viewer-dev-password` | read-only |
+
+- **Dashboard:** one row per site with its latest crawl's progress (done and failed out of admitted) and its URLs filtered by result, errors in red with their reason; the queue length and active workers once. It asks the API again every 5 seconds.
+- **Search:** keyword search with a site filter and page numbers; the matched words are highlighted.
+- **Documents:** every document, 20 at a time ("Next page"); a document shows its cleaned content (tables as tables), its source URL, its version history (pick a version to see it) and, on request, the raw page as text.
+
+React (built with Vite) and Bootstrap, in its own container: nginx serves the built pages and forwards `/api/*` to the API with `/api` stripped, so the browser sees one address and the login cookie goes with every call (ADR-015 to ADR-017). The browser console logs every API call with its status and time; `docker compose logs ui` shows every request nginx served. The session lasts an hour; after that any call answers 401 and the UI goes back to the login page.
+
+Working on the UI (its own package in `ui/`, with the API running on :3000, from compose or `npm run dev:api`):
+
+```bash
+cd ui
+npm install
+npm run dev     # http://localhost:5173, /api/* forwarded to localhost:3000 like nginx does
+npm run lint
+npm test        # vitest: formatting, polling and its cleanup, the API client, the content blocks
+npm run build   # type-check, then dist/
+```
+
 ## The API: log in and call it
 
 Express, documented with OpenAPI: **http://localhost:3000/docs** (Swagger UI) and `/openapi.json`. Every endpoint except `/health` and login needs a token. Two accounts are made at start-up from the settings (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, `VIEWER_USERNAME`/`VIEWER_PASSWORD`; the development values are in `.env.example`); passwords are kept only as bcrypt hashes.
@@ -129,6 +155,7 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 
 ## Layout
 
+- `ui/`: the web UI, its own package: `src/api.ts` the API client, `src/auth.tsx` who's signed in, `src/hooks.ts` and `src/polling.ts` loading and polling, `src/pages/` the pages; `Dockerfile` and `nginx.conf` its container.
 - `src/api/`: the HTTP API (Express): `app.ts` wires the routes (`routes/`), `auth.ts` the logins and roles, `schemas.ts` every input and output in Zod, `openapi.ts` the document built from them, `queries/` the SQL behind documents and search.
 - `src/worker/`: the crawl worker: takes jobs from the queue and runs `crawlOne()` on each.
 - `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set), the dead-letter queue, `startCrawl()` (shared by the CLI and the API) and the queue's status (length, workers).
