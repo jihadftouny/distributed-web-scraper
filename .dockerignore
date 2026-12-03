@@ -8,3 +8,5 @@ docs
 !README.md
 # The UI builds its own image from ui/ (ui/Dockerfile).
 ui
+# The sample data export: data, not code.
+export

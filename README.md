@@ -58,6 +58,13 @@ Each page is cleaned into documents: scripts, styles, menus, footers and ads rem
 
 On a re-crawl the saved ETag and Last-Modified are sent back, so an unchanged page can answer 304 and isn't downloaded again. Otherwise the hash of the cleaned content decides: a document gets a new row in `versions` (with its `blocks` and `links`) only when its content changed. A page that now answers 404 or 410 gets a version marked removed; nothing is ever deleted. Running a job twice adds nothing.
 
+**The sample data export** (`export/`, committed): one JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links), the document with the most versions with all of them (`several-versions.json`), and a README with the counts and the command. Read-only; Postgres must be up.
+
+```bash
+npm run export                      # export/aub.jsonl, stanford.jsonl, yale.jsonl, several-versions.json, README.md
+npm run export -- --limit 120       # the first 120 documents per site only
+```
+
 One process, no workers (to try a site's settings):
 
 ```bash
@@ -161,7 +168,9 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 - `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set), the dead-letter queue, `startCrawl()` (shared by the CLI and the API) and the queue's status (length, workers).
 - `src/crawler/`: the crawler core: site settings, URL normalization, scope, robots.txt, parsing, fetching, the rate limit, retry decisions, cleaning into blocks, documents and their validation, storage (raw pages, versions), and `crawlOne()` (everything that happens to one URL).
 - `src/testserver/`: the local test site, with delays and failures on demand.
-- `src/cli/`: `crawl`, `dlq` and the `prove:*` commands.
+- `src/cli/`: `crawl`, `dlq`, `export` and the `prove:*` commands.
+- `src/export/`: the sample data export (reads the documents and their versions, writes `export/`).
+- `export/`: the sample data export itself.
 - `src/shared/`: config, logger, database pool and migrations.
 - `test/fixtures/`: saved real pages and robots.txt files the unit tests run on.
 - `docker/browser-cache/`: where a slow connection can pre-download the worker's browser (see its README).
