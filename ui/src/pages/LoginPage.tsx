@@ -62,6 +62,9 @@ export function LoginPage() {
           </button>
         </form>
         <p className="text-body-secondary small mt-3">Two accounts: an admin (starts crawls, retries failed jobs) and a viewer (read-only).</p>
+        <p className="text-body-secondary small">
+          No password set in <code>.env</code>? The API prints both at start-up: <code>docker compose logs api | grep password</code>.
+        </p>
       </div>
     </div>
   );
