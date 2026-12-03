@@ -48,7 +48,7 @@ docker compose up -d --build --scale worker=4      # Postgres, Redis, the test s
 npm run crawl -- --site aub --max-pages 20 --max-depth 2 --wait
 ```
 
-The command creates a crawl in Redis and queues its start URLs; the workers do the rest, and `--wait` prints progress until every URL is done or failed. Sites: `aub` (static HTML), `stanford` (headless browser), `yale` (static), `testsite` (the local test site). Each one is a settings object in `src/crawler/sites/`.
+The command creates a crawl in Redis and queues its start URLs; the workers do the rest, and `--wait` prints progress until every URL is done or failed. `--mode full` downloads every page again; the default, `--mode incremental`, sends back each page's saved ETag and Last-Modified so an unchanged page can answer 304 (ADR-018). Either way a document gets a new version only when its cleaned content changed. Sites: `aub` (static HTML), `stanford` (headless browser), `yale` (static), `testsite` (the local test site). Each one is a settings object in `src/crawler/sites/`.
 
 Every URL is normalized, checked against the site's scope and its robots.txt before it is queued, and against robots.txt again right before it is fetched. Every request to a site, from any worker, first takes a token from that site's bucket in Redis (one Lua script checks and takes it in one step), so the site sees at most one request per gap however many workers run. Raw pages land in the `pages_raw` table, one row per URL. `LOG_LEVEL=debug` shows every decision.
 
@@ -91,7 +91,7 @@ Open **http://localhost:8080** after `docker compose up --build` and sign in wit
 
 | Account | Password | Sees |
 |---|---|---|
-| `admin` | `admin-dev-password` | everything a viewer sees, plus the start-crawl form and the failed jobs with a Retry button each |
+| `admin` | `admin-dev-password` | everything a viewer sees, plus the start-crawl form (site, page limit, depth, incremental or full) and the failed jobs with a Retry button each |
 | `viewer` | `viewer-dev-password` | read-only |
 
 - **Dashboard:** one row per site with its latest crawl's progress (done and failed out of admitted) and its URLs filtered by result, errors in red with their reason; the queue length and active workers once. It asks the API again every 5 seconds.
@@ -137,7 +137,7 @@ curl --oauth2-bearer "$TOKEN" -H 'Content-Type: application/json' -d '{"site":"a
 | POST | `/auth/logout` | viewer | Clears the cookie |
 | GET | `/sites` | viewer | The sites the crawler knows: id, name, static or browser (the UI's dashboard rows and start-crawl form) |
 | GET | `/crawls` | viewer | Recent crawls, newest first, with progress (`?site=aub&limit=1`: that site's latest) |
-| POST | `/crawls` | admin | Start a crawl: `{"site": "aub", "maxPages": 20, "maxDepth": 2}` (the same code as `npm run crawl`) |
+| POST | `/crawls` | admin | Start a crawl: `{"site": "aub", "maxPages": 20, "maxDepth": 2, "mode": "incremental"}` (`mode`: `incremental`, the default, or `full`; the same code as `npm run crawl`) |
 | GET | `/crawls/:id` | viewer | A crawl's progress and its URLs by result (`?result=failed` by default, with each one's last error; `done`, `pending`, `all`) |
 | GET | `/pages/:id/raw` | viewer | A raw page: its HTML and fetch details (as JSON) |
 | GET | `/documents` | viewer | Cleaned documents at their latest version, `?site=`, `?removed=true\|false` |
