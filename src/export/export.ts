@@ -15,7 +15,8 @@ const log = createLogger("export");
  *   whose latest version is a removal marker are left out and counted),
  *   in document-key order. Blocks and links are read for a batch of
  *   documents in one query each, never one query per document (ADR-009).
- * - `several-versions.json`: one document with every version, oldest first.
+ * - `several-versions.json`: one document with every version, oldest first:
+ *   the one with the most real content changes (pickMultiVersionDocument).
  * - `README.md`: what is in the folder, the counts, the date, the command.
  *
  * Read-only: the workers are the only writers.
@@ -197,29 +198,79 @@ export interface VersionsExport {
   versions: ExportDocument[];
 }
 
-/** The document with the most versions (the most recent one on a tie); null when no document has more than one. */
-export async function findMultiVersionDocument(pool: Pool): Promise<{ site: string; documentKey: string } | null> {
-  const { rows } = await pool.query<{ site: string; document_key: string; versions: number }>(
-    `SELECT site, document_key, count(*)::int AS versions
-       FROM versions
-      GROUP BY site, document_key
-     HAVING count(*) > 1
-      ORDER BY count(*) DESC, max(crawled_at) DESC
-      LIMIT 1`,
-  );
-  const row = rows[0];
-  return row ? { site: row.site, documentKey: row.document_key } : null;
+/** A document with more than one version, as the picker sees it. */
+export interface VersionedDocument {
+  site: string;
+  documentKey: string;
+  /** Every version, removal markers included. */
+  versions: number;
+  /** Versions with content (not removal markers): each one is a real change of content. */
+  contentVersions: number;
+  /** Its latest version is a removal marker. */
+  latestRemoved: boolean;
+  lastCrawledAt: Date;
 }
 
-/** One document with every version, oldest first, as pretty-printed JSON. */
-export async function exportVersions(pool: Pool, site: string, documentKey: string, outDir: string): Promise<VersionsExport> {
+/**
+ * Which document goes into several-versions.json (pure; unit-tested): the
+ * one that shows the most real content changes. In order: the most versions
+ * with content; then one whose latest version isn't a removal; then the most
+ * versions; then the most recently crawled. A page that only went from one
+ * version to "removed" shows no content change, so any document whose
+ * content changed comes first.
+ */
+export function pickMultiVersionDocument(candidates: VersionedDocument[]): VersionedDocument | null {
+  const ranked = candidates
+    .filter((c) => c.versions > 1)
+    .sort(
+      (a, b) =>
+        b.contentVersions - a.contentVersions ||
+        Number(a.latestRemoved) - Number(b.latestRemoved) ||
+        b.versions - a.versions ||
+        b.lastCrawledAt.getTime() - a.lastCrawledAt.getTime(),
+    );
+  return ranked[0] ?? null;
+}
+
+/**
+ * The document for several-versions.json, among these sites' documents
+ * (pickMultiVersionDocument decides); null when none has more than one version.
+ */
+export async function findMultiVersionDocument(pool: Pool, sites: string[]): Promise<{ site: string; documentKey: string } | null> {
+  const { rows } = await pool.query<{ site: string; document_key: string; versions: number; content_versions: number; latest_removed: boolean; last_crawled_at: Date }>(
+    `SELECT site, document_key,
+            count(*)::int AS versions,
+            (count(*) FILTER (WHERE NOT removed))::int AS content_versions,
+            (array_agg(removed ORDER BY version DESC))[1] AS latest_removed,
+            max(crawled_at) AS last_crawled_at
+       FROM versions
+      WHERE site = ANY($1::text[])
+      GROUP BY site, document_key
+     HAVING count(*) > 1`,
+    [sites],
+  );
+  const picked = pickMultiVersionDocument(
+    rows.map((r) => ({ site: r.site, documentKey: r.document_key, versions: r.versions, contentVersions: r.content_versions, latestRemoved: r.latest_removed, lastCrawledAt: r.last_crawled_at })),
+  );
+  log.info("documents with several versions", { sites: sites.join(","), candidates: rows.length, picked: picked ? `${picked.site} ${picked.documentKey}` : "none" });
+  if (picked) log.info("picked: the most content changes", { ...picked, lastCrawledAt: picked.lastCrawledAt.toISOString() });
+  return picked ? { site: picked.site, documentKey: picked.documentKey } : null;
+}
+
+/** One document's versions, oldest first, each with its blocks and links (three queries). */
+export async function readVersions(pool: Pool, site: string, documentKey: string): Promise<ExportDocument[]> {
   const { rows } = await pool.query<VersionRow>(
     `SELECT id, site, document_key, version, url, title, course_code, content_hash, removed, crawled_at
        FROM versions WHERE site = $1 AND document_key = $2 ORDER BY version`,
     [site, documentKey],
   );
-  if (rows.length === 0) throw new Error(`No document "${documentKey}" on site "${site}".`);
-  const versions = await withContent(pool, rows);
+  return withContent(pool, rows);
+}
+
+/** One document with every version, oldest first, as pretty-printed JSON. */
+export async function exportVersions(pool: Pool, site: string, documentKey: string, outDir: string): Promise<VersionsExport> {
+  const versions = await readVersions(pool, site, documentKey);
+  if (versions.length === 0) throw new Error(`No document "${documentKey}" on site "${site}".`);
   const result: VersionsExport = { site, documentKey, id: encodeDocumentId(site, documentKey), file: "several-versions.json", versions };
   await writeFile(join(outDir, result.file), `${JSON.stringify({ id: result.id, site, documentKey, versions }, null, 2)}\n`, "utf8");
   log.info("versions exported", { site, documentKey, versions: versions.length, file: result.file });
@@ -277,11 +328,10 @@ export function renderReadme(input: ReadmeInput): string {
     );
     if (input.versionsNote) lines.push(input.versionsNote, "");
     lines.push(
-      "| Version | Crawled at | Hash | Title | First paragraph |",
+      "| Version | Crawled at | Hash | Blocks | What changed (from the version before) |",
       "|---|---|---|---|---|",
-      ...v.versions.map((d) => {
-        const paragraph = d.removed ? "(removed)" : (d.blocks.find((b) => b.type === "paragraph")?.text ?? "");
-        return `| ${d.version} | ${d.crawledAt} | ${d.contentHash ? `\`${d.contentHash.slice(0, 12)}\`` : "none"} | ${cell(d.title)} | ${cell(paragraph)} |`;
+      ...v.versions.map((d, i) => {
+        return `| ${d.version} | ${d.crawledAt} | ${d.contentHash ? `\`${d.contentHash.slice(0, 12)}\`` : "none"} | ${d.blocks.length} | ${cell(describeChange(v.versions[i - 1], d))} |`;
       }),
       "",
     );
@@ -289,14 +339,125 @@ export function renderReadme(input: ReadmeInput): string {
   return lines.join("\n");
 }
 
+/**
+ * What changed from one version to the next, in one line (pure; unit-tested).
+ * Two versions differ in their title or their blocks, because that's what
+ * the hash covers (ADR-008). A changed block is paired with the block it
+ * replaced; for a table, only the rows that changed are named.
+ */
+export function describeChange(previous: ExportDocument | undefined, current: ExportDocument): string {
+  if (current.removed) return "marked removed: the site answered 404 or 410";
+  const tables = current.blocks.filter((b) => b.type === "table").length;
+  const size = `${current.blocks.length} blocks (${tables} table${tables === 1 ? "" : "s"}), ${current.links.length} links`;
+  if (!previous) return `first version: ${size}`;
+  if (previous.removed) return `back after a removal: ${size}`;
+
+  const changes: string[] = [];
+  if (previous.title !== current.title) changes.push(`title ${quoteChange(previous.title, current.title)}`);
+  const { dropped, added } = difference(previous.blocks, current.blocks, blockKey);
+  for (const block of added) {
+    const replaced = dropped.findIndex((old) => old.type === block.type);
+    if (replaced === -1) {
+      changes.push(`${block.type} added: "${excerpt(block.text)}"`);
+      continue;
+    }
+    const [old] = dropped.splice(replaced, 1);
+    changes.push(block.type === "table" ? tableChange(old!, block) : `${block.type} changed: ${quoteChange(old!.text, block.text)}`);
+  }
+  for (const block of dropped) changes.push(`${block.type} dropped: "${excerpt(block.text)}"`);
+  return changes.length > 0 ? changes.join("; ") : "no change in the title or the blocks";
+}
+
+/** The rows that changed in a table (and its header, if it did). */
+function tableChange(old: ExportBlock, now: ExportBlock): string {
+  const row = (cells: string[]): string => cells.join(" | ");
+  const parts: string[] = [];
+  if (row(old.header ?? []) !== row(now.header ?? [])) parts.push(`header ${quoteChange(row(old.header ?? []), row(now.header ?? []))}`);
+  const { dropped, added } = difference((old.rows ?? []).map(row), (now.rows ?? []).map(row), (r) => r);
+  for (let i = 0; i < Math.max(dropped.length, added.length); i++) {
+    if (dropped[i] !== undefined && added[i] !== undefined) parts.push(`row "${excerpt(dropped[i]!)}" now "${excerpt(added[i]!)}"`);
+    else if (added[i] !== undefined) parts.push(`row added "${excerpt(added[i]!)}"`);
+    else parts.push(`row dropped "${excerpt(dropped[i]!)}"`);
+  }
+  return `table changed: ${parts.join(", ") || "the same cells, laid out differently"}`;
+}
+
+/** Items of `before` missing from `after` (dropped) and of `after` missing from `before` (added), counting repeats, in order. */
+function difference<T>(before: T[], after: T[], key: (item: T) => string): { dropped: T[]; added: T[] } {
+  const left = new Map<string, number>();
+  for (const item of before) left.set(key(item), (left.get(key(item)) ?? 0) + 1);
+  const added: T[] = [];
+  for (const item of after) {
+    const n = left.get(key(item)) ?? 0;
+    if (n > 0) left.set(key(item), n - 1);
+    else added.push(item);
+  }
+  const dropped = before.filter((item) => {
+    const n = left.get(key(item)) ?? 0;
+    if (n === 0) return false;
+    left.set(key(item), n - 1);
+    return true;
+  });
+  return { dropped, added };
+}
+
+function blockKey(block: ExportBlock): string {
+  return JSON.stringify([block.type, block.level, block.text, block.header, block.rows]);
+}
+
+/** "old" → "new", trimmed to the part that differs when the texts are long. */
+function quoteChange(before: string, after: string): string {
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < before.length - start && end < after.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  const CONTEXT = 30;
+  const part = (text: string): string => {
+    if (text.length <= 160) return text;
+    const from = Math.max(0, start - CONTEXT);
+    const to = Math.min(text.length, text.length - end + CONTEXT);
+    return `${from > 0 ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
+  };
+  return `"${excerpt(part(before), 200)}" → "${excerpt(part(after), 200)}"`;
+}
+
+function excerpt(text: string, max = 160): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+}
+
 /** Text that is safe inside one Markdown table cell. */
 function cell(text: string): string {
   return text.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 }
 
+/** Where the test site serves its copy of the AUB admissions page (src/testserver/copies). */
+export const AUB_COPY_PATH = "/copies/aub-admissions/";
+
+/** Said in the README when the multi-version document is the test site's copy of the AUB admissions page. */
+export const AUB_COPY_NOTE = [
+  "**What it is:** a copy of a real AUB page, the undergraduate admissions page of the AUB catalogue 2026-27 (https://www.aub.edu/registrar/catalogue2026-27/ug/pages/admissions.aspx), as downloaded on December 2, 2026. It was served by the local test site (`testsite`, at the test server's address), not by aub.edu, and is labelled as a copy in its title and its first paragraph. Its text is AUB's (the copy keeps only the page's content, and its links still point to aub.edu); the edits below were made on the test server.",
+  "",
+  "**How it got its versions:** the real catalogs didn't change between our crawls, and the brief allows serving a copy of a page locally and editing it between crawls. `npm run prove:aub-copy` crawled it three times through the queue and the workers, like any other page, and edited it on the test server (`/__replace`) between crawls: before crawl 2, one deadline in its table changed (the regular admission deadline for the fall term of 2027-28, December 20, 2026, became January 10, 2027); before crawl 3, a paragraph was added under that table. Each crawl found new content (a new hash), so each made a new version, with its blocks (the table included) and its links.",
+].join("\n");
+
 /** Said in the README when the multi-version document comes from the local test site and no note is given. */
 export const TEST_SITE_NOTE =
   "It comes from the local test site (`testsite`), not a real one: the real catalogs didn't change between our crawls. The brief allows serving a copy of a page locally and editing it between crawls. The page's text was changed on the test server (`/__edit`) between crawls that ran through the queue and the workers like any other; each crawl whose cleaned content differed made a new version, and an unchanged one made none.";
+
+/** How the multi-version document got its versions, when the command line gives no note. */
+export function defaultVersionsNote(versions: Pick<VersionsExport, "site" | "documentKey"> | null): string | undefined {
+  if (versions?.site !== "testsite") return undefined;
+  return pathOf(versions.documentKey).startsWith(AUB_COPY_PATH) ? AUB_COPY_NOTE : TEST_SITE_NOTE;
+}
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
+}
 
 export interface ExportOptions {
   outDir: string;
@@ -304,7 +465,7 @@ export interface ExportOptions {
   limit?: number;
   /** The multi-version document; found automatically when not given. */
   versionsOf?: { site: string; documentKey: string };
-  /** How it got its versions; TEST_SITE_NOTE when it is the test site's and none is given. */
+  /** How it got its versions; defaultVersionsNote() when none is given. */
   versionsNote?: string;
   command: string;
   now?: Date;
@@ -323,8 +484,10 @@ export async function exportAll(pool: Pool, options: ExportOptions): Promise<Exp
   const sites: SiteExport[] = [];
   for (const site of options.sites) sites.push(await exportSite(pool, site, options.outDir, options.limit));
 
-  const target = options.versionsOf ?? (await findMultiVersionDocument(pool));
-  if (!options.versionsOf) log.info("multi-version document picked (the most versions)", { ...(target ?? { found: false }) });
+  // The exported sites, plus the local test site (where a document's versions can be made on purpose).
+  // Never the integration tests' own sites (test-*), which may be left behind.
+  const target = options.versionsOf ?? (await findMultiVersionDocument(pool, [...new Set([...options.sites, "testsite"])]));
+  if (!options.versionsOf) log.info("multi-version document picked (the most content changes)", { ...(target ?? { found: false }) });
   const versions = target ? await exportVersions(pool, target.site, target.documentKey, options.outDir) : null;
   if (!versions) log.warn("no document has more than one version: several-versions.json not written");
 
@@ -334,7 +497,7 @@ export async function exportAll(pool: Pool, options: ExportOptions): Promise<Exp
     sites,
     limit: options.limit,
     versions,
-    versionsNote: options.versionsNote ?? (versions?.site === "testsite" ? TEST_SITE_NOTE : undefined),
+    versionsNote: options.versionsNote ?? defaultVersionsNote(versions),
   });
   await writeFile(join(options.outDir, "README.md"), readme, "utf8");
   log.info("export finished", { outDir: options.outDir, documents: sites.reduce((n, s) => n + s.documents, 0), bytes: sites.reduce((n, s) => n + s.bytes, 0) });

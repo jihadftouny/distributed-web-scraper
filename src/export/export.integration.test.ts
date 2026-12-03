@@ -10,7 +10,7 @@ import type { Block } from "../crawler/clean.js";
 import { contentHash, type CleanDocument } from "../crawler/documents.js";
 import { PgDocumentStore } from "../crawler/documentStore.js";
 import { createPool, runMigrations } from "../shared/db.js";
-import { exportAll, type ExportDocument } from "./export.js";
+import { exportAll, findMultiVersionDocument, type ExportDocument } from "./export.js";
 
 /**
  * The export on a tiny case, against a real Postgres: rows written by the
@@ -62,6 +62,17 @@ describe.skipIf(!available)("exportAll (tiny case)", () => {
     const readme = await readFile(join(outDir, "README.md"), "utf8");
     expect(readme).toContain(`| ${site} | \`${site}.jsonl\` | 2 |`);
     expect(readme).toContain("with all 2 versions");
+  });
+
+  it("picks the document with content changes over a newer one whose last version is a removal, among the given sites only", async () => {
+    const store = new PgDocumentStore(pool!);
+    // c (above) went from one version to "removed", after b's two content versions: b still wins.
+    expect(await findMultiVersionDocument(pool!, [site])).toEqual({ site, documentKey: "https://t.test/b" });
+    await store.saveVersion(doc("https://t.test/d", [{ type: "paragraph", text: "One." }]));
+    await store.saveVersion(doc("https://t.test/d", [{ type: "paragraph", text: "Two." }]));
+    await store.saveVersion(doc("https://t.test/d", [{ type: "paragraph", text: "Three." }]));
+    expect(await findMultiVersionDocument(pool!, [site])).toEqual({ site, documentKey: "https://t.test/d" });
+    expect(await findMultiVersionDocument(pool!, [`${site}-none`])).toBeNull();
   });
 
   it("limit keeps the first documents in key order", async () => {
