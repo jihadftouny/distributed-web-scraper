@@ -43,9 +43,29 @@ cp .env.example .env # once: dev:api reads .env (set the secret and passwords th
 npm run dev:api      # API with reload
 npm run dev:worker   # worker with reload
 npm run lint         # eslint
-npm test             # vitest: unit tests, plus integration tests when Redis and Postgres run
+npm run typecheck    # tsc over the code and every test file
 npm run build        # compile TypeScript to dist/
 ```
+
+## Tests
+
+A layered regression harness, one command per layer; **`docs/testing.md`** has what each covers, how long it takes, the requirement map (every line of the brief and the rubric, and the test that proves it) and how to add a test.
+
+```bash
+npm run test:unit          # pure tests, no services (seconds)
+npm run test:ui            # the UI package's tests
+npm run test:integration   # real Postgres, Redis and Chromium, on a database and Redis db of their own
+npm run test:smoke         # a throwaway stack: health, logins, every endpoint by role, a tiny crawl
+npm run test:e2e           # Playwright through the UI, and the prove:* commands as steps
+npm run verify             # all of them in order, stopping at the first failure: the merge gate
+```
+
+**Your real data is never touched by a test.** Integration tests use the database `scraper_test` and Redis db 15; smoke and e2e build and start a separate compose project (`scraper-test`: its own containers, ports, credentials, and data in tmpfs) beside the real stack, and take it down afterwards (`KEEP_STACK=1` keeps it). Guards refuse to run against the real database, Redis db or stack.
+
+### Contributing
+
+- **Every change adds or updates a test at the right layer** (`docs/testing.md`, "How to add a test").
+- **Nothing merges unless `npm run verify` passes.** CI runs the same layers: lint, typecheck, build, unit, integration and the UI on every push; smoke and e2e on the throwaway stack for `main` and pull requests.
 
 ## Crawl a site
 
@@ -195,8 +215,9 @@ It drives the compose stack (`docker compose up -d` first, nothing else crawling
 - `src/export/`: the sample data export (reads the documents and their versions, writes `export/`).
 - `export/`: the sample data export itself.
 - `src/shared/`: config, logger, database pool and migrations.
-- `test/fixtures/`: saved real pages and robots.txt files the unit tests run on.
 - `docker/browser-cache/`: where a slow connection can pre-download the worker's browser (see its README).
+- `test/`: the test harness: `support/` (the integration tests' services, guard and clean-up), `stack/` (the throwaway test stack and its guard), `smoke/`, `e2e/` (Playwright), `run.ts` (the layers and `verify`), `fixtures/` (saved real pages). `docker-compose.test.yml`: the test stack's override.
+- `docs/testing.md`: the test layers, how to run them, the requirement map, how to add a test.
 - `docs/decisions.md`: architecture decision records (one per main choice).
 - `docs/report-notes.md`: running notes the final report is assembled from.
 - `docs/benchmark/`: the scaling benchmark's runs (`runs.csv`) and chart (`scaling.svg`).
