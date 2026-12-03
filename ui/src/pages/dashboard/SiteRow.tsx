@@ -45,7 +45,7 @@ export function SiteRow({ site }: { site: Site }) {
         <span className="badge text-bg-light border">{site.render === "browser" ? "headless browser" : "static HTML"}</span>
         {data && (
           <span className="ms-auto small text-body-secondary" title={dateTime(data.crawl.startedAt)}>
-            crawl {data.crawl.id} · started {ago(data.crawl.startedAt)} ·{" "}
+            crawl {data.crawl.id} ({data.crawl.mode}) · started {ago(data.crawl.startedAt)} ·{" "}
             {data.crawl.progress.finished ? <span className="text-success">finished</span> : <span className="text-primary">running</span>}
           </span>
         )}

@@ -41,10 +41,19 @@ describe("the API client", () => {
 
   it("a 400 names each wrong field; GET /health's 503 is still an answer", async () => {
     answer(400, { error: "invalid body", issues: [{ path: "maxPages", message: "Number must be greater than or equal to 1" }] });
-    await expect(api.startCrawl({ site: "aub", maxPages: 0, maxDepth: 2 })).rejects.toThrow("invalid body: maxPages: Number must be greater than or equal to 1");
+    await expect(api.startCrawl({ site: "aub", maxPages: 0, maxDepth: 2, mode: "incremental" })).rejects.toThrow("invalid body: maxPages: Number must be greater than or equal to 1");
 
     answer(503, { status: "degraded", checks: { postgres: "down", redis: "ok" }, queue: null });
     await expect(api.health()).resolves.toMatchObject({ status: "degraded" });
+  });
+
+  it("starting a crawl sends the chosen mode in the JSON body (ADR-018)", async () => {
+    answer(201, { crawl: { id: "c1", mode: "full" }, queued: 1, refused: [] });
+    await expect(api.startCrawl({ site: "testsite", maxPages: 5, maxDepth: 0, mode: "full" })).resolves.toMatchObject({ crawl: { mode: "full" } });
+    const [path, init] = fetchMock.mock.calls[0]!;
+    expect(path).toBe("/api/crawls");
+    expect(init).toMatchObject({ method: "POST" });
+    expect(JSON.parse(String(init?.body))).toEqual({ site: "testsite", maxPages: 5, maxDepth: 0, mode: "full" });
   });
 
   it("no answer at all is an ApiError with status 0; a cancelled call is not logged as a failure", async () => {

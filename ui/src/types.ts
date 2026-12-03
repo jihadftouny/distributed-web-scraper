@@ -27,11 +27,19 @@ export interface CrawlProgress {
   finished: boolean;
 }
 
+/**
+ * ADR-018. incremental: each page's saved ETag / Last-Modified are sent back,
+ * so an unchanged page can answer 304. full: every page is downloaded again.
+ * Either way only changed content makes a new version.
+ */
+export type CrawlMode = "incremental" | "full";
+
 export interface Crawl {
   id: string;
   siteId: string;
   maxPages: number;
   maxDepth: number;
+  mode: CrawlMode;
   startedAt: string;
   progress: CrawlProgress;
 }

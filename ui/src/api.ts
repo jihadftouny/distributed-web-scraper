@@ -2,6 +2,7 @@ import { createLogger } from "./logger";
 import type {
   Crawl,
   CrawlDetail,
+  CrawlMode,
   DeadLetter,
   DocumentDetail,
   DocumentList,
@@ -152,7 +153,7 @@ export const api = {
   },
   crawl: (crawlId: string, result: UrlResult, signal?: AbortSignal) =>
     apiFetch<CrawlDetail>(`/crawls/${encodeURIComponent(crawlId)}${query({ result, limit: CRAWL_URLS_SHOWN })}`, { signal }),
-  startCrawl: (body: { site: string; maxPages: number; maxDepth: number }) => apiFetch<StartedCrawl>("/crawls", { method: "POST", body }),
+  startCrawl: (body: { site: string; maxPages: number; maxDepth: number; mode: CrawlMode }) => apiFetch<StartedCrawl>("/crawls", { method: "POST", body }),
   deadLetters: (signal?: AbortSignal) => apiFetch<{ items: DeadLetter[] }>("/dlq", { signal }),
   retryDeadLetter: (jobId: string) => apiFetch<{ retried: DeadLetter }>(`/dlq/${encodeURIComponent(jobId)}/retry`, { method: "POST" }),
 
