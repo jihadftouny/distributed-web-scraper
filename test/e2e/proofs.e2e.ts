@@ -69,6 +69,8 @@ test("the failure scenarios: timeouts, 429 with Retry-After, an always-failing U
 });
 
 test("a worker killed mid-job: another worker takes its jobs, nothing lost or duplicated (prove:kill)", async () => {
-  const args = FULL ? ["--workers", "4", "--pages", "60", "--latency-ms", "1500"] : ["--workers", "2", "--pages", "20", "--latency-ms", "1000", "--timeout-s", "90"];
+  // Each page answers after --latency-ms, so jobs are mid-flight when the kill lands; it must stay
+  // under the test stack's 1.5 s test-site timeout (docker-compose.test.yml), or every page times out.
+  const args = FULL ? ["--workers", "4", "--pages", "60", "--latency-ms", "1400"] : ["--workers", "2", "--pages", "20", "--latency-ms", "1200", "--timeout-s", "90"];
   expectPass(await prove("prove-kill.ts", args));
 });

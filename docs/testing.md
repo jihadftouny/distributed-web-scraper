@@ -97,7 +97,7 @@ The real data is the running stack's Postgres database `scraper` (the crawls, th
 No test crawls "everything". Every crawl in every layer is the local test site, a handful of pages (smoke 5, the e2e crawls 5 to 25, the kill proof 20), never a real site (the brief's rule: tests run on saved HTML, never live sites) and never the scaling benchmark (`npm run bench` stays a separate, manual command). The test stack makes the proofs quick through settings, not code paths of their own:
 - a **4 s job lock** with a stalled check every 1.5 s (`WORKER_LOCK_MS`, `WORKER_STALLED_CHECK_MS`; production keeps 30 s and 15 s), so a killed worker's jobs come back in about 6 s instead of about 50;
 - a **loose rate limit** on the test site (one request per 20 ms, `TEST_SITE_INTERVAL_MS`) and a 1.5 s test-site timeout (`TEST_SITE_TIMEOUT_MS`), so the timeout scenarios don't wait 5 s each;
-- smaller proof runs: `prove:kill --workers 2 --pages 20 --latency-ms 1000`, `prove:rate --requests 16 --gap-ms 200`. `npm run test:e2e:full` runs the README's sizes (4 workers, 60 pages, 24 requests).
+- smaller proof runs: `prove:kill --workers 2 --pages 20 --latency-ms 1200`, `prove:rate --requests 16 --gap-ms 200`. `npm run test:e2e:full` runs the README's sizes (4 workers, 60 pages, 24 requests; the kill's pages answer after 1.4 s rather than 1.5 s, under the test stack's 1.5 s test-site timeout).
 
 ## CI
 

@@ -23,7 +23,10 @@ import { createLogger, setLogLevel } from "../shared/logger.js";
  * goodbye). It then waits for the crawl to finish and checks:
  *   - nothing lost: every admitted URL is done, none failed, one row each in Postgres
  *   - nothing duplicated: one row per URL (the unique constraint)
- *   - the killed jobs ran again elsewhere (started twice), and how long that took
+ *   - the killed jobs ran again elsewhere (started twice), and how long that took;
+ *     a job that finished on the worker between the snapshot of its active jobs
+ *     and the kill landing wasn't killed, and is listed apart (at least one job
+ *     must really have been interrupted)
  */
 
 const log = createLogger("prove-kill");
@@ -90,8 +93,14 @@ async function main(): Promise<void> {
 
     const killedAt = Date.now();
     execFileSync("docker", ["kill", victim.worker], { stdio: "ignore" });
-    const killedUrls = victim.jobs.map((j) => j.data.url);
-    log.warn("killed a worker in the middle of its jobs", { container: victim.worker, activeJobs: victim.jobs.length, urls: killedUrls.join(" ") });
+    // `docker kill` has returned: the worker is dead. A job of its that is in
+    // the done set now finished before the kill landed (between the snapshot of
+    // active jobs and the kill), so it wasn't killed; the rest were interrupted.
+    // No other worker can have finished them yet: their locks haven't run out.
+    const doneAtKill = new Set(await redis.smembers(crawlKeys(crawl.id).done));
+    const finishedFirst = victim.jobs.filter((j) => doneAtKill.has(j.data.url)).map((j) => j.data.url);
+    const killedUrls = victim.jobs.filter((j) => !doneAtKill.has(j.data.url)).map((j) => j.data.url);
+    log.warn("killed a worker in the middle of its jobs", { container: victim.worker, activeJobs: victim.jobs.length, interrupted: killedUrls.join(" "), finishedBeforeTheKill: finishedFirst.join(" ") || "none" });
 
     // Wait for the crawl to finish, and note when each killed job was done.
     const recoveredAt = new Map<string, number>();
@@ -125,9 +134,11 @@ async function main(): Promise<void> {
     const fetchesOfKilled = killedUrls.map((u) => requests.filter((r) => START_URL.replace(/\/$/, "") + r.path === u).length);
 
     const lost = admitted.length - progress.done;
-    const ok = progress.failed === 0 && lost === 0 && dbRows === admitted.length && dbUrls === dbRows && Object.values(restarts).every((n) => n >= 2);
+    // At least one job must really have been interrupted, and every one of them run again elsewhere.
+    const recovered = killedUrls.length > 0 && Object.values(restarts).every((n) => n >= 2);
+    const ok = progress.failed === 0 && lost === 0 && dbRows === admitted.length && dbUrls === dbRows && recovered;
     console.log("");
-    console.log(`Killed ${victim.worker} while it held ${victim.jobs.length} active job(s).`);
+    console.log(`Killed ${victim.worker} while it held ${victim.jobs.length} active job(s): ${killedUrls.length} interrupted, ${finishedFirst.length} finished before the kill landed.`);
     console.log(`  admitted URLs           ${admitted.length}`);
     console.log(`  done / failed           ${progress.done} / ${progress.failed}`);
     console.log(`  lost (admitted - done)  ${lost}`);
@@ -135,6 +146,8 @@ async function main(): Promise<void> {
     for (const [i, url] of killedUrls.entries()) {
       console.log(`  killed job ${url}: started ${restarts[url]} times, fetched ${fetchesOfKilled[i]} times, done ${((recoveredAt.get(url) ?? NaN) / 1000).toFixed(1)} s after the kill`);
     }
+    for (const url of finishedFirst) console.log(`  not killed: ${url} finished on the worker before the kill landed`);
+    if (killedUrls.length === 0) console.log("  no job was interrupted, so nothing shows recovery: run again with a larger --latency-ms");
     console.log("");
     console.log(ok ? "PASS: nothing lost, nothing duplicated; the killed jobs were picked up by other workers." : "FAIL: see the numbers above.");
     log.info("proof finished", { ok, crawlId: crawl.id, ...progress, admittedUrls: admitted.length, dbRows, dbUrls });
