@@ -5,7 +5,8 @@ import { configDefaults, defineConfig } from "vitest/config";
  * own tests (npm run test:ui); the smoke layer has its own config
  * (test/smoke/vitest.config.ts) and the e2e layer is Playwright (test/e2e/).
  *
- *   unit         src/**\/*.test.ts, not *.integration.test.ts: pure, no services.
+ *   unit         src/**\/*.test.ts (not *.integration.test.ts) and the harness's own
+ *                tests (test/stack, test/support): pure, no services.
  *                Their DATABASE_URL and REDIS_URL point at a closed port, so a
  *                test that reaches for Postgres or Redis by mistake fails fast.
  *   integration  src/**\/*.integration.test.ts: real Redis and Postgres (and the
@@ -26,7 +27,8 @@ export default defineConfig({
       {
         test: {
           name: "unit",
-          include: ["src/**/*.test.ts"],
+          // The crawler's and the API's, plus the test harness's own (its guards).
+          include: ["src/**/*.test.ts", "test/stack/**/*.test.ts", "test/support/**/*.test.ts"],
           exclude: [...configDefaults.exclude, "ui/**", "src/**/*.integration.test.ts"],
           env: NOWHERE,
         },
