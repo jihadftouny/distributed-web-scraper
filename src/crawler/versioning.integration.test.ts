@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
+import { deleteKeysUnder, deleteRowsUnder } from "../../test/support/cleanup.js";
 import { DATABASE_URL, postgresAvailable, REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { startTestServer, type TestServer } from "../testserver/server.js";
@@ -31,6 +32,8 @@ const USER_AGENT = "versioning-test";
 let server: TestServer;
 let pool: Pool;
 let redis: Redis;
+/** This file's rate-limit buckets: each context gets its own under this prefix, so tests never wait on each other. */
+const BUCKETS = `test:versioning:${randomUUID().slice(0, 8)}:`;
 const renderer = new BrowserRenderer(USER_AGENT); // never started: the test site is static
 
 beforeAll(async () => {
@@ -42,6 +45,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Everything this file saved is under the test server's address; its buckets under BUCKETS.
+  if (pool && server) await deleteRowsUnder(pool, `${server.url}/`);
+  if (redis) await deleteKeysUnder(redis, BUCKETS);
   await server?.close();
   await pool?.end();
   redis?.disconnect();
@@ -54,7 +60,7 @@ function context(mode: CrawlMode = "incremental"): CrawlContext {
     userAgent: USER_AGENT,
     frontier: new MemoryFrontier({ maxPages: 100, maxDepth: 0 }),
     robots: new RobotsCache({ userAgent: USER_AGENT, timeoutMs: 5_000, httpGet: httpGetText }),
-    limiter: new RedisTokenBucket(redis, { keyPrefix: `test:${randomUUID()}:` }),
+    limiter: new RedisTokenBucket(redis, { keyPrefix: `${BUCKETS}${randomUUID()}:` }),
     retryPolicy: DEFAULT_RETRY_POLICY,
     renderer,
     store: new PgPageStore(pool),

@@ -24,6 +24,9 @@
     "start:api": "node dist/api/index.js",
     "start:worker": "node dist/worker/index.js",
     "test": "vitest run",
+    "test:integration": "vitest run --project integration",
+    "test:ui": "npm --prefix ui test",
+    "test:unit": "vitest run --project unit",
     "testserver": "tsx src/testserver/index.ts"
   },
   "dependencies": {

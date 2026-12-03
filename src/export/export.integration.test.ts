@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { deleteSiteRows } from "../../test/support/cleanup.js";
 import { DATABASE_URL, postgresAvailable } from "../../test/support/services.js";
 import type { Block } from "../crawler/clean.js";
 import { contentHash, type CleanDocument } from "../crawler/documents.js";
@@ -24,9 +25,7 @@ let outDir: string | undefined;
 
 afterAll(async () => {
   if (pool) {
-    await pool.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
-    await pool.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
-    await pool.query("DELETE FROM versions WHERE site = $1", [site]);
+    await deleteSiteRows(pool, site);
     await pool.end();
   }
   if (outDir) await rm(outDir, { recursive: true, force: true });

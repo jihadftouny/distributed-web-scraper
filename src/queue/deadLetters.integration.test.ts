@@ -4,6 +4,7 @@ import { Queue, QueueEvents, UnrecoverableError, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { deleteCrawlKeys } from "../../test/support/cleanup.js";
 import { REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { CRAWL_JOB_OPTIONS, crawlKeys, jobIdFor, type CrawlJobData } from "./crawlQueue.js";
 import { deadLettersOf, listDeadLetters, retryDeadLetter } from "./deadLetters.js";
@@ -42,6 +43,7 @@ describe.skipIf(!available)("dead-letter queue (real Redis and BullMQ)", () => {
     cleanup.push(() => worker.close());
 
     const crawlId = `t${randomUUID().slice(0, 8)}`;
+    cleanup.push(() => deleteCrawlKeys(redis!, crawlId));
     const url = "http://t.test/always-fails";
     const jobId = jobIdFor(crawlId, url);
     await redis!.sadd(crawlKeys(crawlId).failed, url);

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { Queue } from "bullmq";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { deleteCrawlKeys, deleteKeysUnder } from "../../test/support/cleanup.js";
 import { DATABASE_URL, postgresAvailable, REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { createCrawlServices, type CrawlServices } from "../crawler/services.js";
 import { testSite } from "../crawler/sites/testsite.js";
@@ -38,12 +39,10 @@ afterAll(async () => {
   if (!available) return;
   await queue.obliterate({ force: true });
   await queue.close();
-  for (const id of created) {
-    const keys = crawlKeys(id);
-    await services.redis.del(keys.info, keys.urls, keys.done, keys.failed);
-    await services.redis.zrem(crawlIndexKeys.all, id);
-  }
+  for (const id of created) await deleteCrawlKeys(services.redis, id, site.id);
   await services.redis.del(crawlIndexKeys.site(site.id));
+  // The robots.txt check took its turn from the test server's bucket (the crawl services' default prefix).
+  await deleteKeysUnder(services.redis, `crawler:bucket:${new URL(server.url).host}`);
   await services.close();
   await server.close();
 });

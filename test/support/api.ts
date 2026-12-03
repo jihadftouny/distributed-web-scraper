@@ -7,17 +7,18 @@ import { Redis } from "ioredis";
 import { createApp } from "../../src/api/app.js";
 import { createAccounts, signToken, type Role } from "../../src/api/auth.js";
 import { DEFAULT_CRAWL_MODE, type SiteConfig } from "../../src/crawler/types.js";
-import { CRAWL_JOB_OPTIONS, crawlIndexKeys, crawlKeys, newCrawlId, saveCrawlInfo, type CrawlJobData } from "../../src/queue/crawlQueue.js";
+import { CRAWL_JOB_OPTIONS, newCrawlId, saveCrawlInfo, type CrawlJobData } from "../../src/queue/crawlQueue.js";
 import type { CrawlLimits, StartCrawlOptions } from "../../src/queue/startCrawl.js";
 import { createPool, runMigrations, type Pool } from "../../src/shared/db.js";
+import { deleteCrawlKeys, deleteSiteRows } from "./cleanup.js";
 import { DATABASE_URL, REDIS_URL } from "./services.js";
 
 /**
  * The API as the route tests see it: the real Express app on real Postgres
  * and Redis, with a queue of its own, test accounts, and a crawl starter
  * that only records the crawl (the real startCrawl() has its own test).
- * Whatever a test writes under its own site, or as a crawl, is deleted by
- * close().
+ * Whatever a test writes under its own site (versions, rejections, raw
+ * pages), or as a crawl, is deleted by close().
  */
 export const TEST_SECRET = "route-test-secret-0123456789abcdef";
 export const PASSWORDS = { admin: "admin-test-password", viewer: "viewer-test-password" } as const;
@@ -84,18 +85,8 @@ export async function createTestApi(): Promise<TestApi> {
     },
     trackCrawl: (crawlId, siteId) => crawls.push({ crawlId, siteId }),
     close: async () => {
-      for (const site of sites) {
-        await pool.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
-        await pool.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
-        await pool.query("DELETE FROM versions WHERE site = $1", [site]);
-        await pool.query("DELETE FROM pages_raw WHERE site = $1", [site]);
-      }
-      for (const { crawlId, siteId } of crawls) {
-        const keys = crawlKeys(crawlId);
-        await redis.del(keys.info, keys.urls, keys.done, keys.failed);
-        await redis.zrem(crawlIndexKeys.all, crawlId);
-        await redis.zrem(crawlIndexKeys.site(siteId), crawlId);
-      }
+      for (const site of sites) await deleteSiteRows(pool, site);
+      for (const { crawlId, siteId } of crawls) await deleteCrawlKeys(redis, crawlId, siteId);
       await queue.obliterate({ force: true });
       await queue.close();
       await pool.end();

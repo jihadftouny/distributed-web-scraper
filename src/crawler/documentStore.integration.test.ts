@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { deleteSiteRows } from "../../test/support/cleanup.js";
 import { DATABASE_URL, postgresAvailable } from "../../test/support/services.js";
 import { createPool, runMigrations } from "../shared/db.js";
 import type { Block } from "./clean.js";
@@ -11,21 +12,25 @@ import { PgPageStore } from "./store.js";
 import type { FetchResult } from "./types.js";
 
 /**
- * The document store against a real Postgres (compose, or the CI service).
- * Every test writes under a site name of its own, so runs never share rows
- * and nothing has to be deleted afterwards.
+ * The document store against a real Postgres (the test database, or the CI
+ * service). Every test writes under a site name of its own, so tests never
+ * share rows; afterAll deletes every site they made.
  */
 const available = await postgresAvailable();
 const pool = available ? createPool(DATABASE_URL) : undefined;
 if (pool) await runMigrations(pool);
 const store = pool ? new PgDocumentStore(pool) : undefined;
+const sites: string[] = [];
 
 afterAll(async () => {
+  if (pool) for (const site of sites) await deleteSiteRows(pool, site);
   await pool?.end();
 });
 
 function newSite(): string {
-  return `test-${randomUUID().slice(0, 8)}`;
+  const site = `test-${randomUUID().slice(0, 8)}`;
+  sites.push(site);
+  return site;
 }
 
 function doc(site: string, url: string, blocks: Block[], extra: Partial<CleanDocument> = {}): CleanDocument {
@@ -230,17 +235,18 @@ describe.skipIf(!available)("PgPageStore: what a re-crawl sends back (real Postg
 
   it("the saved copy's ETag and Last-Modified, and the copy itself", async () => {
     const url = `https://t.test/${randomUUID()}`;
-    await pages!.savePage("testsite", page(url));
+    await pages!.savePage(newSite(), page(url));
     expect(await pages!.savedValidators(url)).toEqual({ etag: '"v1"', lastModified: "Tue, 01 Dec 2026 10:00:00 GMT" });
     expect(await pages!.loadPage(url)).toMatchObject({ requestedUrl: url, status: 200, body: "<p>saved</p>", etag: '"v1"' });
   });
 
   it("no validators for a page never saved, saved without them, or saved as an error page", async () => {
     const url = `https://t.test/${randomUUID()}`;
+    const site = newSite();
     expect(await pages!.savedValidators(url)).toBeNull();
-    await pages!.savePage("testsite", page(url, { etag: null, lastModified: null }));
+    await pages!.savePage(site, page(url, { etag: null, lastModified: null }));
     expect(await pages!.savedValidators(url)).toBeNull();
-    await pages!.savePage("testsite", page(url, { status: 404 }));
+    await pages!.savePage(site, page(url, { status: 404 }));
     expect(await pages!.savedValidators(url)).toBeNull();
   });
 });
