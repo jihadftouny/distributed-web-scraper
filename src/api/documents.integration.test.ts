@@ -48,7 +48,8 @@ describe.skipIf(!available)("GET /documents: keyset paging (ADR-014)", () => {
     let after: string | null = null;
     let requests = 0;
     do {
-      const res = await get(`/documents?site=${site}&limit=2${after ? `&after=${after}` : ""}`).expect(200);
+      // Typed: `after` is read from the answer inside the loop that builds the next request.
+      const res: request.Response = await get(`/documents?site=${site}&limit=2${after ? `&after=${after}` : ""}`).expect(200);
       requests++;
       expect(res.body.items.length).toBeLessThanOrEqual(2);
       seen.push(...res.body.items.map((item: { documentKey: string; version: number }) => ({ key: item.documentKey, version: item.version })));

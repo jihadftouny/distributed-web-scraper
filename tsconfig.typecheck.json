@@ -1,0 +1,12 @@
+{
+  // `npm run typecheck`: everything the build compiles, plus every test file and
+  // the test support code (the build's tsconfig.json leaves tests out of dist/),
+  // so a type error in a test can't hide. Emits nothing.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src", "test", "vitest.config.ts"],
+  "exclude": ["node_modules", "dist", "ui"]
+}
