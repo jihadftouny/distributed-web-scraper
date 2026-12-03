@@ -49,7 +49,7 @@ export const ErrorBody = z
 
 export const LoginBody = z
   .object({ username: z.string().min(1).max(100), password: z.string().min(1).max(200) })
-  .openapi("LoginBody", { example: { username: "admin", password: "<ADMIN_PASSWORD from .env>" } });
+  .openapi("LoginBody", { example: { username: "admin", password: "<the admin password: your .env's ADMIN_PASSWORD, or the one in the API's start-up log>" } });
 
 export const User = z
   .object({

@@ -21,9 +21,11 @@ services:
     command: node dist/api/index.js
     ports:
       - "${PORT:-3000}:3000"
-    # The logins' secret and passwords (ADR-013) live only in .env.example
-    # (development values) and your .env (yours win). `environment` below
-    # wins over both, so the addresses stay the compose ones.
+    # The logins' secret and passwords (ADR-013, ADR-019): .env.example lists
+    # them empty, so with no .env the api makes its own at start-up and prints
+    # the passwords once in its log (docker compose logs api). Your .env, if
+    # you made one, wins (`required: false`: a clean checkout has none).
+    # `environment` below wins over both, so the addresses stay the compose ones.
     env_file:
       - path: .env.example
       - path: .env

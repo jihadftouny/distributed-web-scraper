@@ -6,7 +6,7 @@ import { startCrawl } from "../queue/startCrawl.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
 import { createApp } from "./app.js";
 import { createAccounts } from "./auth.js";
-import { loadApiConfig } from "./config.js";
+import { loadApiConfig, logSecretsOrigin } from "./config.js";
 
 /**
  * The API process: settings, the crawl services (Postgres with its
@@ -19,6 +19,8 @@ const log = createLogger("api");
 async function main(): Promise<void> {
   const config = loadApiConfig();
   setLogLevel(config.LOG_LEVEL);
+  // ADR-019: once, at start-up. A generated password is printed here and nowhere else.
+  logSecretsOrigin(config, log);
 
   const services = await createCrawlServices(config);
   const pool = services.pool;
