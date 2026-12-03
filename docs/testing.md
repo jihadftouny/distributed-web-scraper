@@ -64,6 +64,10 @@ PASS: lint, typecheck, build, unit, ui, integration, smoke, e2e in 2.6 min. Logs
 
 (Dec 3, 2026, on the laptop, with the real stack running beside it.)
 
+### One known flake, and how `verify` handles it
+
+On this Windows laptop, about one vitest run in ten (seen in the integration layer) stops with `Unhandled Rejection: Error: Channel closed` (`ERR_IPC_CHANNEL_CLOSED`) although no test failed: vitest's worker pool (vitest 3.2's forks pool, tinypool 1.1) forwards a message to a test worker whose IPC channel has already closed. It isn't tied to any test: bisected on Dec 3, it happens without the browser test, without the rate-limit test, with files run one at a time, without isolation and without console interception, and it happened before this harness changed any test; the threads pool crashes outright instead. `npm run verify` reruns a command **once** when its output has exactly that signature and no failed test, logs a warning, and marks the layer `(rerun 1x: vitest IPC race)` in the table; a real failure is never rerun. Run on its own (`npm run test:integration`), just run it again. CI runs on Linux.
+
 ## Your real data is safe
 
 The real data is the running stack's Postgres database `scraper` (the crawls, the export's source) and its Redis db 0 (the queue, the crawls, the dead letters). **No test layer writes to it or reads from it.**

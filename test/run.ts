@@ -93,10 +93,12 @@ function run(command: string, logFile: NodeJS.WritableStream): Promise<{ code: n
   });
 }
 
+// eslint-disable-next-line no-control-regex
+const plainText = (output: string): string => output.replace(/\x1b\[[0-9;]*m/g, "");
+
 /** "79 passed" from vitest's summary, or "28 passed" from Playwright's. */
 function testCounts(output: string): string {
-  // eslint-disable-next-line no-control-regex
-  const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
+  const plain = plainText(output);
   const vitest = [...plain.matchAll(/^\s*Tests\s+(.*?)\s*\((\d+)\)\s*$/gm)].map((m) => m[1]!);
   if (vitest.length > 0) return vitest.join(" + ");
   return [...plain.matchAll(/^\s*(\d+) (passed|failed|flaky|skipped|did not run)\b/gm)].map((m) => `${m[1]} ${m[2]}`).join(", ");
@@ -110,6 +112,23 @@ function table(rows: Row[]): string {
   return [line(head), line(widths.map((w) => "-".repeat(w))), ...body.map(line)].join("\n");
 }
 
+/**
+ * A known race in vitest's worker pool (vitest 3.2 forks, tinypool 1.1) on
+ * this Windows laptop: about one run in ten, a test worker's IPC channel is
+ * already closed when the main process forwards it a message, and the run
+ * stops with "Unhandled Rejection: Channel closed" (ERR_IPC_CHANNEL_CLOSED)
+ * although no test failed. It isn't tied to any test file (bisected Dec 3:
+ * it happens without the browser test, without the rate-limit test, with
+ * files one at a time, without isolation and without console interception;
+ * the threads pool crashes instead). Only that exact signature, with no
+ * failed test in the output, earns one rerun, logged and shown in the table.
+ */
+function isVitestIpcRace(output: string): boolean {
+  const plain = plainText(output);
+  const testFailed = /^\s*Tests\s+\d+ failed/m.test(plain) || /^\s*(×|FAIL)\s/m.test(plain);
+  return plain.includes("ERR_IPC_CHANNEL_CLOSED") && !testFailed;
+}
+
 async function runLayer(layer: Layer): Promise<Row> {
   const logFile = createWriteStream(join(LOG_DIR, `${layer.name}.log`));
   const saved = Object.fromEntries(Object.keys(layer.vars ?? {}).map((k) => [k, process.env[k]]));
@@ -118,9 +137,15 @@ async function runLayer(layer: Layer): Promise<Row> {
   const startedAt = Date.now();
   let ok = true;
   let output = "";
+  let reruns = 0;
   try {
     for (const command of layer.commands) {
-      const result = await run(command, logFile);
+      let result = await run(command, logFile);
+      if (result.code !== 0 && isVitestIpcRace(result.output)) {
+        reruns++;
+        log.warn("vitest's worker pool lost a worker's IPC channel (ERR_IPC_CHANNEL_CLOSED) and no test failed: a known vitest race on Windows; running the command once more", { layer: layer.name, command });
+        result = await run(command, logFile);
+      }
       output += result.output;
       if (result.code !== 0) {
         ok = false;
@@ -138,7 +163,8 @@ async function runLayer(layer: Layer): Promise<Row> {
   const seconds = (Date.now() - startedAt) / 1000;
   const target = layer.targetS ? `< ${layer.targetS} s ${seconds <= layer.targetS ? "(met)" : "(MISSED)"}` : "";
   log[ok ? "info" : "error"]("layer finished", { layer: layer.name, ok, seconds: seconds.toFixed(1) });
-  return { layer: layer.name, ok, tests: testCounts(output), seconds, target };
+  const tests = testCounts(output) + (reruns > 0 ? ` (rerun ${reruns}x: vitest IPC race)` : "");
+  return { layer: layer.name, ok, tests, seconds, target };
 }
 
 async function main(): Promise<void> {
