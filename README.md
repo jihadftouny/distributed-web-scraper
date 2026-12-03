@@ -58,7 +58,7 @@ Each page is cleaned into documents: scripts, styles, menus, footers and ads rem
 
 On a re-crawl the saved ETag and Last-Modified are sent back, so an unchanged page can answer 304 and isn't downloaded again. Otherwise the hash of the cleaned content decides: a document gets a new row in `versions` (with its `blocks` and `links`) only when its content changed. A page that now answers 404 or 410 gets a version marked removed; nothing is ever deleted. Running a job twice adds nothing.
 
-**The sample data export** (`export/`, committed): one JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links), the document with the most versions with all of them (`several-versions.json`), and a README with the counts and the command. Read-only; Postgres must be up.
+**The sample data export** (`export/`, committed): one JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links), the document with the most content changes with all its versions (`several-versions.json`: a copy of a real AUB page, below), and a README with the counts, the command and what changed in each version. Read-only; Postgres must be up.
 
 ```bash
 npm run export                      # export/aub.jsonl, stanford.jsonl, yale.jsonl, several-versions.json, README.md
@@ -156,9 +156,12 @@ npm run prove:rate       # 8 concurrent fetchers stay under the shared rate limi
 npm run prove:kill       # docker kill a worker mid-job: nothing lost, nothing duplicated
 npm run prove:failures   # timeout, 429 with Retry-After, an always-failing URL, a retry from the dead-letter queue
 npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, none for unchanged pages, a 404 marked removed
+npm run prove:aub-copy   # a copy of a real AUB page, crawled 3 times with a real edit between crawls: 3 versions
 ```
 
-`prove:kill`, `prove:failures` and `prove:versions` drive the compose stack (`docker compose up -d --build` first).
+`prove:kill`, `prove:failures`, `prove:versions` and `prove:aub-copy` drive the compose stack (`docker compose up -d --build` first).
+
+**A document with several real versions.** The real catalogs didn't change between our crawls, so the test site serves a copy of a real AUB page, the undergraduate admissions page with its deadlines table (`src/testserver/copies/aub-admissions.html`, saved Dec 2, 2026). It is labelled as a copy in its title and first paragraph, lives at the test site's address (`/copies/aub-admissions/<run>`, site `testsite`), and its links still point to aub.edu. `prove:aub-copy` crawls it three times through the queue and the workers and edits it on the test server between crawls (`/__replace`): one deadline changes, then a paragraph is added. Each crawl makes a new version with its blocks (the table included) and links; `npm run export` then picks it for `several-versions.json`.
 
 ## The scaling benchmark (the local test site only)
 
@@ -177,7 +180,7 @@ It drives the compose stack (`docker compose up -d` first, nothing else crawling
 - `src/worker/`: the crawl worker: takes jobs from the queue and runs `crawlOne()` on each.
 - `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set), the dead-letter queue, `startCrawl()` (shared by the CLI and the API) and the queue's status (length, workers).
 - `src/crawler/`: the crawler core: site settings, URL normalization, scope, robots.txt, parsing, fetching, the rate limit, retry decisions, cleaning into blocks, documents and their validation, storage (raw pages, versions), and `crawlOne()` (everything that happens to one URL).
-- `src/testserver/`: the local test site, with delays and failures on demand.
+- `src/testserver/`: the local test site, with delays and failures on demand, and `copies/`: saved copies of real pages it serves, labelled as copies (the build copies them into `dist/`).
 - `src/cli/`: `crawl`, `dlq`, `export`, `bench` and the `prove:*` commands.
 - `src/bench/`: the scaling benchmark's arithmetic (the site's request log, the CSV, the means) and its chart (a plain SVG).
 - `src/export/`: the sample data export (reads the documents and their versions, writes `export/`).
