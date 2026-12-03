@@ -187,7 +187,15 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 - **A job waiting for its site's token holds a worker slot.** All sites share one queue, taken in order, so a site with a long backlog fills the slots while its jobs wait their turn at that site: in the full crawl (below) Yale finished 1 page in its first 3 minutes while AUB's and Stanford's jobs held all 16 slots, then ran at about 60 pages a minute. Future work: give a job back to the queue (delayed) when the token isn't there, instead of waiting in the slot.
 - **The old integration tests don't clean up after themselves** (a gap): `documentStore.integration.test.ts` keeps its `test-*` rows by design, and the API tests' clean-up skips `rejections`. Before the full crawl (Dec 2), 110 such sites were deleted by hand: 169 versions, 194 blocks, 50 links, 12 rejections. The export's own test deletes its rows.
 
-⬜ **Scaling benchmark** (Thursday, after the full crawl starts): the same 500+ pages with 1, 2 and 4 workers, on the local test site (not Stanford); time and pages per minute in a chart. Expected: the speedup stops growing at the shared per-site rate limit (ADR-001, ADR-005). More workers help across sites and with the work that isn't a request, never past one site's limit.
+✅ **Scaling benchmark** (`npm run bench`, Dec 3, the laptop, the local test site; `docs/benchmark/runs.csv`, chart `docs/benchmark/scaling.svg`). The same 601 test pages crawled with 1, 2 and 4 worker containers (4 jobs at once in each), every page answering after 900 ms, each run twice (the two runs agree within 0.5 s), at the test site's configured rate limit (one request per 200 ms: at most 5 a second) and once more with a looser limit (one per 20 ms), to show what caps the speed.
+
+| Workers | Configured limit (200 ms): time | Pages per minute | Requests a second at the site | Looser limit (20 ms): time | Pages per minute |
+|---|---|---|---|---|---|
+| 1 | 137.9 s | 261 | 4.4 | 137.4 s | 263 |
+| 2 | 124.4 s | 290 | 4.9 | 69.2 s | 521 |
+| 4 | 123.4 s | 292 | 4.9 | 35.7 s | 1,010 |
+
+**Where the speedup stops, and why:** at the site's rate limit. One worker already runs 4 jobs at once, each waiting 900 ms for its page: about 4.4 pages a second, close to the limit of 5. A second worker lifts it to 4.9 a second, the limit itself, and a fourth adds nothing (290 to 292 pages a minute): the shared bucket (ADR-005) lets one site get one request per 200 ms however many workers ask. With the looser limit the same workers scale almost in a straight line (263, 521, 1,010), because the bottleneck is then the workers' own slots. So more workers help until one site's limit is reached; past that they help only across several sites, or with work that isn't a request. The jobs split evenly (about 150 each with 4 workers), and the site never got more than 5 requests in any second at the configured limit.
 
 ## 7. Compliance: robots.txt, terms of service and rate limits for each site
 
