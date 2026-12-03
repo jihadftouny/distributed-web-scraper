@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Redis } from "ioredis";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { DATABASE_URL, postgresAvailable, REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { createPool, runMigrations, type Pool } from "../shared/db.js";
@@ -82,6 +82,14 @@ function answers(path: string): Array<number | null> {
     .map((r) => r.status);
 }
 
+/** Deletes everything saved for one URL (its versions, their blocks and links, the raw page). */
+async function forget(url: string): Promise<void> {
+  await pool.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = 'testsite' AND document_key = $1)", [url]);
+  await pool.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = 'testsite' AND document_key = $1)", [url]);
+  await pool.query("DELETE FROM versions WHERE site = 'testsite' AND document_key = $1", [url]);
+  await pool.query("DELETE FROM pages_raw WHERE url = $1", [url]);
+}
+
 async function control(route: string, params: Record<string, string>): Promise<void> {
   await fetch(`${server.url}${route}?${new URLSearchParams(params)}`);
 }
@@ -138,6 +146,9 @@ describe.skipIf(!available)("versioning end to end (crawlOne, test site, Postgre
   it("a copy of a real AUB page: a deadline changed, then a paragraph added, makes versions 2 and 3, each with its table and links", async () => {
     const path = `/copies/aub-admissions/${randomUUID().slice(0, 8)}`;
     const url = `${server.url}${path}`;
+    // Deleted afterwards: a leftover three-version copy would compete with the
+    // real one (npm run prove:aub-copy) for the export's several-versions.json.
+    onTestFinished(() => forget(url));
     await crawl([url]);
     await control("/__replace", { path, find: "<td>December 20, 2026</td>", with: "<td>January 10, 2027</td>" });
     await crawl([url]);
