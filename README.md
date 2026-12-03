@@ -160,6 +160,16 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 
 `prove:kill`, `prove:failures` and `prove:versions` drive the compose stack (`docker compose up -d --build` first).
 
+## The scaling benchmark (the local test site only)
+
+```bash
+npm run bench                          # 601 test pages with 1, 2 and 4 workers, twice, at the configured rate limit and a looser one
+npm run bench -- --repeats 3 --latency-ms 1500 --loose-interval-ms 0   # other settings; 0 skips the looser limit
+npm run bench -- --chart-only          # redraw the chart from the CSV
+```
+
+It drives the compose stack (`docker compose up -d` first, nothing else crawling): it restarts the test site with a delay before every page, scales the workers for each run, starts a new crawl and waits until every page is done or failed, then writes `docs/benchmark/runs.csv` and `docs/benchmark/scaling.svg`. Each run records the wall time, pages per minute, how the jobs split across the workers, how long each job held its worker slot, and what the site itself received. At the end the test site and the workers go back to how it found them. The results and what they mean: `docs/report-notes.md` §6.
+
 ## Layout
 
 - `ui/`: the web UI, its own package: `src/api.ts` the API client, `src/auth.tsx` who's signed in, `src/hooks.ts` and `src/polling.ts` loading and polling, `src/pages/` the pages; `Dockerfile` and `nginx.conf` its container.
@@ -168,7 +178,8 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 - `src/queue/`: the job queue (BullMQ), the Redis frontier (the shared seen-set), the dead-letter queue, `startCrawl()` (shared by the CLI and the API) and the queue's status (length, workers).
 - `src/crawler/`: the crawler core: site settings, URL normalization, scope, robots.txt, parsing, fetching, the rate limit, retry decisions, cleaning into blocks, documents and their validation, storage (raw pages, versions), and `crawlOne()` (everything that happens to one URL).
 - `src/testserver/`: the local test site, with delays and failures on demand.
-- `src/cli/`: `crawl`, `dlq`, `export` and the `prove:*` commands.
+- `src/cli/`: `crawl`, `dlq`, `export`, `bench` and the `prove:*` commands.
+- `src/bench/`: the scaling benchmark's arithmetic (the site's request log, the CSV, the means) and its chart (a plain SVG).
 - `src/export/`: the sample data export (reads the documents and their versions, writes `export/`).
 - `export/`: the sample data export itself.
 - `src/shared/`: config, logger, database pool and migrations.
@@ -176,3 +187,4 @@ npm run prove:versions   # crawl, edit one page, re-crawl: version 2 for it, non
 - `docker/browser-cache/`: where a slow connection can pre-download the worker's browser (see its README).
 - `docs/decisions.md`: architecture decision records (one per main choice).
 - `docs/report-notes.md`: running notes the final report is assembled from.
+- `docs/benchmark/`: the scaling benchmark's runs (`runs.csv`) and chart (`scaling.svg`).
