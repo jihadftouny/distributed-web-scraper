@@ -9,7 +9,7 @@
   },
   "scripts": {
     "bench": "tsx src/cli/bench.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node --eval \"require('node:fs').cpSync('src/testserver/copies', 'dist/testserver/copies', { recursive: true })\"",
     "crawl": "tsx src/cli/crawl.ts",
     "dev:api": "tsx watch --env-file-if-exists=.env src/api/index.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
