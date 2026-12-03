@@ -44,7 +44,8 @@ const log = createLogger("testserver");
  * (If-None-Match, or If-Modified-Since when no ETag is sent).
  * Between crawls, control routes change pages:
  *   /__edit?path=/scenario/doc/a&text=...       that page's paragraph now reads `text`
- *   /__remove?path=/scenario/doc/b&status=404    that page now answers 404 (or 410)
+ *   /__remove?path=/scenario/doc/b&status=404    that page now answers 404 (or 410; or 500 every time:
+ *                                                the e2e test's error in red on the dashboard)
  *
  * Copies of real pages (Step 6, the export's document with several versions):
  *   /copies/<name>/<id>         a saved copy of a real page, from copies/<name>.html next to

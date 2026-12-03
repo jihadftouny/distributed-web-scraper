@@ -14,8 +14,9 @@ import { stackConfig } from "../stack/config.js";
  *           AUB copy's three versions and the dead letters they leave)
  *
  * One worker, in order: the tests share one stack and its data.
- * A failure saves a screenshot (and a trace for the proofs' page-less tests:
- * none) under test-results/e2e/ (git-ignored).
+ * A failed UI test saves a screenshot and the browser's console, a failed
+ * proof its full output, under test-results/e2e/ (git-ignored); the HTML
+ * report goes to playwright-report/.
  */
 const config = stackConfig();
 const full = process.env.E2E_FULL === "1";
