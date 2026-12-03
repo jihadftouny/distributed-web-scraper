@@ -16,6 +16,7 @@
     "dlq": "tsx src/cli/dlq.ts",
     "export": "tsx src/cli/export.ts",
     "lint": "eslint .",
+    "prove:aub-copy": "tsx src/cli/prove-aub-copy.ts",
     "prove:failures": "tsx src/cli/prove-failures.ts",
     "prove:kill": "tsx src/cli/prove-kill.ts",
     "prove:rate": "tsx src/cli/prove-rate-limit.ts",

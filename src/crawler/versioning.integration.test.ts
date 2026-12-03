@@ -135,6 +135,36 @@ describe.skipIf(!available)("versioning end to end (crawlOne, test site, Postgre
     expect((await versions(url)).map((v) => v.version)).toEqual([1]);
   });
 
+  it("a copy of a real AUB page: a deadline changed, then a paragraph added, makes versions 2 and 3, each with its table and links", async () => {
+    const path = `/copies/aub-admissions/${randomUUID().slice(0, 8)}`;
+    const url = `${server.url}${path}`;
+    await crawl([url]);
+    await control("/__replace", { path, find: "<td>December 20, 2026</td>", with: "<td>January 10, 2027</td>" });
+    await crawl([url]);
+    await control("/__replace", { path, find: "</table><p><br>For more information about deadlines", with: "</table><p>An added paragraph.</p><p><br>For more information about deadlines" });
+    await crawl([url]);
+
+    expect(answers(path)).toEqual([200, 200, 200]); // each edit changed the ETag
+    expect((await versions(url)).map((v) => [v.version, v.removed])).toEqual([[1, false], [2, false], [3, false]]);
+    const { rows } = await pool.query<{ version: number; blocks: number; deadline: string; added: boolean; links: number }>(
+      `SELECT v.version,
+              (SELECT count(*)::int FROM blocks b WHERE b.version_id = v.id) AS blocks,
+              (SELECT b.table_rows[2][2] FROM blocks b WHERE b.version_id = v.id AND b.type = 'table' AND b.table_header[1] = 'For Regular Admission to:') AS deadline,
+              EXISTS (SELECT 1 FROM blocks b WHERE b.version_id = v.id AND b.text = 'An added paragraph.') AS added,
+              (SELECT count(*)::int FROM links l WHERE l.version_id = v.id) AS links
+         FROM versions v WHERE v.site = 'testsite' AND v.document_key = $1 ORDER BY v.version`,
+      [url],
+    );
+    expect(rows.map((r) => [r.version, r.deadline, r.added])).toEqual([
+      [1, "December 20, 2026", false],
+      [2, "January 10, 2027", false],
+      [3, "January 10, 2027", true],
+    ]);
+    expect(rows[2]!.blocks).toBe(rows[1]!.blocks + 1);
+    expect(new Set(rows.map((r) => r.links)).size).toBe(1);
+    expect(rows[0]!.links).toBeGreaterThan(10);
+  });
+
   it("the cleaned document keeps the table as rows and columns, and every link, in scope or not", async () => {
     const url = `${server.url}/scenario/doc/${randomUUID().slice(0, 8)}`;
     await crawl([url]);
