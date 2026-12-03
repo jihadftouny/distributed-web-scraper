@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyUrls } from "./crawlQueue.js";
+import { classifyUrls, crawlModeOf } from "./crawlQueue.js";
+
+describe("crawlModeOf: a crawl's mode as read back from Redis (ADR-018)", () => {
+  it("incremental and full read as themselves", () => {
+    expect(crawlModeOf("incremental")).toBe("incremental");
+    expect(crawlModeOf("full")).toBe("full");
+  });
+
+  it("a crawl saved before modes existed has none: it was incremental", () => {
+    expect(crawlModeOf(undefined)).toBe("incremental");
+    expect(crawlModeOf("")).toBe("incremental");
+  });
+
+  it("anything else is treated as incremental (today's behaviour), never as full", () => {
+    expect(crawlModeOf("FULL")).toBe("incremental");
+  });
+});
 
 describe("classifyUrls: what became of each admitted URL (the dashboard's filter by result, ADR-015)", () => {
   it("done, failed, or still pending, sorted by URL", () => {

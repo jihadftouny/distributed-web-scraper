@@ -55,7 +55,7 @@ describe.skipIf(!available)("startCrawl (real Redis, Postgres and the test site)
 
     expect({ queued, refused }).toEqual({ queued: 1, refused: [] });
     expect(await loadCrawlInfo(services.redis, crawl.id)).toEqual(crawl);
-    expect(crawl).toMatchObject({ siteId: site.id, maxPages: 5, maxDepth: 1 });
+    expect(crawl).toMatchObject({ siteId: site.id, maxPages: 5, maxDepth: 1, mode: "incremental" }); // the default mode
     expect((await recentCrawlIds(services.redis, { limit: 50 }))[0]).toBe(crawl.id);
 
     const jobs = await queue.getJobs(["waiting"]);
@@ -63,6 +63,14 @@ describe.skipIf(!available)("startCrawl (real Redis, Postgres and the test site)
     // The start URL counts toward the page limit like any other URL.
     expect(await crawlProgress(services.redis, crawl.id)).toEqual({ admitted: 1, done: 0, failed: 0, pending: 1, finished: false });
     expect(server.requests().map((r) => r.path)).toContain("/robots.txt");
+  });
+
+  it("the mode is saved with the crawl, where every worker reads it for each job (ADR-018)", async () => {
+    const { crawl } = await startCrawl(services, queue, site, { maxPages: 5, maxDepth: 0 }, { mode: "full" });
+    created.push(crawl.id);
+    expect(crawl.mode).toBe("full");
+    expect(await loadCrawlInfo(services.redis, crawl.id)).toMatchObject({ id: crawl.id, mode: "full" });
+    expect(await services.redis.hget(crawlKeys(crawl.id).info, "mode")).toBe("full");
   });
 
   it("a start URL the gate refuses is reported and never queued", async () => {

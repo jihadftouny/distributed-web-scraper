@@ -29,11 +29,11 @@ export function crawlRoutes(deps: Pick<ApiDeps, "redis" | "queue" | "jwtSecret" 
   });
 
   router.post("/crawls", signedIn, requireRole("admin"), async (req, res) => {
-    const { site: siteId, maxPages, maxDepth } = parseInput(StartCrawlBody, req.body, "body");
+    const { site: siteId, maxPages, maxDepth, mode } = parseInput(StartCrawlBody, req.body, "body");
     const site = getSite(siteId);
     if (!site) throw new Error(`site ${siteId} passed the schema but isn't configured`); // the schema only lets configured sites through
-    log.info("starting a crawl", { by: req.user!.username, site: siteId, maxPages, maxDepth });
-    const started = await deps.startCrawl(site, { maxPages, maxDepth });
+    log.info("starting a crawl", { by: req.user!.username, site: siteId, maxPages, maxDepth, crawlMode: mode });
+    const started = await deps.startCrawl(site, { maxPages, maxDepth }, { mode });
     const crawl = await readCrawl(deps.redis, started.crawl.id);
     res
       .status(201)

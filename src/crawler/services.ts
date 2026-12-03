@@ -11,7 +11,7 @@ import type { Frontier } from "./frontier.js";
 import { RedisTokenBucket, type RateLimiter } from "./ratelimit.js";
 import { RobotsCache } from "./robots.js";
 import { DryRunPageStore, PgPageStore, type PageStore } from "./store.js";
-import type { SiteConfig } from "./types.js";
+import { DEFAULT_CRAWL_MODE, type CrawlMode, type SiteConfig } from "./types.js";
 
 const log = createLogger("services");
 
@@ -89,10 +89,11 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
   };
 }
 
-/** Everything crawlOne() needs for one site, from the shared services and this crawl's frontier. */
-export function contextFor(services: CrawlServices, site: SiteConfig, frontier: Frontier, stats: CrawlStats): CrawlContext {
+/** Everything crawlOne() needs for one site, from the shared services and this crawl's frontier and mode (ADR-018). */
+export function contextFor(services: CrawlServices, site: SiteConfig, frontier: Frontier, stats: CrawlStats, mode: CrawlMode = DEFAULT_CRAWL_MODE): CrawlContext {
   return {
     site,
+    mode,
     userAgent: services.config.USER_AGENT,
     frontier,
     robots: services.robotsFor(site),

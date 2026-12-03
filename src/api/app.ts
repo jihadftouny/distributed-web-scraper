@@ -6,7 +6,7 @@ import swaggerUi from "swagger-ui-express";
 
 import type { SiteConfig } from "../crawler/types.js";
 import type { CrawlJobData } from "../queue/crawlQueue.js";
-import type { CrawlLimits, StartedCrawl } from "../queue/startCrawl.js";
+import type { CrawlLimits, StartCrawlOptions, StartedCrawl } from "../queue/startCrawl.js";
 import type { Pool } from "../shared/db.js";
 import type { Accounts } from "./auth.js";
 import { errorHandler, notFound, requestLog } from "./http.js";
@@ -29,7 +29,7 @@ export interface ApiDeps {
   /** Send the login cookie over HTTPS only. */
   cookieSecure: boolean;
   /** POST /crawls. In the running API: startCrawl() with the process's crawl services, the same as `npm run crawl`. */
-  startCrawl(site: SiteConfig, limits: CrawlLimits): Promise<StartedCrawl>;
+  startCrawl(site: SiteConfig, limits: CrawlLimits, options: StartCrawlOptions): Promise<StartedCrawl>;
 }
 
 /**

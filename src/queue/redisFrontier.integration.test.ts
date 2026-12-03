@@ -23,7 +23,7 @@ function connection(): Redis {
 }
 
 function setup(maxPages = 10): { crawl: CrawlInfo; queue: Queue<CrawlJobData>; frontier: (recovering?: boolean) => RedisFrontier } {
-  const crawl: CrawlInfo = { id: `t${randomUUID().slice(0, 8)}`, siteId: "testsite", maxPages, maxDepth: 2, startedAt: new Date().toISOString() };
+  const crawl: CrawlInfo = { id: `t${randomUUID().slice(0, 8)}`, siteId: "testsite", maxPages, maxDepth: 2, mode: "incremental", startedAt: new Date().toISOString() };
   const queue = new Queue<CrawlJobData>(`test-frontier-${crawl.id}`, { connection: connection() });
   queues.push(queue);
   return { crawl, queue, frontier: (recovering = false) => new RedisFrontier(connection(), queue, crawl, { recovering }) };

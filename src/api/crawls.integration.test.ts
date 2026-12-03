@@ -53,7 +53,7 @@ const as = (role: "admin" | "viewer") => ({
 /** A crawl in Redis, as saveCrawlInfo() writes it; close() deletes it. */
 async function newCrawl(siteId: string, startedAt = new Date()): Promise<string> {
   const id = newCrawlId();
-  await saveCrawlInfo(api.redis, { id, siteId, maxPages: 10, maxDepth: 1, startedAt: startedAt.toISOString() });
+  await saveCrawlInfo(api.redis, { id, siteId, maxPages: 10, maxDepth: 1, mode: "incremental", startedAt: startedAt.toISOString() });
   api.trackCrawl(id, siteId);
   return id;
 }
@@ -124,14 +124,25 @@ describe.skipIf(!available)("crawls (ADR-014, ADR-015)", () => {
 
   it("POST /crawls (admin): checks the body, starts the crawl, answers 201 with where to follow it", async () => {
     const res = await as("admin").post("/crawls", { site: "testsite", maxPages: 50 }).expect(201);
-    expect(api.started.at(-1)).toEqual({ siteId: "testsite", limits: { maxPages: 50, maxDepth: 2 } }); // maxDepth: the default
-    expect(res.body).toMatchObject({ crawl: { siteId: "testsite", maxPages: 50, maxDepth: 2, progress: { admitted: 0 } }, queued: 1, refused: [] });
+    // maxDepth and mode: the defaults
+    expect(api.started.at(-1)).toEqual({ siteId: "testsite", limits: { maxPages: 50, maxDepth: 2 }, options: { mode: "incremental" } });
+    expect(res.body).toMatchObject({ crawl: { siteId: "testsite", maxPages: 50, maxDepth: 2, mode: "incremental", progress: { admitted: 0 } }, queued: 1, refused: [] });
     expect(res.headers.location).toBe(`/crawls/${res.body.crawl.id}`);
 
     const unknown = await as("admin").post("/crawls", { site: "harvard" }).expect(400);
     expect(unknown.body.issues).toEqual([expect.objectContaining({ path: "site" })]);
     const zero = await as("admin").post("/crawls", { site: "aub", maxPages: 0 }).expect(400);
     expect(zero.body.issues).toEqual([expect.objectContaining({ path: "maxPages" })]);
+  });
+
+  it("POST /crawls: mode full (ADR-018) goes to the crawl starter and comes back on the crawl; any other mode is a 400", async () => {
+    const res = await as("admin").post("/crawls", { site: "testsite", maxPages: 5, mode: "full" }).expect(201);
+    expect(api.started.at(-1)).toEqual({ siteId: "testsite", limits: { maxPages: 5, maxDepth: 2 }, options: { mode: "full" } });
+    expect(res.body.crawl).toMatchObject({ mode: "full" });
+    expect((await as("viewer").get(`/crawls/${res.body.crawl.id}`).expect(200)).body.crawl).toMatchObject({ mode: "full" });
+
+    const wrong = await as("admin").post("/crawls", { site: "testsite", mode: "partial" }).expect(400);
+    expect(wrong.body.issues).toEqual([expect.objectContaining({ path: "mode" })]);
   });
 });
 

@@ -6,9 +6,9 @@ import { Redis } from "ioredis";
 
 import { createApp } from "../../src/api/app.js";
 import { createAccounts, signToken, type Role } from "../../src/api/auth.js";
-import type { SiteConfig } from "../../src/crawler/types.js";
+import { DEFAULT_CRAWL_MODE, type SiteConfig } from "../../src/crawler/types.js";
 import { CRAWL_JOB_OPTIONS, crawlIndexKeys, crawlKeys, newCrawlId, saveCrawlInfo, type CrawlJobData } from "../../src/queue/crawlQueue.js";
-import type { CrawlLimits } from "../../src/queue/startCrawl.js";
+import type { CrawlLimits, StartCrawlOptions } from "../../src/queue/startCrawl.js";
 import { createPool, runMigrations, type Pool } from "../../src/shared/db.js";
 import { DATABASE_URL, REDIS_URL } from "./services.js";
 
@@ -30,7 +30,7 @@ export interface TestApi {
   /** A valid token for the test account with this role. */
   token(role: Role): string;
   /** What POST /crawls asked the crawl starter for. */
-  started: Array<{ siteId: string; limits: CrawlLimits }>;
+  started: Array<{ siteId: string; limits: CrawlLimits; options: StartCrawlOptions }>;
   /** A site id of its own, so a test's rows never mix with real ones; close() deletes them. */
   newSite(): string;
   /** Crawls a test wrote itself, for close() to delete. */
@@ -61,9 +61,9 @@ export async function createTestApi(): Promise<TestApi> {
     accounts,
     jwtSecret: TEST_SECRET,
     cookieSecure: false,
-    startCrawl: async (site: SiteConfig, limits: CrawlLimits) => {
-      started.push({ siteId: site.id, limits });
-      const crawl = { id: newCrawlId(), siteId: site.id, ...limits, startedAt: new Date().toISOString() };
+    startCrawl: async (site: SiteConfig, limits: CrawlLimits, options: StartCrawlOptions) => {
+      started.push({ siteId: site.id, limits, options });
+      const crawl = { id: newCrawlId(), siteId: site.id, ...limits, mode: options.mode ?? DEFAULT_CRAWL_MODE, startedAt: new Date().toISOString() };
       await saveCrawlInfo(redis, crawl);
       crawls.push({ crawlId: crawl.id, siteId: site.id });
       return { crawl, queued: site.startUrls.length, refused: [] };

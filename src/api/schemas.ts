@@ -2,6 +2,7 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 
 import { SITES } from "../crawler/sites/index.js";
+import { CRAWL_MODES, DEFAULT_CRAWL_MODE } from "../crawler/types.js";
 
 /**
  * Every shape the API reads or writes, as Zod schemas.
@@ -93,13 +94,20 @@ export const CrawlQuery = z.object({
   limit: pageSize(100, 1000),
 });
 
+/** ADR-018: what a crawl does with the pages it already has. */
+const crawlMode = z.enum(CRAWL_MODES).openapi({
+  description:
+    "incremental (the default): each page's saved ETag and Last-Modified are sent back, so an unchanged page can answer 304 and isn't downloaded again. full: neither is sent, so every page is downloaded again. Either way a document gets a new version only when its cleaned content's hash changed.",
+});
+
 export const StartCrawlBody = z
   .object({
     site: z.enum(siteIds),
     maxPages: z.number().int().min(1).max(10_000).default(20).openapi({ description: "Page limit: URLs admitted into the crawl, the start URLs included." }),
     maxDepth: z.number().int().min(0).max(20).default(2).openapi({ description: "Links followed from a start URL (0: the start URLs only)." }),
+    mode: crawlMode.default(DEFAULT_CRAWL_MODE),
   })
-  .openapi("StartCrawl", { example: { site: "aub", maxPages: 20, maxDepth: 2 } });
+  .openapi("StartCrawl", { example: { site: "aub", maxPages: 20, maxDepth: 2, mode: "incremental" } });
 
 export const CrawlProgress = z
   .object({
@@ -112,7 +120,7 @@ export const CrawlProgress = z
   .openapi("CrawlProgress");
 
 export const Crawl = z
-  .object({ id: z.string(), siteId: z.string(), maxPages: z.number().int(), maxDepth: z.number().int(), startedAt: timestamp, progress: CrawlProgress })
+  .object({ id: z.string(), siteId: z.string(), maxPages: z.number().int(), maxDepth: z.number().int(), mode: crawlMode, startedAt: timestamp, progress: CrawlProgress })
   .openapi("Crawl");
 export type Crawl = z.infer<typeof Crawl>;
 

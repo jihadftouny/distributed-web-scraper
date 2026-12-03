@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     accounts,
     jwtSecret: config.JWT_SECRET,
     cookieSecure: config.COOKIE_SECURE,
-    startCrawl: (site, limits) => startCrawl(services, queue, site, limits),
+    startCrawl: (site, limits, options) => startCrawl(services, queue, site, limits, options),
   });
   const server = app.listen(config.PORT, "0.0.0.0");
   await once(server, "listening");

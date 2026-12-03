@@ -130,7 +130,7 @@ const ENDPOINTS: Endpoint[] = [
     tag: "crawls",
     summary: "Start a crawl",
     description:
-      "Creates a crawl and queues the site's start URLs (after the scope and robots.txt checks); the workers do the rest. Every crawl is incremental: an unchanged page answers 304 or keeps its hash, and only changed pages get a new version.",
+      "Creates a crawl and queues the site's start URLs (after the scope and robots.txt checks); the workers do the rest. `mode` (ADR-018): **incremental** (the default) sends back each page's saved ETag and Last-Modified, so an unchanged page can answer 304 and isn't downloaded again; **full** sends neither, so every page is downloaded again. Either way only documents whose cleaned content changed get a new version.",
     request: { body: { content: json(StartCrawlBody), required: true } },
     ok: { status: 201, description: "The crawl was created.", schema: StartedCrawl },
   },

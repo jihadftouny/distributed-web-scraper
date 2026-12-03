@@ -224,7 +224,7 @@ class Bench {
   async run(run: number, kind: RunKind, repeat: number, workers: number, env: StackEnv): Promise<BenchRun> {
     await this.assertQueueIdle();
     await fetch(`${TEST_SERVER_HOST}/__reset`);
-    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: this.options.maxPages, maxDepth: this.options.maxDepth, startedAt: new Date().toISOString() };
+    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: this.options.maxPages, maxDepth: this.options.maxDepth, mode: "incremental", startedAt: new Date().toISOString() };
     await saveCrawlInfo(this.redis, crawl);
     log.info("run starting", { run, kind, repeat, workers, gapMs: env.intervalMs, latencyMs: env.latencyMs, crawlId: crawl.id, startUrl: START_URL });
 

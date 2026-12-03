@@ -4,6 +4,7 @@ import { Queue, type JobsOptions } from "bullmq";
 import type { Redis } from "ioredis";
 
 import { DEFAULT_RETRY_POLICY } from "../crawler/backoff.js";
+import { CRAWL_MODES, DEFAULT_CRAWL_MODE, type CrawlMode } from "../crawler/types.js";
 import { createLogger } from "../shared/logger.js";
 
 const log = createLogger("queue");
@@ -28,13 +29,23 @@ export interface CrawlJobData {
   depth: number;
 }
 
-/** One crawl: one run over one site, with its limits. Stored in Redis so every worker sees it. */
+/** One crawl: one run over one site, with its limits and its mode. Stored in Redis so every worker sees it. */
 export interface CrawlInfo {
   id: string;
   siteId: string;
   maxPages: number;
   maxDepth: number;
+  /** ADR-018: every worker reads it for each job of this crawl. */
+  mode: CrawlMode;
   startedAt: string;
+}
+
+/** A mode read back from Redis. A crawl saved before modes existed has none: it was incremental, like every crawl then. */
+export function crawlModeOf(raw: string | undefined): CrawlMode {
+  if (raw === undefined || raw === "") return DEFAULT_CRAWL_MODE;
+  if ((CRAWL_MODES as readonly string[]).includes(raw)) return raw as CrawlMode;
+  log.warn("unknown crawl mode in Redis; treated as incremental", { mode: raw });
+  return DEFAULT_CRAWL_MODE;
 }
 
 /** The Redis keys of one crawl. */
@@ -111,7 +122,7 @@ export async function recentCrawlIds(redis: Redis, options: { siteId?: string; l
 export async function loadCrawlInfo(redis: Redis, crawlId: string): Promise<CrawlInfo | null> {
   const raw = await redis.hgetall(crawlKeys(crawlId).info);
   if (!raw.id || !raw.siteId) return null;
-  return { id: raw.id, siteId: raw.siteId, maxPages: Number(raw.maxPages), maxDepth: Number(raw.maxDepth), startedAt: raw.startedAt ?? "" };
+  return { id: raw.id, siteId: raw.siteId, maxPages: Number(raw.maxPages), maxDepth: Number(raw.maxDepth), mode: crawlModeOf(raw.mode), startedAt: raw.startedAt ?? "" };
 }
 
 export interface CrawlProgress {

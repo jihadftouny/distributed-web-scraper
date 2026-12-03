@@ -67,7 +67,7 @@ async function main(): Promise<void> {
   const db = new pg.Client({ connectionString: DATABASE_URL });
   await db.connect();
   try {
-    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: pages, maxDepth: 3, startedAt: new Date().toISOString() };
+    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: pages, maxDepth: 3, mode: "incremental", startedAt: new Date().toISOString() };
     await saveCrawlInfo(redis, crawl);
     await new RedisFrontier(redis, queue, crawl).addIfNew(START_URL, 0);
     log.info("crawl queued", { crawlId: crawl.id, pages, workers, latencyMs });

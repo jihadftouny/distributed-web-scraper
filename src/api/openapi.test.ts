@@ -45,6 +45,14 @@ describe("the OpenAPI document (served at /openapi.json, shown at /docs)", () =>
     expect(names("GET /search")).not.toContain("after");
   });
 
+  it("documents the crawl mode (ADR-018): incremental or full, incremental by default, and shown on every crawl", () => {
+    const schemas = (doc.components?.schemas ?? {}) as Record<string, { properties?: Record<string, { enum?: string[]; default?: string }>; required?: string[] }>;
+    expect(schemas.StartCrawl?.properties?.mode).toMatchObject({ enum: ["incremental", "full"], default: "incremental" });
+    expect(schemas.StartCrawl?.required ?? []).not.toContain("mode");
+    expect(schemas.Crawl?.properties?.mode).toMatchObject({ enum: ["incremental", "full"] });
+    expect(schemas.Crawl?.required).toContain("mode");
+  });
+
   it("reuses the schemas as named components (one definition each)", () => {
     expect(Object.keys(doc.components?.schemas ?? {})).toEqual(
       expect.arrayContaining(["DocumentSummary", "DocumentDetail", "SearchResult", "Crawl", "CrawlDetail", "DeadLetter", "Health", "Error", "User"]),

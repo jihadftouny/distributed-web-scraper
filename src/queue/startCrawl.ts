@@ -2,7 +2,7 @@ import type { Queue } from "bullmq";
 
 import { admitUrl, newCrawlStats } from "../crawler/crawler.js";
 import { contextFor, type CrawlServices } from "../crawler/services.js";
-import type { SiteConfig } from "../crawler/types.js";
+import { DEFAULT_CRAWL_MODE, type CrawlMode, type SiteConfig } from "../crawler/types.js";
 import { createLogger } from "../shared/logger.js";
 import { newCrawlId, saveCrawlInfo, type CrawlInfo, type CrawlJobData } from "./crawlQueue.js";
 import { RedisFrontier } from "./redisFrontier.js";
@@ -12,6 +12,11 @@ const log = createLogger("start-crawl");
 export interface CrawlLimits {
   maxPages: number;
   maxDepth: number;
+}
+
+export interface StartCrawlOptions {
+  /** ADR-018: incremental (the default) or full. Stored with the crawl; every worker reads it for each job. */
+  mode?: CrawlMode;
 }
 
 export interface StartedCrawl {
@@ -30,11 +35,21 @@ export interface StartedCrawl {
  * Each start URL passes the same gate as every link the crawl finds
  * (admitUrl: normalized, in scope, allowed by robots.txt) and is admitted
  * through the shared frontier, so it counts toward the crawl's page limit.
+ *
+ * The mode (ADR-018) is saved with the crawl, not on each job: a job only
+ * names its crawl, and the worker reads the crawl's mode before fetching.
  */
-export async function startCrawl(services: CrawlServices, queue: Queue<CrawlJobData>, site: SiteConfig, limits: CrawlLimits): Promise<StartedCrawl> {
-  const crawl: CrawlInfo = { id: newCrawlId(), siteId: site.id, maxPages: limits.maxPages, maxDepth: limits.maxDepth, startedAt: new Date().toISOString() };
-  await saveCrawlInfo(services.redis, crawl);
-  const ctx = contextFor(services, site, new RedisFrontier(services.redis, queue, crawl), newCrawlStats());
+export async function startCrawl(
+  services: CrawlServices,
+  queue: Queue<CrawlJobData>,
+  site: SiteConfig,
+  limits: CrawlLimits,
+  options: StartCrawlOptions = {},
+): Promise<StartedCrawl> {
+  const mode = options.mode ?? DEFAULT_CRAWL_MODE;
+  const crawl: CrawlInfo = { id: newCrawlId(), siteId: site.id, maxPages: limits.maxPages, maxDepth: limits.maxDepth, mode, startedAt: new Date().toISOString() };
+  await saveCrawlInfo(services.redis, crawl); // logs "crawl created" with the mode and limits
+  const ctx = contextFor(services, site, new RedisFrontier(services.redis, queue, crawl), newCrawlStats(), mode);
   let queued = 0;
   const refused: string[] = [];
   for (const startUrl of site.startUrls) {
@@ -46,6 +61,6 @@ export async function startCrawl(services: CrawlServices, queue: Queue<CrawlJobD
       queued++;
     }
   }
-  log.info("crawl queued", { crawlId: crawl.id, site: site.id, startUrls: queued, refused: refused.length });
+  log.info("crawl queued", { crawlId: crawl.id, site: site.id, crawlMode: mode, startUrls: queued, refused: refused.length });
   return { crawl, queued, refused };
 }

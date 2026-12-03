@@ -15,6 +15,7 @@ import { RedisTokenBucket } from "./ratelimit.js";
 import { RobotsCache } from "./robots.js";
 import { testSite } from "./sites/testsite.js";
 import { PgPageStore } from "./store.js";
+import type { CrawlMode } from "./types.js";
 
 /**
  * Versioning end to end (ADR-008): crawlOne() against the local test site,
@@ -46,9 +47,10 @@ afterAll(async () => {
   redis?.disconnect();
 });
 
-function context(): CrawlContext {
+function context(mode: CrawlMode = "incremental"): CrawlContext {
   return {
     site: testSite(server.url, 1),
+    mode,
     userAgent: USER_AGENT,
     frontier: new MemoryFrontier({ maxPages: 100, maxDepth: 0 }),
     robots: new RobotsCache({ userAgent: USER_AGENT, timeoutMs: 5_000, httpGet: httpGetText }),
@@ -61,8 +63,8 @@ function context(): CrawlContext {
   };
 }
 
-async function crawl(urls: string[]): Promise<CrawlContext["stats"]> {
-  const ctx = context();
+async function crawl(urls: string[], mode: CrawlMode = "incremental"): Promise<CrawlContext["stats"]> {
+  const ctx = context(mode);
   for (const url of urls) await crawlOne({ url, depth: 0 }, ctx);
   return ctx.stats;
 }
@@ -117,6 +119,20 @@ describe.skipIf(!available)("versioning end to end (crawlOne, test site, Postgre
     expect((await versions(urls[3]!)).map((v) => v.version)).toEqual([1]);
 
     expect(second).toMatchObject({ newVersions: 1, unchanged: 2, notModified: 1, removed: 1 });
+  });
+
+  it("a full crawl (ADR-018) downloads an unchanged page again, 200 not 304, and adds no version", async () => {
+    const path = `/scenario/doc/${randomUUID().slice(0, 8)}-full`;
+    const url = `${server.url}${path}`;
+    await crawl([url]); // the first visit: 200, version 1
+    const incremental = await crawl([url]); // the saved ETag goes back: 304, nothing downloaded
+    const full = await crawl([url], "full"); // no ETag sent: the whole page again
+
+    expect(answers(path)).toEqual([200, 304, 200]);
+    expect(incremental).toMatchObject({ notModified: 1, saved: 0, newVersions: 0, unchanged: 1 });
+    // Downloaded and saved again, but its cleaned content has the same hash: no new version (ADR-008).
+    expect(full).toMatchObject({ notModified: 0, saved: 1, newVersions: 0, unchanged: 1 });
+    expect((await versions(url)).map((v) => v.version)).toEqual([1]);
   });
 
   it("the cleaned document keeps the table as rows and columns, and every link, in scope or not", async () => {

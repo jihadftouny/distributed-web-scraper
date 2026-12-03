@@ -93,7 +93,9 @@ async function processJob(job: Job<CrawlJobData>): Promise<void> {
   }
 
   const frontier = new RedisFrontier(services.redis, queue, crawl, { recovering });
-  const ctx = contextFor(services, site, frontier, stats);
+  // ADR-018: the crawl's mode decides whether the saved ETag / Last-Modified go out (crawlOne logs which).
+  const ctx = contextFor(services, site, frontier, stats, crawl.mode);
+  log.debug("crawl settings for this job", { jobId: job.id, url, crawlMode: crawl.mode, maxPages: crawl.maxPages, maxDepth: crawl.maxDepth });
   try {
     await crawlOne({ url, depth }, ctx);
   } catch (error) {
