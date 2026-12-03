@@ -19,7 +19,13 @@ Compliance is checked before any code is written: robots.txt and terms of servic
 docker compose up --build
 ```
 
-One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health, Swagger at http://localhost:3000/docs), a worker, the local test site and the web UI (**http://localhost:8080**). Configuration comes from environment variables — see `.env.example` (all values have working defaults; copy to `.env` only to override). The API's secret and the two accounts' passwords have no default in the code: compose reads the development values from `.env.example`, and your `.env` wins over them.
+One command from a clean checkout starts everything: Postgres, Redis, the API (http://localhost:3000/health, Swagger at http://localhost:3000/docs), a worker, the local test site and the web UI (**http://localhost:8080**). Configuration comes from environment variables — see `.env.example` (every value has a working default; copy it to `.env` only to override).
+
+**No secret is in the repository** (ADR-019). `.env.example` lists the API's token secret and the two passwords with empty values, so with no `.env` the API makes its own at start-up: a random token secret (never logged) and two random passwords, printed once in its log. They change at every start. To sign in, read them from the log, or choose your own in `.env` (git-ignored; a value set there always wins):
+
+```bash
+docker compose logs api | grep password    # "admin password (generated, ...): ..." and the viewer's
+```
 
 ## Scaling workers
 
@@ -33,7 +39,7 @@ Workers are stateless containers sharing only the queue (Redis) and the database
 
 ```bash
 npm install
-cp .env.example .env # once: dev:api reads its secret and passwords from .env
+cp .env.example .env # once: dev:api reads .env (set the secret and passwords there, or leave them empty: generated, printed at start)
 npm run dev:api      # API with reload
 npm run dev:worker   # worker with reload
 npm run lint         # eslint
@@ -87,12 +93,12 @@ npm run dlq -- retry --all          # all of them
 
 ## The web UI
 
-Open **http://localhost:8080** after `docker compose up --build` and sign in with one of the two accounts (development values from `.env.example`; your `.env` wins):
+Open **http://localhost:8080** after `docker compose up --build` and sign in with one of the two accounts. The passwords are the ones in your `.env` (`ADMIN_PASSWORD`, `VIEWER_PASSWORD`) or, if you didn't set them, the ones the API printed at start-up (`docker compose logs api | grep password`; new ones at every start). The login page says so too.
 
-| Account | Password | Sees |
-|---|---|---|
-| `admin` | `admin-dev-password` | everything a viewer sees, plus the start-crawl form (site, page limit, depth, incremental or full) and the failed jobs with a Retry button each |
-| `viewer` | `viewer-dev-password` | read-only |
+| Account | Sees |
+|---|---|
+| `admin` | everything a viewer sees, plus the start-crawl form (site, page limit, depth, incremental or full) and the failed jobs with a Retry button each |
+| `viewer` | read-only |
 
 - **Dashboard:** one row per site with its latest crawl's progress (done and failed out of admitted) and its URLs filtered by result, errors in red with their reason; the queue length and active workers once. It asks the API again every 5 seconds.
 - **Search:** keyword search with a site filter and page numbers; the matched words are highlighted.
@@ -113,19 +119,22 @@ npm run build   # type-check, then dist/
 
 ## The API: log in and call it
 
-Express, documented with OpenAPI: **http://localhost:3000/docs** (Swagger UI) and `/openapi.json`. Every endpoint except `/health` and login needs a token. Two accounts are made at start-up from the settings (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, `VIEWER_USERNAME`/`VIEWER_PASSWORD`; the development values are in `.env.example`); passwords are kept only as bcrypt hashes.
+Express, documented with OpenAPI: **http://localhost:3000/docs** (Swagger UI) and `/openapi.json`. Every endpoint except `/health` and login needs a token. Two accounts are made at start-up from the settings (`ADMIN_USERNAME`/`ADMIN_PASSWORD`, `VIEWER_USERNAME`/`VIEWER_PASSWORD`; an empty password is generated and printed once in the API's log, ADR-019); passwords are kept only as bcrypt hashes.
 
 `POST /auth/login` returns a JWT that lasts an hour and also sets it in an HttpOnly, SameSite=Strict cookie. A browser (and Swagger: run login once with "Try it out") sends the cookie by itself; scripts send the returned token as a Bearer token (Swagger's Authorize button). No token, or an expired one: 401. A viewer on an admin endpoint: 403.
 
 ```bash
+# The passwords: your .env's, or the ones in `docker compose logs api | grep password`
+VIEWER_PASSWORD='...'; ADMIN_PASSWORD='...'
+
 # The browser way: a cookie jar
 curl -c cookies.txt -H 'Content-Type: application/json' \
-     -d '{"username":"viewer","password":"viewer-dev-password"}' http://localhost:3000/auth/login
+     -d "{\"username\":\"viewer\",\"password\":\"$VIEWER_PASSWORD\"}" http://localhost:3000/auth/login
 curl -b cookies.txt 'http://localhost:3000/search?q=machine+learning&site=aub'
 
 # The script way: the token from the login answer
 TOKEN=$(curl -s -H 'Content-Type: application/json' \
-     -d '{"username":"admin","password":"admin-dev-password"}' http://localhost:3000/auth/login | jq -r .token)
+     -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" http://localhost:3000/auth/login | jq -r .token)
 curl --oauth2-bearer "$TOKEN" -H 'Content-Type: application/json' -d '{"site":"aub","maxPages":20}' http://localhost:3000/crawls
 ```
 
