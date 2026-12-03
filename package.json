@@ -24,14 +24,18 @@
     "start:api": "node dist/api/index.js",
     "start:worker": "node dist/worker/index.js",
     "test": "vitest run",
+    "test:e2e": "tsx test/run.ts e2e",
+    "test:e2e:full": "tsx test/run.ts e2e-full",
     "test:integration": "vitest run --project integration",
+    "test:smoke": "tsx test/run.ts smoke",
     "test:stack:down": "tsx test/stack/stack.ts down",
     "test:stack:status": "tsx test/stack/stack.ts status",
     "test:stack:up": "tsx test/stack/stack.ts up",
     "test:ui": "npm --prefix ui test",
     "test:unit": "vitest run --project unit",
     "testserver": "tsx src/testserver/index.ts",
-    "typecheck": "tsc -p tsconfig.typecheck.json"
+    "typecheck": "tsc -p tsconfig.typecheck.json",
+    "verify": "tsx test/run.ts verify"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.4",

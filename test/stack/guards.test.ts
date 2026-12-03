@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { assertTestTargets, databaseName, redisDb } from "../support/services.js";
-import { assertThrowawayStack, childEnv, REAL_PROJECT, stackConfig } from "./config.js";
+import { assertThrowawayStack, REAL_PROJECT, stackConfig, stackEnv } from "./config.js";
 
 /** The guards that keep every test layer off the real data (docs/testing.md, "Your real data is safe"). */
 const none = { jwtSecret: "s", adminPassword: "a", viewerPassword: "v" };
@@ -40,7 +40,7 @@ describe("the stack guard: smoke and e2e only ever run against a throwaway stack
   });
 
   it("aims every child process (the prove:* commands' docker compose, their DATABASE_URL and REDIS_URL) at the test stack", () => {
-    const env = childEnv(stackConfig({}, none), { DATABASE_URL: "postgres://real/scraper", REDIS_URL: "redis://real:6379" });
+    const env = stackEnv(stackConfig({}, none));
     expect(env).toMatchObject({
       COMPOSE_PROJECT_NAME: "scraper-test",
       DATABASE_URL: "postgres://postgres:postgres@127.0.0.1:55432/scraper_test",

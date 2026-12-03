@@ -107,10 +107,14 @@ export function assertThrowawayStack(config: StackConfig, env: NodeJS.ProcessEnv
   if (problems.length > 0) throw new Error(`[test-stack] refusing to run against the real stack: ${problems.join("; ")}`);
 }
 
-/** The environment a child process gets: compose aimed at the test project, the app's URLs at the test stack, the credentials. */
-export function childEnv(config: StackConfig, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+/**
+ * The variables that aim a process at the test stack: compose at the test
+ * project, the app's URLs at the test stack, its credentials. The harness puts
+ * them into its own environment (applyStackEnv) and every child it starts
+ * inherits them, with the rest of the environment.
+ */
+export function stackEnv(config: StackConfig): Record<string, string> {
   return {
-    ...base,
     // Any `docker compose` a child runs (the prove:* commands do) lands on the test project.
     COMPOSE_PROJECT_NAME: config.project,
     COMPOSE_FILE: config.composeFiles.join(delimiter),
@@ -129,6 +133,11 @@ export function childEnv(config: StackConfig, base: NodeJS.ProcessEnv = process.
     REDIS_URL: config.urls.redis,
     TEST_SERVER_HOST_URL: config.urls.site,
   };
+}
+
+/** Aims this process, and every child it starts from now on, at the test stack. */
+export function applyStackEnv(config: StackConfig): void {
+  Object.assign(process.env, stackEnv(config));
 }
 
 function readCredentials(env: NodeJS.ProcessEnv): Credentials | null {

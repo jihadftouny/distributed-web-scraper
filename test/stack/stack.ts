@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createLogger, setLogLevel } from "../../src/shared/logger.js";
-import { assertThrowawayStack, childEnv, clearState, hasCredentials, newCredentials, REAL_PROJECT, REPO_ROOT, saveState, stackConfig, type StackConfig } from "./config.js";
+import { applyStackEnv, assertThrowawayStack, clearState, hasCredentials, newCredentials, REAL_PROJECT, REPO_ROOT, saveState, stackConfig, type StackConfig } from "./config.js";
 
 /**
  * The throwaway test stack's lifecycle (docker-compose.test.yml).
@@ -27,8 +27,10 @@ export async function compose(config: StackConfig, args: string[], options: { qu
   const full = ["compose", "-p", config.project, ...config.composeFiles.flatMap((f) => ["-f", f]), ...args];
   log.info("docker", { args: full.join(" ") });
   const startedAt = Date.now();
+  // docker inherits this process's environment, aimed at the test stack (its credentials and ports).
+  applyStackEnv(config);
   return new Promise((resolvePromise, reject) => {
-    const child = spawn("docker", full, { cwd: REPO_ROOT, env: childEnv(config), stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("docker", full, { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => {
       out += chunk.toString();
@@ -54,9 +56,9 @@ export async function compose(config: StackConfig, args: string[], options: { qu
 /** True when the test project's api container is running. */
 export function isRunning(config: StackConfig): boolean {
   assertThrowawayStack(config);
+  applyStackEnv(config);
   const result = spawnSync("docker", ["compose", "-p", config.project, ...config.composeFiles.flatMap((f) => ["-f", f]), "ps", "--status", "running", "--services"], {
     cwd: REPO_ROOT,
-    env: childEnv(config),
     encoding: "utf8",
   });
   const services = result.status === 0 ? result.stdout.split(/\r?\n/).filter(Boolean) : [];
