@@ -52,7 +52,7 @@ layer          result  tests       time    target
 lint           PASS    -           3.5 s
 typecheck      PASS    -           2.0 s
 build          PASS    -           4.9 s
-unit           PASS    200 passed  2.4 s   < 30 s (met)
+unit           PASS    225 passed  2.3 s   < 30 s (met)
 ui             PASS    22 passed   1.4 s   < 30 s (met)
 integration    PASS    79 passed   4.3 s   < 120 s (met)
 (stack start)  PASS    -           60.3 s  not counted

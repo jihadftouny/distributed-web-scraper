@@ -328,7 +328,7 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 ### 6.6 The scaling benchmark
 
-**Setup** (`npm run bench`, Dec 3, the laptop, the local test site; `docs/benchmark/runs.csv`). The same 601 test pages crawled with 1, 2 and 4 worker containers, each running 4 jobs at once. Every page answers after 900 ms. Each configuration ran twice, after one warm-up run, and the two runs agree within 0.5 s. They ran at the test site's configured rate limit (one request per 200 ms: at most 5 a second) and once more with a looser limit (one per 20 ms), to show what caps the speed. The times below are the means of the two runs.
+**Setup** (`npm run bench`, Dec 3, the laptop, the local test site; `docs/benchmark/runs.csv`). The same 601 test pages crawled with 1, 2 and 4 worker containers, each running 4 jobs at once. Every page answers after 900 ms. One warm-up crawl saves every page first, so each measured run is the same re-crawl: the site answers 304 and nothing is parsed or saved again. The benchmark therefore measures the queue, the workers and the rate limit, not parsing. Each configuration ran twice, and the two runs agree within 0.5 s. They ran at the test site's configured rate limit (one request per 200 ms: at most 5 a second) and once more with a looser limit (one per 20 ms), to show what caps the speed. The times below are the means of the two runs.
 
 | Workers | Configured limit (200 ms): time | Pages per minute | Speedup | Requests a second at the site | Looser limit (20 ms): time | Pages per minute | Speedup |
 |---|---|---|---|---|---|---|---|
