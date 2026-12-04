@@ -13,13 +13,13 @@ A layered regression harness: every change is checked by the same commands on a 
 | lint | `npm run lint` (+ `ui`) | eslint on the crawler, the API, the tests and the UI | nothing | | ~4 s |
 | typecheck | `npm run typecheck` | `tsc` over `src/` **and every test file** (`tsconfig.typecheck.json`; the build's `tsconfig.json` leaves tests out) | nothing | | ~2 s |
 | build | `npm run build` (+ `ui`) | `dist/` and the UI's bundle | nothing | | ~5 s |
-| **unit** | `npm run test:unit` | pure functions: normalization, robots.txt, scope, backoff and retry decisions, cleaning, documents and hashes, parsing saved real pages, auth, config, OpenAPI, the committed export, the harness's guards | nothing (Postgres and Redis are pointed at a closed port) | 200 | ~2.5 s (target 30 s) |
+| **unit** | `npm run test:unit` | pure functions: normalization, robots.txt, scope, backoff and retry decisions, cleaning, documents and hashes, parsing saved real pages, auth, config, OpenAPI, the committed export, the export's name redaction, the harness's guards | nothing (Postgres and Redis are pointed at a closed port) | 225 | ~2.5 s (target 30 s) |
 | **ui** | `npm run test:ui` | the UI package: formatting, polling and its cleanup, the API client, content blocks, the start-crawl form | `npm --prefix ui install` once | 22 | ~1.5 s (target 30 s) |
 | **integration** | `npm run test:integration` | real Postgres, Redis, BullMQ and Chromium: the document store and versioning, the queue, frontier and dead letters, the rate-limit bucket, `startCrawl`, every API route (supertest), the browser's redirect checks | Postgres on `localhost:5432` and Redis on `localhost:6379` (`docker compose up -d db redis`), Chromium (`npx playwright install --only-shell chromium`) | 79 | ~4.5 s (target 2 min) |
 | **smoke** | `npm run test:smoke` | the whole stack, alive and wired: `/health` (queue, workers), both logins, every endpoint in the OpenAPI document with no token, as viewer and as admin, `/docs`, the UI through nginx and `/api` forwarded, a 5-page crawl that finishes with done = admitted | Docker | 26 | ~2 s after the stack is up (target 2 min) |
 | **e2e** | `npm run test:e2e` | Playwright in Chromium through the UI (30 checks), and the brief's behaviours through the `prove:*` commands (5) | Docker, Chromium | 35 | ~75 s after the stack is up (target 5 min) |
 | e2e-full | `npm run test:e2e:full` | the same, with the proofs at the sizes the README and the report quote (opt-in) | Docker, Chromium | 35 | ~75 s after the stack is up |
-| **verify** | `npm run verify` | all of the above except e2e-full, in that order, stopping at the first failure, with a summary table | all of the above | 362 | ~2.6 min, the stack's build and start (~60 s) included |
+| **verify** | `npm run verify` | all of the above except e2e-full, in that order, stopping at the first failure, with a summary table | all of the above | 387 | ~2.6 min, the stack's build and start (~60 s) included |
 
 The smoke and e2e layers start a **throwaway test stack** first (about a minute: the images are built from your working tree with Docker's cache) and take it down with its data at the end. `npm run verify` starts it once for both. The stack's start isn't counted in their targets.
 
@@ -204,6 +204,7 @@ Every requirement of the brief and every rubric line, and the tests that prove i
 | CI passing | ✅ the workflow above |
 | README: setup, scaling workers | ⬜ documentation |
 | Sample export: 100+ cleaned documents per site, one with several versions | ✅ `export/committed.test.ts` (the committed files), `export/export.test.ts`, `export/export.integration.test.ts` |
+| No instructor's name and no email address in the Stanford export (Stanford's terms restrict republishing; Dec 4) | ✅ `export/redact.test.ts` (both forms, no role, several instructors, two meetings on a line, names and emails in descriptions and notes, never a bare word, unchanged when no names), `export/committed.test.ts` (the committed file). The saved Stanford page (`test/fixtures/stanford-search-cs.rendered.html`) carries placeholder names ("Instructor, A. (PI)") |
 | Report and video | ⬜ documents |
 | Distributed workers and fault tolerance (25) | ✅ e2e `prove:kill`, `prove:failures`; the DLQ tests above |
 | Scraping module (20): static and JS pages, shared per-domain rate limit, robots.txt, backoff, re-crawls of changed pages only | ✅ / 🟡 as in Task 2 (the per-site `render` choice isn't asserted) |

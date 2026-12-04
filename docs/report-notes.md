@@ -27,13 +27,13 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 
 **How the sites were chosen (Nov 24):** five candidates were narrowed openly. USJ was dropped (French-language catalog: data Jihad can't check is data he shouldn't ship). LAU moved to a stretch extension, added at the end to show that "add a site = config + selectors" is true. courses.harvard.edu and OpenLearn failed verification and were replaced by Stanford and Yale (§7), which keep the two classes and sharpen them: Lebanese universities vs world universities.
 
-✅ **Diplomas and certificates are a slice, not the spine.** A `credential_type` field (degree course, professional diploma, certificate, short course) plus continuing-education pages. Bootcamp-only sites are tens of pages, so they can't fill slot C's 500+.
+✅ **Diplomas and certificates are not in Phase 1.** Bootcamp-only sites are tens of pages, so they can't fill slot C's 500+. A `credential_type` field (degree course, professional diploma, certificate, short course) and continuing-education pages were planned (Nov 24) and not built: no such column or crawl exists.
 
 ✅ **English only.** All crawled content, the report and the video are English: parsing stays deterministic (no language detection), documents stay comparable across sites, and it matches the course's working language.
 
 ## 2. Architecture diagram and the life of a URL
 
-⬜ **Draw both** (report draft, Thursday). The content below is decided and built.
+✅ **Drawn** (Dec 4): `docs/diagrams/architecture.svg` and `docs/diagrams/url-life.svg`, in the report's §2. The content below is decided and built.
 
 **Containers** (`docker-compose.yml`): `api`, `worker` (scaled with `--scale worker=N`, no code change), `db` (Postgres 17), `redis` (Redis 7), `testserver` (the local test site that fails on demand), `ui` (the web UI).
 - **Redis** holds the shared state: the job queue (BullMQ); each crawl's limits, seen-set, and done and failed sets; two indexes of the crawls, newest first (every crawl, and one per site), so the dashboard finds each site's latest crawl in one read; one token bucket per site. It writes to a volume with the append-only file, so the queue and the failed jobs survive a Redis restart (up to about a second of writes can be lost: fsync once a second).
@@ -59,13 +59,13 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 
 ## 3. Sequence diagram: a worker crashes mid-job, and the job is recovered
 
-⬜ **Draw it** (report draft, Thursday). The sequence, as built and measured (§6):
+✅ **Drawn** (Dec 4): `docs/diagrams/worker-crash-sequence.svg`, in the report's §3. The sequence, as built and measured (§6):
 1. `docker kill` stops the worker at once, with no clean-up, like a real crash. Its jobs stay "active" in Redis.
 2. Nobody renews their locks. The queue can't see a dead worker; **it sees a lock that wasn't renewed.** After at most 30 s, the lock runs out.
 3. Within the next 15 s, another worker's stalled check finds an active job with no lock and puts it back in the queue. A job that stalls a third time fails for good (`maxStalledCount` = 2): a URL that keeps crashing workers must not crash the others.
 4. A free worker takes it and runs the whole job again: robots.txt (it may have changed), its turn in the rate limit, the fetch.
-5. The rerun re-adds the page's links even if they're already on the seen-set: the dead worker may have marked a link seen and died before queuing its job. The queue ignores the jobs it already holds (same job id).
-6. The save updates the same row (`ON CONFLICT (url) DO UPDATE`), and the job is acked.
+5. The save updates the same row (`ON CONFLICT (url) DO UPDATE`); a document gets a new version only if its hash changed.
+6. Then the rerun re-adds the page's links, even if they're already on the seen-set: the dead worker may have marked a link seen and died before queuing its job. The queue ignores the jobs it already holds (same job id). Then the job is acked. (The order of any job, `crawlOne()`: save, links, ack.)
 
 **Why a 30-second lock:** a slow page isn't the danger, because the worker keeps renewing its lock while it waits on the network (an `await` leaves the thread free). The danger of a short lock (5 s) is a **busy** thread, such as a big page to parse, missing a renewal: the lock runs out on a live job and a second worker takes it. A long lock (5 min) would leave a dead worker's jobs waiting 5 minutes. 30 s, renewed every 15 s, leaves room for a busy moment and brings a dead worker's jobs back in under a minute. Both are settings (`WORKER_LOCK_MS`, `WORKER_STALLED_CHECK_MS`); only the throwaway test stack shortens them (4 s and 1.5 s), so the kill test recovers in about 6 s.
 
@@ -189,10 +189,21 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 **Known limits** (say them in the report):
 - **Search pages can repeat a result** (ADR-014): search uses page numbers, so if a better match is saved between someone's page 1 and page 2, every result moves down one and page 2 starts with the last result of page 1. Accepted: it is rare, never wrong data and never a missing document. The alternatives (continuing after the last score, or freezing each search's result list) were weighed on Dec 3 and not built: more moving parts for a rare, harmless case.
 - **Future work: search inside older versions** (Jihad's idea, Dec 3): search covers only each document's latest version (ADR-012); a match in an older version could be shown as its own section. Not built: the document page already lists every version.
-- Stanford is slow on its side: pages took from 13 s to over 3 minutes on Nov 27. On the same connection, Google and AUB sent their first byte in about 1 s, while Stanford took about 2 s to connect and about 4 s more even for a 1.4 KB static icon. On the browser path the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.
+- Stanford is slow on its side: pages took from 13 s to over 3 minutes on Nov 27; in the full crawl of Dec 2 a rendered results page took 5 to 108 s (median 52 s), with up to about 15 in flight (`src/crawler/sites/stanford.ts`). On the same connection, Google and AUB sent their first byte in about 1 s, while Stanford took about 2 s to connect and about 4 s more even for a 1.4 KB static icon. On the browser path the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.
 - **The per-site browser setting misses silently** (ADR-007's price): if one page of a site set to `static` needed JavaScript, it would be fetched plainly and saved without that content, and nothing flags it. A person sets the setting by looking at the site, and fixes it if the site changes.
 - **Future work** (Jihad's idea, beyond the brief): stop retrying a URL that failed in two or three crawls at separate times ("it's clearly broken"). Each new crawl already tries every URL again, because the job id includes the crawl id.
 - **A job waiting for its site's token holds a worker slot.** All sites share one queue, taken in order, so a site with a long backlog fills the slots while its jobs wait their turn at that site: in the full crawl (below) Yale finished 1 page in its first 3 minutes while AUB's and Stanford's jobs held all 16 slots, then ran at about 60 pages a minute. Future work: give a job back to the queue (delayed) when the token isn't there, instead of waiting in the slot.
+
+✅ **The full crawl** (Dec 2 from 17:28 UTC, all three sites at once, 4 worker containers × 4 jobs = 16 slots, incremental mode; read from the crawls' Redis records and Postgres on Dec 4):
+
+| Site | Max pages, depth, gap | Admitted / done / failed | Answers | Documents | Rejections | Dec 2 |
+|---|---|---|---|---|---|---|
+| AUB | 200, 6, 1 s | 200 / 200 / 0 | 200 × 200 | 200 | 0 | 195 pages in 10 min 24 s; the last 5 on Dec 3 |
+| Stanford | 45, 1, 2 s | 45 / 45 / 0 | 16 × 200; 29 × 302 to `/login` (kept empty) | 107 courses from 13 results pages | 0 | 45 pages in 3 min 49 s |
+| Yale | 600, 6, 1 s | 600 / 600 / 0 | 593 × 200; 5 × 304 (unchanged since Nov 27); 2 × 404 | 598 | 0 | 292 pages in 10 min 50 s; the other 308 on Dec 3 |
+
+- **The outage** (Dec 2 evening): the network went down mid-crawl; 308 of Yale's pages went to the dead-letter queue on network errors. **Recovered** Dec 3 with `npm run dlq -- retry --all`: the crawl's last 313 pages (308 Yale, 5 AUB) were done between 06:30 and 06:37 UTC, none failed; Yale 600 of 600, 845 done of 845 admitted.
+- Every real document is at version 1; the export's several-versions document is the AUB copy (§4).
 
 ✅ **Scaling benchmark** (`npm run bench`, Dec 3, the laptop, the local test site; `docs/benchmark/runs.csv`, chart `docs/benchmark/scaling.svg`). The same 601 test pages crawled with 1, 2 and 4 worker containers (4 jobs at once in each), every page answering after 900 ms, each run twice (the two runs agree within 0.5 s), at the test site's configured rate limit (one request per 200 ms: at most 5 a second) and once more with a looser limit (one per 20 ms), to show what caps the speed.
 
@@ -208,9 +219,11 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 
 | Site | robots.txt | Terms of service | Rate limit (gap between requests) |
 |---|---|---|---|
-| AUB | Allows the catalog paths; `Disallow: /*?*/`. We skip **every** URL with a query string, stricter than robots.txt. | No terms page found (`aub.edu.lb/terms`): robots.txt governs. | 1 s |
+| AUB | Allows the catalog paths; `Disallow: /*?*/`. We skip **every** URL with a query string, stricter than robots.txt. | No terms page found at `aub.edu.lb/terms`, the address checked; the catalogue itself is on `www.aub.edu`. robots.txt governs. | 1 s |
 | Stanford | None (404): every path allowed by convention. Login and profile pages are never followed; `/browse` (older years only) and `/about` (site information) are skipped. | stanford.edu/site/terms.html, read in full: no anti-scraping clause. Its clause restricts republishing ("may not copy, reproduce, retransmit, distribute, publish"); we store extracted facts (titles, codes, schedules) for a private educational tool. | 2 s, gentler because the site is slow |
 | Yale | Clean: only admin and internal paths disallowed. Menu links on http are upgraded to https. | No site-wide terms page found (`yale.edu/terms` is empty): robots.txt governs. | 1 s |
+
+✅ **Stanford sends searches to its login page under load** (full crawl, Dec 2): 29 of 45 pages answered 302 to `/login`. The redirect check refuses that hop (no crawling behind logins), so those pages were kept empty, with no courses.
 
 ✅ **How robots.txt is honoured:** checked twice, when a link is found and again right before its own fetch, mainly for compliance (the rules may change during a crawl). A disallowed URL is skipped; the crawl goes on. A robots.txt `Crawl-delay` longer than the site's gap wins. An unreachable robots.txt is retried after 60 s instead of blocking the site for the whole run; good rules refresh after 24 h.
 

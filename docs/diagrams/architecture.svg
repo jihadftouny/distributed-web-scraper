@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 632" width="1000" height="632" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<title id="t">Architecture: the containers, the queue, the database and the cache</title>
+<desc id="d">docker compose runs ui (nginx), api (Express), N stateless workers, redis, db (Postgres) and the testserver, each in its own container. The browser reaches the api through ui. The api and the workers share Redis and Postgres. Workers fetch AUB, Stanford and Yale. The host's command line reaches Redis and Postgres.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606D"/></marker></defs>
+<rect x="0" y="0" width="1000" height="632" fill="#FFFFFF"/>
+<rect x="160" y="20" width="680" height="482" rx="8" fill="#F0F4F8" stroke="#D9E2EC" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="172" y="40" font-size="13" font-weight="700" fill="#102A43">docker compose: one container each</text>
+<rect x="665" y="50" width="160" height="285" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
+<text x="745" y="68.9" font-size="12.5" font-weight="700" text-anchor="middle" fill="#102A43">worker × N, stateless</text>
+<text x="745" y="83.9" font-size="12.5" text-anchor="middle" fill="#102A43">--scale worker=N</text>
+<text x="745" y="250" font-size="16" text-anchor="middle" fill="#52606D">⋮</text>
+<rect x="10" y="62" width="135" height="66" rx="26" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
+<text x="77.5" y="91.5" font-size="13.5" text-anchor="middle" fill="#102A43">Admin or viewer,</text>
+<text x="77.5" y="108.0" font-size="13.5" text-anchor="middle" fill="#102A43">in a web browser</text>
+<rect x="185" y="52" width="180" height="80" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="275" y="72.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">ui (nginx, port 8080)</text>
+<text x="275" y="88.5" font-size="13.5" text-anchor="middle" fill="#102A43">the built React app</text>
+<text x="275" y="105.0" font-size="13.5" text-anchor="middle" fill="#102A43">(Vite, Bootstrap); sends</text>
+<text x="275" y="121.5" font-size="13.5" text-anchor="middle" fill="#102A43">/api/* on to the api</text>
+<rect x="185" y="200" width="180" height="64" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="275" y="220.2" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">api (Express, port 3000)</text>
+<text x="275" y="236.7" font-size="13.5" text-anchor="middle" fill="#102A43">OpenAPI at /docs,</text>
+<text x="275" y="253.2" font-size="13.5" text-anchor="middle" fill="#102A43">logins, two roles</text>
+<path d="M435,62 a90,10 0 0 1 180,0 v180 a90,10 0 0 1 -180,0 z" fill="#F0F4F8" stroke="#0E7C7B" stroke-width="1.3"/><path d="M435,62 a90,10 0 0 0 180,0" fill="none" stroke="#0E7C7B" stroke-width="1.3"/>
+<text x="525" y="104.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">redis (Redis 7)</text>
+<text x="525" y="120.5" font-size="13.5" text-anchor="middle" fill="#102A43">job queue and dead</text>
+<text x="525" y="137.0" font-size="13.5" text-anchor="middle" fill="#102A43">letters (BullMQ); per</text>
+<text x="525" y="153.5" font-size="13.5" text-anchor="middle" fill="#102A43">crawl: limits, mode,</text>
+<text x="525" y="170.0" font-size="13.5" text-anchor="middle" fill="#102A43">seen-set, done and</text>
+<text x="525" y="186.5" font-size="13.5" text-anchor="middle" fill="#102A43">failed sets; crawl</text>
+<text x="525" y="203.0" font-size="13.5" text-anchor="middle" fill="#102A43">indexes; one token</text>
+<text x="525" y="219.5" font-size="13.5" text-anchor="middle" fill="#102A43">bucket per site</text>
+<path d="M435,310 a90,10 0 0 1 180,0 v102 a90,10 0 0 1 -180,0 z" fill="#F0F4F8" stroke="#0E7C7B" stroke-width="1.3"/><path d="M435,310 a90,10 0 0 0 180,0" fill="none" stroke="#0E7C7B" stroke-width="1.3"/>
+<text x="525" y="346.0" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">db (Postgres 17)</text>
+<text x="525" y="362.5" font-size="13.5" text-anchor="middle" fill="#102A43">pages_raw, versions,</text>
+<text x="525" y="379.0" font-size="13.5" text-anchor="middle" fill="#102A43">blocks, links,</text>
+<text x="525" y="395.5" font-size="13.5" text-anchor="middle" fill="#102A43">rejections</text>
+<rect x="680" y="108" width="130" height="78" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="745" y="126.6" font-size="12.5" font-weight="700" text-anchor="middle" fill="#102A43">worker 1</text>
+<text x="745" y="143.1" font-size="12.5" text-anchor="middle" fill="#102A43">up to 4 jobs at once,</text>
+<text x="745" y="159.6" font-size="12.5" text-anchor="middle" fill="#102A43">one headless</text>
+<text x="745" y="176.1" font-size="12.5" text-anchor="middle" fill="#102A43">Chromium</text>
+<rect x="680" y="200" width="130" height="34" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="745" y="221.4" font-size="12.5" text-anchor="middle" fill="#102A43">worker 2</text>
+<rect x="680" y="262" width="130" height="34" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="745" y="283.4" font-size="12.5" text-anchor="middle" fill="#102A43">worker N</text>
+<rect x="665" y="402" width="160" height="64" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
+<text x="745" y="422.2" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">testserver</text>
+<text x="745" y="438.7" font-size="13.5" text-anchor="middle" fill="#102A43">the local test site,</text>
+<text x="745" y="455.2" font-size="13.5" text-anchor="middle" fill="#102A43">errors on demand</text>
+<rect x="868" y="72" width="122" height="66" rx="26" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
+<text x="929" y="101.5" font-size="13.5" text-anchor="middle" fill="#102A43">AUB, Stanford,</text>
+<text x="929" y="118.0" font-size="13.5" text-anchor="middle" fill="#102A43">Yale</text>
+<rect x="425" y="532" width="200" height="66" rx="5" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
+<text x="525" y="553.2" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">Host command line</text>
+<text x="525" y="569.7" font-size="13.5" text-anchor="middle" fill="#102A43">npm run crawl, dlq, export,</text>
+<text x="525" y="586.2" font-size="13.5" text-anchor="middle" fill="#102A43">bench, prove:*</text>
+<path d="M145,95 L185,95" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M275,132 L275,200" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="283" y="170" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">/api/*</text>
+<path d="M365,226 L435,226" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="370" y="168" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">crawls,</text>
+<text x="370" y="181" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">dead letters,</text>
+<text x="370" y="194" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">progress,</text>
+<text x="370" y="207" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">workers</text>
+<path d="M300,264 L300,362 L435,362" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="306" y="354" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">documents, search</text>
+<path d="M665,150 L615,150" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="640" y="116" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">jobs,</text>
+<text x="640" y="129" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">seen-set,</text>
+<text x="640" y="142" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tokens</text>
+<path d="M615,166 L665,166" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<path d="M665,322 L615,322" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="640" y="293" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">pages,</text>
+<text x="640" y="306" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">versions</text>
+<path d="M825,105 L868,105" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
+<text x="929" y="158" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">plain HTTP or</text>
+<text x="929" y="171" font-size="11.5" text-anchor="middle" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">headless browser</text>
+<path d="M745,335 L745,402" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="738" y="365" font-size="11.5" text-anchor="end" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">proofs,</text>
+<text x="738" y="378" font-size="11.5" text-anchor="end" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">benchmark</text>
+<path d="M525,532 L525,422" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="531" y="470" font-size="11.5" text-anchor="start" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">export</text>
+<path d="M425,565 L402,565 L402,240 L435,240" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="396" y="470" font-size="11.5" text-anchor="end" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">crawl,</text>
+<text x="396" y="483" font-size="11.5" text-anchor="end" fill="#102A43" font-style="italic" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">dlq</text>
+<text x="10" y="620" font-size="11.5" fill="#52606D">Solid: the system's own traffic. Dashed: the host's commands and the local test site.</text>
+</svg>

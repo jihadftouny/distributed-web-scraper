@@ -85,6 +85,15 @@ describe("renderReadme", () => {
     expect(text).toContain("Left out: documents whose latest version marks them removed (aub: 2)");
   });
 
+  it("says the Stanford file has no instructors' names, why, and that contentHash is the stored document's", () => {
+    const redacted = { namesKnown: 2, documents: 2, blocksDropped: 2, blocksChanged: 2, linksDropped: 3, namesReplaced: 1, emailsRemoved: 1 };
+    const text = renderReadme({ date: "2026-12-04", command: "npm run export", sites: [site("aub", 150), { ...site("stanford", 107), redacted }], versions: null });
+    expect(text).toContain("Instructors' names are removed from `stanford.jsonl` at export");
+    expect(text).toContain("because Stanford's terms restrict republishing");
+    expect(text).toContain("`contentHash` is still the hash of the stored document, so it won't match the redacted text.");
+    expect(renderReadme({ date: "2026-12-04", command: "npm run export", sites: [site("aub", 150)], versions: null })).not.toContain("Instructors' names");
+  });
+
   it("names the multi-version document, how it got its versions, and what changed in each version (pipes escaped)", () => {
     const versions = [version(1, "The first text."), version(2, "Second | edited."), version(3, "Third.")];
     const text = renderReadme({

@@ -83,7 +83,7 @@ describe("one Stanford course, one document (ADR-010)", () => {
     expect(cs22a).toContain("This course also demystifies essential jargon");
     expect(cs22a).not.toContain("more »");
     const cs24 = course("CS 24").blocks.map((block) => block.text).join("\n");
-    expect(cs24).toContain("Instructor, L. (TA)"); // only in the full list
+    expect(cs24).toContain("Instructor, L. (TA)"); // only in the full list (the fixture's names are placeholders)
     expect(cs24).not.toMatch(/more instructors|fewer instructors|Schedule for CS 24/);
   });
 

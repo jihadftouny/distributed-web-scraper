@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" width="1200" height="720" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<title id="t">The database: five tables in Postgres</title>
+<desc id="d">pages_raw, versions, blocks, links and rejections, from migrations 001 to 006. blocks.version_id and links.version_id are foreign keys to versions.id. versions is joined to pages_raw by URL, with no foreign key. No users table.</desc>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0E7C7B"/></marker></defs>
+<style>
+  .name{font-family:Consolas,'SFMono-Regular',Menlo,'Courier New',monospace;font-size:12.5px;fill:#102A43}
+  .type{font-family:Consolas,'SFMono-Regular',Menlo,'Courier New',monospace;font-size:11.5px;fill:#52606D}
+  .cmt{font-size:10.5px;fill:#52606D}
+  .note{font-size:11px;fill:#102A43}
+  .key{font-size:9.5px;font-weight:700}
+  .pk{fill:#0E7C7B} .fk{fill:#0E7C7B} .uk{fill:#0E7C7B}
+  .ttl{font-family:Consolas,'SFMono-Regular',Menlo,'Courier New',monospace;font-size:15px;font-weight:700;fill:#102A43}
+  .sub{font-size:11px;fill:#102A43}
+</style>
+<rect x="0" y="0" width="1200" height="720" fill="#FFFFFF"/>
+<text x="20" y="32" font-size="18" font-weight="600" fill="#102A43">The database (Postgres 17): five tables, made by migrations 001 to 006</text>
+<text x="20" y="56" font-size="12" fill="#102A43"><tspan class="key pk">PK</tspan> primary key  <tspan class="key fk" dx="10">FK</tspan> foreign key: the arrow points to the row it references  <tspan class="key uk" dx="10">UK</tspan> unique  <tspan dx="10">- - -  a join by URL, not a foreign key</tspan></text>
+<g>
+<rect x="20" y="92" width="360" height="306" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.2"/>
+<path d="M20,98 a6,6 0 0 1 6,-6 h348 a6,6 0 0 1 6,6 v40 h-360 z" fill="#D9E2EC"/>
+<line x1="20" y1="138" x2="380" y2="138" stroke="#52606D"/>
+<text class="ttl" x="30" y="112">pages_raw</text>
+<text class="sub" x="30" y="129">one row per normalized URL: the raw page (migration 001)</text>
+<text class="key pk" x="28" y="152">PK</text>
+<text class="name" x="52" y="152">id</text>
+<text class="type" x="160" y="152">bigserial</text>
+<rect x="21" y="158" width="358" height="20" fill="#F0F4F8"/>
+<text class="key uk" x="28" y="172">UK</text>
+<text class="name" x="52" y="172">url</text>
+<text class="type" x="160" y="172">text</text>
+<text class="cmt" x="230" y="172">the normalized URL</text>
+<text class="name" x="52" y="192">site</text>
+<text class="type" x="160" y="192">text</text>
+<rect x="21" y="198" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="212">final_url</text>
+<text class="type" x="160" y="212">text</text>
+<text class="cmt" x="230" y="212">where redirects ended</text>
+<text class="name" x="52" y="232">status_code</text>
+<text class="type" x="160" y="232">integer</text>
+<rect x="21" y="238" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="252">content_type</text>
+<text class="type" x="160" y="252">text</text>
+<text class="name" x="52" y="272">etag</text>
+<text class="type" x="160" y="272">text</text>
+<text class="cmt" x="230" y="272">sent back on a re-crawl</text>
+<rect x="21" y="278" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="292">last_modified</text>
+<text class="type" x="160" y="292">text</text>
+<text class="cmt" x="230" y="292">sent back on a re-crawl</text>
+<text class="name" x="52" y="312">html</text>
+<text class="type" x="160" y="312">text</text>
+<text class="cmt" x="230" y="312">the page as fetched</text>
+<rect x="21" y="318" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="332">bytes</text>
+<text class="type" x="160" y="332">integer</text>
+<text class="name" x="52" y="352">render_mode</text>
+<text class="type" x="160" y="352">text</text>
+<text class="cmt" x="230" y="352">static or browser</text>
+<rect x="21" y="358" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="372">fetched_at</text>
+<text class="type" x="160" y="372">timestamptz</text>
+<text class="name" x="52" y="392">duration_ms</text>
+<text class="type" x="160" y="392">integer</text>
+<text class="note" x="24" y="415">UNIQUE (url): a second save of the same URL</text>
+<text class="note" x="24" y="430">updates its row instead of adding one (ADR-004)</text>
+</g>
+<g>
+<rect x="20" y="470" width="360" height="186" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.2"/>
+<path d="M20,476 a6,6 0 0 1 6,-6 h348 a6,6 0 0 1 6,6 v40 h-360 z" fill="#D9E2EC"/>
+<line x1="20" y1="516" x2="380" y2="516" stroke="#52606D"/>
+<text class="ttl" x="30" y="490">rejections</text>
+<text class="sub" x="30" y="507">documents that failed the Zod check (migration 005)</text>
+<text class="key pk" x="28" y="530">PK</text>
+<text class="name" x="52" y="530">id</text>
+<text class="type" x="160" y="530">bigserial</text>
+<rect x="21" y="536" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="550">site</text>
+<text class="type" x="160" y="550">text</text>
+<text class="name" x="52" y="570">url</text>
+<text class="type" x="160" y="570">text</text>
+<rect x="21" y="576" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="590">document_key</text>
+<text class="type" x="160" y="590">text</text>
+<text class="cmt" x="230" y="590">what it would have been</text>
+<text class="name" x="52" y="610">reason</text>
+<text class="type" x="160" y="610">text</text>
+<text class="cmt" x="230" y="610">e.g. "title: is empty"</text>
+<rect x="21" y="616" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="52" y="630">content_hash</text>
+<text class="type" x="160" y="630">text</text>
+<text class="cmt" x="230" y="630">of the rejected content</text>
+<text class="name" x="52" y="650">rejected_at</text>
+<text class="type" x="160" y="650">timestamptz</text>
+<text class="note" x="24" y="673">UNIQUE (site, url, content_hash): the same content</text>
+<text class="note" x="24" y="688">rejected again updates its row</text>
+</g>
+<g>
+<rect x="420" y="92" width="360" height="266" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.2"/>
+<path d="M420,98 a6,6 0 0 1 6,-6 h348 a6,6 0 0 1 6,6 v40 h-360 z" fill="#D9E2EC"/>
+<line x1="420" y1="138" x2="780" y2="138" stroke="#52606D"/>
+<text class="ttl" x="430" y="112">versions</text>
+<text class="sub" x="430" y="129">a document at one moment; rows only added (002, 006)</text>
+<text class="key pk" x="428" y="152">PK</text>
+<text class="name" x="452" y="152">id</text>
+<text class="type" x="560" y="152">bigserial</text>
+<rect x="421" y="158" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="452" y="172">site</text>
+<text class="type" x="560" y="172">text</text>
+<text class="name" x="452" y="192">document_key</text>
+<text class="type" x="560" y="192">text</text>
+<text class="cmt" x="630" y="192">URL, or Stanford course code</text>
+<rect x="421" y="198" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="452" y="212">version</text>
+<text class="type" x="560" y="212">integer</text>
+<text class="cmt" x="630" y="212">1, 2, 3 ...</text>
+<text class="name" x="452" y="232">url</text>
+<text class="type" x="560" y="232">text</text>
+<text class="cmt" x="630" y="232">the page it was read from</text>
+<rect x="421" y="238" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="452" y="252">title</text>
+<text class="type" x="560" y="252">text</text>
+<text class="name" x="452" y="272">content_hash</text>
+<text class="type" x="560" y="272">text</text>
+<text class="cmt" x="630" y="272">SHA-256 of title + blocks</text>
+<rect x="421" y="278" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="452" y="292">removed</text>
+<text class="type" x="560" y="292">boolean</text>
+<text class="cmt" x="630" y="292">the site answered 404 or 410</text>
+<text class="name" x="452" y="312">course_code</text>
+<text class="type" x="560" y="312">text</text>
+<text class="cmt" x="630" y="312">Stanford's own field</text>
+<rect x="421" y="318" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="452" y="332">crawled_at</text>
+<text class="type" x="560" y="332">timestamptz</text>
+<text class="name" x="452" y="352">search_vector</text>
+<text class="type" x="560" y="352">tsvector</text>
+<text class="cmt" x="630" y="352">its words, for search (006)</text>
+<text class="note" x="424" y="375">UNIQUE (site, document_key, version): one row per</text>
+<text class="note" x="424" y="390">version number; its index also finds the latest one</text>
+<text class="note" x="424" y="405">GIN index versions_search_idx (search_vector)</text>
+<text class="note" x="424" y="420">CHECK: removed, or else a content_hash</text>
+</g>
+<g>
+<rect x="820" y="92" width="360" height="206" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.2"/>
+<path d="M820,98 a6,6 0 0 1 6,-6 h348 a6,6 0 0 1 6,6 v40 h-360 z" fill="#D9E2EC"/>
+<line x1="820" y1="138" x2="1180" y2="138" stroke="#52606D"/>
+<text class="ttl" x="830" y="112">blocks</text>
+<text class="sub" x="830" y="129">the content, one row per block, in page order (003)</text>
+<text class="key pk" x="828" y="152">PK</text>
+<text class="name" x="852" y="152">id</text>
+<text class="type" x="960" y="152">bigserial</text>
+<rect x="821" y="158" width="358" height="20" fill="#F0F4F8"/>
+<text class="key fk" x="828" y="172">FK</text>
+<text class="name" x="852" y="172">version_id</text>
+<text class="type" x="960" y="172">bigint</text>
+<text class="cmt" x="1030" y="172">-&gt; versions.id</text>
+<text class="name" x="852" y="192">position</text>
+<text class="type" x="960" y="192">integer</text>
+<text class="cmt" x="1030" y="192">page order</text>
+<rect x="821" y="198" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="852" y="212">type</text>
+<text class="type" x="960" y="212">text</text>
+<text class="cmt" x="1030" y="212">heading/paragraph/list/table</text>
+<text class="name" x="852" y="232">heading_level</text>
+<text class="type" x="960" y="232">smallint</text>
+<text class="cmt" x="1030" y="232">1 to 6, headings only</text>
+<rect x="821" y="238" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="852" y="252">text</text>
+<text class="type" x="960" y="252">text</text>
+<text class="cmt" x="1030" y="252">the block as text</text>
+<text class="name" x="852" y="272">table_header</text>
+<text class="type" x="960" y="272">text[]</text>
+<text class="cmt" x="1030" y="272">a table's header row</text>
+<rect x="821" y="278" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="852" y="292">table_rows</text>
+<text class="type" x="960" y="292">text[][]</text>
+<text class="cmt" x="1030" y="292">a table's rows of cells</text>
+<text class="note" x="824" y="315">UNIQUE (version_id, position): also the foreign key's index</text>
+<text class="note" x="824" y="330">CHECKs: a heading has a level; a table has header and rows</text>
+</g>
+<g>
+<rect x="820" y="382" width="360" height="146" rx="6" fill="#FFFFFF" stroke="#52606D" stroke-width="1.2"/>
+<path d="M820,388 a6,6 0 0 1 6,-6 h348 a6,6 0 0 1 6,6 v40 h-360 z" fill="#D9E2EC"/>
+<line x1="820" y1="428" x2="1180" y2="428" stroke="#52606D"/>
+<text class="ttl" x="830" y="402">links</text>
+<text class="sub" x="830" y="419">every link of every version, in scope or not (004)</text>
+<text class="key pk" x="828" y="442">PK</text>
+<text class="name" x="852" y="442">id</text>
+<text class="type" x="960" y="442">bigserial</text>
+<rect x="821" y="448" width="358" height="20" fill="#F0F4F8"/>
+<text class="key fk" x="828" y="462">FK</text>
+<text class="name" x="852" y="462">version_id</text>
+<text class="type" x="960" y="462">bigint</text>
+<text class="cmt" x="1030" y="462">-&gt; versions.id</text>
+<text class="name" x="852" y="482">position</text>
+<text class="type" x="960" y="482">integer</text>
+<text class="cmt" x="1030" y="482">page order</text>
+<rect x="821" y="488" width="358" height="20" fill="#F0F4F8"/>
+<text class="name" x="852" y="502">target_url</text>
+<text class="type" x="960" y="502">text</text>
+<text class="cmt" x="1030" y="502">indexed</text>
+<text class="name" x="852" y="522">link_text</text>
+<text class="type" x="960" y="522">text</text>
+<text class="note" x="824" y="545">UNIQUE (version_id, position): also the foreign key's index</text>
+<text class="note" x="824" y="560">INDEX links_target_url_idx (target_url):</text>
+<text class="note" x="824" y="575">"which pages link to this one" is one query</text>
+</g>
+<path d="M820,168 H808 V144 H781" fill="none" stroke="#0E7C7B" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M820,458 H796 V152 H781" fill="none" stroke="#0E7C7B" stroke-width="1.6" marker-end="url(#arrow)"/>
+<path d="M420,228 H410 V168 H380" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="420" y="470" width="360" height="200" rx="6" fill="#F0F4F8" stroke="#0E7C7B"/>
+<text x="432" y="492" font-size="12" font-weight="700" fill="#102A43">Not in Postgres</text>
+<text x="432" y="509.5" font-size="11.5"  fill="#102A43">Crawl state (each crawl's limits, seen-set, done</text>
+<text x="432" y="527" font-size="11.5"  fill="#102A43">and failed sets), the job queue and the dead</text>
+<text x="432" y="544.5" font-size="11.5"  fill="#102A43">letters live in Redis (section 2).</text>
+<text x="432" y="562" font-size="11.5"  fill="#102A43">No users table: two accounts, admin and viewer,</text>
+<text x="432" y="579.5" font-size="11.5"  fill="#102A43">made at start-up from the settings (ADR-013).</text>
+<text x="432" y="597" font-size="12" font-weight="700" fill="#102A43">Reading it</text>
+<text x="432" y="614.5" font-size="11.5"  fill="#102A43">A document is site + document_key. Its latest</text>
+<text x="432" y="632" font-size="11.5"  fill="#102A43">version is the highest number. The API finds its</text>
+<text x="432" y="649.5" font-size="11.5"  fill="#102A43">raw page by URL (dashed line).</text>
+</svg>
