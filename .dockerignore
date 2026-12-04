@@ -6,3 +6,11 @@ docs
 .env
 *.md
 !README.md
+# The UI builds its own image from ui/ (ui/Dockerfile).
+ui
+# The sample data export: data, not code.
+export
+# The test harness's state and output: never part of an image.
+.test-stack
+test-results
+playwright-report

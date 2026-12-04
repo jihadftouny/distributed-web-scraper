@@ -12,6 +12,7 @@ import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo
 import { RedisFrontier } from "../queue/redisFrontier.js";
 import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
+import { workerSettings } from "./settings.js";
 
 /**
  * A crawl worker: one container, taking jobs (one URL each) from the queue
@@ -37,11 +38,14 @@ setLogLevel(config.LOG_LEVEL);
  *   lock is renewed while it runs.
  * - A job may stall twice; the third time it fails for good. A page that kills
  *   its worker every time (say, it crashes the browser) shouldn't loop forever.
+ * Both times can be set from the environment (settings.ts); only the throwaway
+ * test stack shortens them, so its kill test recovers in seconds.
  */
-const LOCK_MS = 30_000;
-const STALLED_CHECK_MS = 15_000;
-const MAX_STALLED = 2;
-const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? 4);
+const settings = workerSettings();
+const LOCK_MS = settings.lockMs;
+const STALLED_CHECK_MS = settings.stalledCheckMs;
+const MAX_STALLED = settings.maxStalled;
+const CONCURRENCY = settings.concurrency;
 const NAME = hostname();
 
 /** Thrown to the queue when a job should run again later; carries the delay decideRetry() chose. */
@@ -93,7 +97,9 @@ async function processJob(job: Job<CrawlJobData>): Promise<void> {
   }
 
   const frontier = new RedisFrontier(services.redis, queue, crawl, { recovering });
-  const ctx = contextFor(services, site, frontier, stats);
+  // ADR-018: the crawl's mode decides whether the saved ETag / Last-Modified go out (crawlOne logs which).
+  const ctx = contextFor(services, site, frontier, stats, crawl.mode);
+  log.debug("crawl settings for this job", { jobId: job.id, url, crawlMode: crawl.mode, maxPages: crawl.maxPages, maxDepth: crawl.maxDepth });
   try {
     await crawlOne({ url, depth }, ctx);
   } catch (error) {

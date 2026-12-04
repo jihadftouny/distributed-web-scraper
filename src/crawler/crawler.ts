@@ -11,13 +11,15 @@ import type { RateLimiter } from "./ratelimit.js";
 import type { RobotsCache } from "./robots.js";
 import { checkScope } from "./scope.js";
 import type { PageStore } from "./store.js";
-import type { FetchResult, FrontierEntry, ParsedPage, SiteConfig } from "./types.js";
+import type { CrawlMode, FetchResult, FrontierEntry, ParsedPage, SiteConfig, Validators } from "./types.js";
 
 const log = createLogger("crawler");
 
 /** Everything one crawl needs, passed in rather than created here, so each piece can be swapped (Redis frontier in M3) or faked in tests. */
 export interface CrawlContext {
   site: SiteConfig;
+  /** ADR-018: incremental sends back the saved ETag / Last-Modified; full downloads every page again. */
+  mode: CrawlMode;
   userAgent: string;
   frontier: Frontier;
   robots: RobotsCache;
@@ -114,10 +116,7 @@ export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise
   }
   await waitPolitely(entry.url, ctx);
 
-  // ADR-008: send back what the site said about our saved copy; it may answer
-  // 304, "not modified", instead of sending the page again.
-  const validators = await ctx.store.savedValidators(entry.url);
-  if (validators) log.debug("asking for the page only if it changed", { url: entry.url, ...validators });
+  const validators = await validatorsToSend(entry.url, ctx);
 
   let page: FetchResult;
   try {
@@ -156,6 +155,7 @@ export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise
     bytes: page.body.length,
     ms: page.durationMs,
     mode: page.mode,
+    crawlMode: ctx.mode,
     depth: entry.depth,
     ...(page.finalUrl !== entry.url ? { finalUrl: page.finalUrl } : {}),
   });
@@ -207,6 +207,26 @@ export async function crawlOne(entry: FrontierEntry, ctx: CrawlContext): Promise
   ctx.stats.linksFound += parsed.links.length;
   ctx.stats.linksQueued += queued;
   log.info("links", { url: entry.url, title: parsed.title, found: parsed.links.length, queued, skipped: parsed.skippedLinks });
+}
+
+/**
+ * What to send back about our saved copy of the page.
+ *
+ * Incremental (ADR-008): the ETag and Last-Modified the site gave last time,
+ * so it may answer 304, "not modified", instead of sending the page again.
+ * Full (ADR-018): nothing, so the site sends the whole page again; the saved
+ * copy isn't even looked up. The hash of the cleaned content still decides
+ * whether that makes a new version.
+ */
+async function validatorsToSend(url: string, ctx: CrawlContext): Promise<Validators | null> {
+  if (ctx.mode === "full") {
+    log.debug("full crawl: the saved ETag and Last-Modified are not sent; the page is downloaded again", { url, crawlMode: ctx.mode });
+    return null;
+  }
+  const validators = await ctx.store.savedValidators(url);
+  if (validators) log.debug("incremental crawl: sending back the saved ETag and Last-Modified (the page only if it changed)", { url, crawlMode: ctx.mode, ...validators });
+  else log.debug("incremental crawl: no saved ETag or Last-Modified for this page; a plain request", { url, crawlMode: ctx.mode });
+  return validators;
 }
 
 /**

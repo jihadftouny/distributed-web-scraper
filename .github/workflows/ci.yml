@@ -1,15 +1,25 @@
 name: ci
 
+# The test layers (docs/testing.md), with the same commands as on a laptop:
+#   checks  every push and every pull request: lint, typecheck, build, unit,
+#           integration (real Redis and Postgres, their own database and db),
+#           the UI package, and every container image.
+#   stack   pushes to main and pull requests: the throwaway test stack
+#           (docker-compose.test.yml, project scraper-test) built from the
+#           commit, then smoke and the default e2e layer (the UI flows and the
+#           proofs at their small sizes; e2e:full stays local and opt-in).
+#   ci      the one check to require: passes when checks passed and stack
+#           passed or was skipped (a push to another branch).
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
-  lint-test-build:
+  checks:
     runs-on: ubuntu-latest
 
-    # The integration tests run against real Redis, Postgres and a headless Chromium.
+    # The integration tests run against real Redis, Postgres and a headless Chromium,
+    # on targets of their own (the database scraper_test, created by the tests, and Redis db 15).
     # REQUIRE_INTEGRATION makes a missing one fail the run, instead of quietly skipping those tests.
     services:
       redis:
@@ -26,8 +36,49 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 12
     env:
       REQUIRE_INTEGRATION: "1"
-      REDIS_URL: redis://localhost:6379
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/scraper
+      TEST_REDIS_URL: redis://localhost:6379/15
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/scraper_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui/package-lock.json
+
+      - run: npm ci
+      # The browser path's integration test (ADR-007: every redirect hop checked) needs Chromium.
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:unit
+      - run: npm run test:integration
+
+      # The UI is its own package (ui/): its own install, lint, tests and build.
+      - run: npm ci
+        working-directory: ui
+      - run: npm run lint
+        working-directory: ui
+      - run: npm run test:ui
+      - run: npm run build
+        working-directory: ui
+
+      # Every image compose builds: api, worker, testserver and ui (ui/Dockerfile).
+      - name: Build container images (api, worker, testserver, ui)
+        run: docker compose build
+
+  stack:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      KEEP_STACK: "1"
 
     steps:
       - uses: actions/checkout@v4
@@ -38,11 +89,51 @@ jobs:
           cache: npm
 
       - run: npm ci
-      # The browser path's integration test (ADR-007: every redirect hop checked) needs Chromium.
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run lint
-      - run: npm run build
-      - run: npm test
 
-      - name: Build container images (api and worker targets)
-        run: docker compose build
+      # The stack's credentials: new for every run, masked in the log, never a file in the repo.
+      - name: Test credentials
+        run: |
+          for name in TEST_JWT_SECRET TEST_ADMIN_PASSWORD TEST_VIEWER_PASSWORD; do
+            value="$(openssl rand -hex 24)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Start the throwaway test stack (build, start, wait for health)
+        run: npm run test:stack:up
+
+      - name: Smoke, then e2e
+        run: npx tsx test/run.ts smoke e2e
+
+      - name: The stack's logs
+        if: failure()
+        run: |
+          mkdir -p test-results
+          docker compose -p scraper-test -f docker-compose.yml -f docker-compose.test.yml ps -a > test-results/stack-ps.txt 2>&1 || true
+          docker compose -p scraper-test -f docker-compose.yml -f docker-compose.test.yml logs --no-color --timestamps > test-results/stack.log 2>&1 || true
+
+      - name: Upload screenshots, reports and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
+
+      - name: Stop the test stack and delete its data
+        if: always()
+        run: npm run test:stack:down
+
+  ci:
+    if: always()
+    needs: [checks, stack]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed (the stack job may be skipped)
+        run: |
+          echo "checks: ${{ needs.checks.result }}, stack: ${{ needs.stack.result }}"
+          test "${{ needs.checks.result }}" = "success"
+          test "${{ needs.stack.result }}" = "success" -o "${{ needs.stack.result }}" = "skipped"

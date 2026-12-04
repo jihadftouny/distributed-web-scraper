@@ -11,19 +11,21 @@ import type { Frontier } from "./frontier.js";
 import { RedisTokenBucket, type RateLimiter } from "./ratelimit.js";
 import { RobotsCache } from "./robots.js";
 import { DryRunPageStore, PgPageStore, type PageStore } from "./store.js";
-import type { SiteConfig } from "./types.js";
+import { DEFAULT_CRAWL_MODE, type CrawlMode, type SiteConfig } from "./types.js";
 
 const log = createLogger("services");
 
 /**
  * The long-lived pieces one process needs to crawl: Redis (rate limit), the
  * headless browser, the page store, a robots.txt cache per site. Created once
- * per process and shared by every page it crawls; the CLI and the worker both
- * build them here, so they can't drift apart.
+ * per process and shared by every page it crawls; the CLI, the worker and the
+ * API all build them here, so they can't drift apart.
  */
 export interface CrawlServices {
   config: AppConfig;
   redis: Redis;
+  /** Postgres, migrations applied; null in a dry run. The API reads documents through it. */
+  pool: Pool | null;
   limiter: RateLimiter;
   renderer: BrowserRenderer;
   store: PageStore;
@@ -72,6 +74,7 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
   return {
     config,
     redis,
+    pool: pool ?? null,
     limiter,
     renderer,
     store,
@@ -86,10 +89,11 @@ export async function createCrawlServices(config: AppConfig, options: { dryRun?:
   };
 }
 
-/** Everything crawlOne() needs for one site, from the shared services and this crawl's frontier. */
-export function contextFor(services: CrawlServices, site: SiteConfig, frontier: Frontier, stats: CrawlStats): CrawlContext {
+/** Everything crawlOne() needs for one site, from the shared services and this crawl's frontier and mode (ADR-018). */
+export function contextFor(services: CrawlServices, site: SiteConfig, frontier: Frontier, stats: CrawlStats, mode: CrawlMode = DEFAULT_CRAWL_MODE): CrawlContext {
   return {
     site,
+    mode,
     userAgent: services.config.USER_AGENT,
     frontier,
     robots: services.robotsFor(site),

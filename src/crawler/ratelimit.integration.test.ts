@@ -3,23 +3,28 @@ import { randomUUID } from "node:crypto";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { deleteKeysUnder } from "../../test/support/cleanup.js";
 import { REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { RedisTokenBucket } from "./ratelimit.js";
 
 /**
- * The Lua token bucket against a real Redis (compose, or the CI service).
- * Each test uses its own key prefix, so runs never share a bucket.
+ * The Lua token bucket against a real Redis (the test db, or the CI service).
+ * Each test uses its own key prefix, so tests never share a bucket; afterAll
+ * deletes every bucket they made.
  */
 const available = await redisAvailable();
 const connections: Redis[] = [];
+const prefixes = new Set<string>();
 
 function worker(prefix: string): RedisTokenBucket {
   const redis = new Redis(REDIS_URL);
   connections.push(redis);
+  prefixes.add(prefix);
   return new RedisTokenBucket(redis, { keyPrefix: prefix });
 }
 
-afterAll(() => {
+afterAll(async () => {
+  if (connections[0]) for (const prefix of prefixes) await deleteKeysUnder(connections[0], prefix);
   for (const c of connections) c.disconnect();
 });
 

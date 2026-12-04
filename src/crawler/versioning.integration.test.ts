@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 
 import { Redis } from "ioredis";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
+import { deleteKeysUnder, deleteRowsUnder } from "../../test/support/cleanup.js";
 import { DATABASE_URL, postgresAvailable, REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { startTestServer, type TestServer } from "../testserver/server.js";
@@ -15,6 +16,7 @@ import { RedisTokenBucket } from "./ratelimit.js";
 import { RobotsCache } from "./robots.js";
 import { testSite } from "./sites/testsite.js";
 import { PgPageStore } from "./store.js";
+import type { CrawlMode } from "./types.js";
 
 /**
  * Versioning end to end (ADR-008): crawlOne() against the local test site,
@@ -30,6 +32,8 @@ const USER_AGENT = "versioning-test";
 let server: TestServer;
 let pool: Pool;
 let redis: Redis;
+/** This file's rate-limit buckets: each context gets its own under this prefix, so tests never wait on each other. */
+const BUCKETS = `test:versioning:${randomUUID().slice(0, 8)}:`;
 const renderer = new BrowserRenderer(USER_AGENT); // never started: the test site is static
 
 beforeAll(async () => {
@@ -41,18 +45,22 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Everything this file saved is under the test server's address; its buckets under BUCKETS.
+  if (pool && server) await deleteRowsUnder(pool, `${server.url}/`);
+  if (redis) await deleteKeysUnder(redis, BUCKETS);
   await server?.close();
   await pool?.end();
   redis?.disconnect();
 });
 
-function context(): CrawlContext {
+function context(mode: CrawlMode = "incremental"): CrawlContext {
   return {
     site: testSite(server.url, 1),
+    mode,
     userAgent: USER_AGENT,
     frontier: new MemoryFrontier({ maxPages: 100, maxDepth: 0 }),
     robots: new RobotsCache({ userAgent: USER_AGENT, timeoutMs: 5_000, httpGet: httpGetText }),
-    limiter: new RedisTokenBucket(redis, { keyPrefix: `test:${randomUUID()}:` }),
+    limiter: new RedisTokenBucket(redis, { keyPrefix: `${BUCKETS}${randomUUID()}:` }),
     retryPolicy: DEFAULT_RETRY_POLICY,
     renderer,
     store: new PgPageStore(pool),
@@ -61,8 +69,8 @@ function context(): CrawlContext {
   };
 }
 
-async function crawl(urls: string[]): Promise<CrawlContext["stats"]> {
-  const ctx = context();
+async function crawl(urls: string[], mode: CrawlMode = "incremental"): Promise<CrawlContext["stats"]> {
+  const ctx = context(mode);
   for (const url of urls) await crawlOne({ url, depth: 0 }, ctx);
   return ctx.stats;
 }
@@ -78,6 +86,14 @@ function answers(path: string): Array<number | null> {
     .requests()
     .filter((r) => r.path === path)
     .map((r) => r.status);
+}
+
+/** Deletes everything saved for one URL (its versions, their blocks and links, the raw page). */
+async function forget(url: string): Promise<void> {
+  await pool.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = 'testsite' AND document_key = $1)", [url]);
+  await pool.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = 'testsite' AND document_key = $1)", [url]);
+  await pool.query("DELETE FROM versions WHERE site = 'testsite' AND document_key = $1", [url]);
+  await pool.query("DELETE FROM pages_raw WHERE url = $1", [url]);
 }
 
 async function control(route: string, params: Record<string, string>): Promise<void> {
@@ -117,6 +133,53 @@ describe.skipIf(!available)("versioning end to end (crawlOne, test site, Postgre
     expect((await versions(urls[3]!)).map((v) => v.version)).toEqual([1]);
 
     expect(second).toMatchObject({ newVersions: 1, unchanged: 2, notModified: 1, removed: 1 });
+  });
+
+  it("a full crawl (ADR-018) downloads an unchanged page again, 200 not 304, and adds no version", async () => {
+    const path = `/scenario/doc/${randomUUID().slice(0, 8)}-full`;
+    const url = `${server.url}${path}`;
+    await crawl([url]); // the first visit: 200, version 1
+    const incremental = await crawl([url]); // the saved ETag goes back: 304, nothing downloaded
+    const full = await crawl([url], "full"); // no ETag sent: the whole page again
+
+    expect(answers(path)).toEqual([200, 304, 200]);
+    expect(incremental).toMatchObject({ notModified: 1, saved: 0, newVersions: 0, unchanged: 1 });
+    // Downloaded and saved again, but its cleaned content has the same hash: no new version (ADR-008).
+    expect(full).toMatchObject({ notModified: 0, saved: 1, newVersions: 0, unchanged: 1 });
+    expect((await versions(url)).map((v) => v.version)).toEqual([1]);
+  });
+
+  it("a copy of a real AUB page: a deadline changed, then a paragraph added, makes versions 2 and 3, each with its table and links", async () => {
+    const path = `/copies/aub-admissions/${randomUUID().slice(0, 8)}`;
+    const url = `${server.url}${path}`;
+    // Deleted afterwards: a leftover three-version copy would compete with the
+    // real one (npm run prove:aub-copy) for the export's several-versions.json.
+    onTestFinished(() => forget(url));
+    await crawl([url]);
+    await control("/__replace", { path, find: "<td>December 20, 2026</td>", with: "<td>January 10, 2027</td>" });
+    await crawl([url]);
+    await control("/__replace", { path, find: "</table><p><br>For more information about deadlines", with: "</table><p>An added paragraph.</p><p><br>For more information about deadlines" });
+    await crawl([url]);
+
+    expect(answers(path)).toEqual([200, 200, 200]); // each edit changed the ETag
+    expect((await versions(url)).map((v) => [v.version, v.removed])).toEqual([[1, false], [2, false], [3, false]]);
+    const { rows } = await pool.query<{ version: number; blocks: number; deadline: string; added: boolean; links: number }>(
+      `SELECT v.version,
+              (SELECT count(*)::int FROM blocks b WHERE b.version_id = v.id) AS blocks,
+              (SELECT b.table_rows[2][2] FROM blocks b WHERE b.version_id = v.id AND b.type = 'table' AND b.table_header[1] = 'For Regular Admission to:') AS deadline,
+              EXISTS (SELECT 1 FROM blocks b WHERE b.version_id = v.id AND b.text = 'An added paragraph.') AS added,
+              (SELECT count(*)::int FROM links l WHERE l.version_id = v.id) AS links
+         FROM versions v WHERE v.site = 'testsite' AND v.document_key = $1 ORDER BY v.version`,
+      [url],
+    );
+    expect(rows.map((r) => [r.version, r.deadline, r.added])).toEqual([
+      [1, "December 20, 2026", false],
+      [2, "January 10, 2027", false],
+      [3, "January 10, 2027", true],
+    ]);
+    expect(rows[2]!.blocks).toBe(rows[1]!.blocks + 1);
+    expect(new Set(rows.map((r) => r.links)).size).toBe(1);
+    expect(rows[0]!.links).toBeGreaterThan(10);
   });
 
   it("the cleaned document keeps the table as rows and columns, and every link, in scope or not", async () => {

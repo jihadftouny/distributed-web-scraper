@@ -3,3 +3,8 @@ dist/
 .env
 *.log
 docker/browser-cache/*.zip
+# The test harness (docs/testing.md): the throwaway stack's state (its generated
+# credentials, while it runs) and every layer's logs, screenshots and reports.
+.test-stack/
+test-results/
+playwright-report/

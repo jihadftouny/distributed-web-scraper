@@ -2,9 +2,16 @@ import type pg from "pg";
 
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
-import type { CleanDocument } from "./documents.js";
+import { searchBody, type CleanDocument } from "./documents.js";
 
 const log = createLogger("documents");
+
+/**
+ * The word rules full-text search uses (ADR-012: English, like every site we
+ * crawl). The save path and the search query must use the same rules, or a
+ * stemmed word saved one way is looked up another way.
+ */
+export const SEARCH_CONFIG = "english";
 
 export type SaveOutcome =
   /** The content differs from the latest version (or there was none): a new version row. */
@@ -79,11 +86,14 @@ export class PgDocumentStore implements DocumentStore {
         return { outcome: "unchanged", version: latest.version };
       }
       const version = (latest?.version ?? 0) + 1;
+      // The search vector (ADR-012) is built by Postgres in the same INSERT,
+      // so a version can never exist without its words, even for a moment.
       const { rows } = await client.query<{ id: string }>(
-        `INSERT INTO versions (site, document_key, version, url, title, content_hash, removed, course_code, crawled_at)
-         VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8)
+        `INSERT INTO versions (site, document_key, version, url, title, content_hash, removed, course_code, crawled_at, search_vector)
+         VALUES ($1, $2, $3, $4, $5, $6, false, $7, $8,
+                 setweight(to_tsvector($9::regconfig, $5), 'A') || setweight(to_tsvector($9::regconfig, $10), 'B'))
          RETURNING id`,
-        [doc.site, doc.documentKey, version, doc.url, doc.title, doc.contentHash, doc.courseCode, doc.crawledAt],
+        [doc.site, doc.documentKey, version, doc.url, doc.title, doc.contentHash, doc.courseCode, doc.crawledAt, SEARCH_CONFIG, searchBody(doc.blocks)],
       );
       const versionId = rows[0]!.id;
       await insertRows(

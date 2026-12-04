@@ -72,7 +72,7 @@ async function main(): Promise<void> {
   await fetch(`${serverUrl}/__reset`);
 
   async function crawl(label: string): Promise<void> {
-    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: all.length, maxDepth: 0, startedAt: new Date().toISOString() };
+    const crawl: CrawlInfo = { id: newCrawlId(), siteId: "testsite", maxPages: all.length, maxDepth: 0, mode: "incremental", startedAt: new Date().toISOString() };
     await saveCrawlInfo(redis, crawl);
     const frontier = new RedisFrontier(redis, queue, crawl);
     for (const page of all) await frontier.addIfNew(urlOf(page), 0);
