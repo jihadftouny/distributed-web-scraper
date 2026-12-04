@@ -13,19 +13,19 @@ Status: ✅ decided or measured · 🟡 to verify · ⬜ open (the step that set
 ## 1. Theme and the three sites
 
 ✅ **Theme: "How AI/CS is taught"**, in two classes of sites:
-- **The Lebanese class:** AUB (core), LAU (stretch extension, only after the core is done).
+- **The Lebanese class:** AUB. LAU is not in Phase 1: it is the first site to add next, then more Lebanese universities (report §6.7).
 - **The world-university class:** Stanford, Yale.
 
-**Why:** Jihad teaches AI and writes AI curricula (AUB, Microsoft, G42, ZAKA, IOAI Team Lebanon). A dataset of how AI/CS is taught doubles as competitive intelligence for his own curriculum work. The two classes allow cross-site questions in Phase 2 that a single class can't ask ("what AI diplomas exist in Lebanon vs abroad", "how do syllabi differ between a Lebanese and a world university"). He teaches at AUB, so he can check the extracted data against ground truth.
+**Why (his call, Dec 4, as the report says it):** he has long wanted one place where students can find the courses that fit them, across universities, and this project was the chance to start it. He also teaches AI and writes AI courses, so a dataset of how AI/CS is taught is useful for his own course work. The two classes allow cross-site questions in Phase 2 that a single class can't ask ("what AI diplomas exist in Lebanon vs abroad", "how do syllabi differ between a Lebanese and a world university").
 
 | Slot | Site | Brief's requirement | Status |
 |---|---|---|---|
 | A | AUB catalog (`www.aub.edu`, catalogue 2026-27) | Mostly static HTML | ✅ server-rendered pages with real catalog content; config `render: "static"` |
 | B | Stanford ExploreCourses (`explorecourses.stanford.edu`) | Content rendered by JavaScript | ✅ a search page first returns a reload script (796 bytes, zero results in the raw HTML); the courses exist only after it runs; config `render: "browser"` |
 | C | Yale catalog (`catalog.yale.edu`, CourseLeaf) | Pagination or infinite scroll, with 500+ pages | ✅ thousands of server-rendered course pages. Yale has **no pagination**: the 500+ pages are reached through sections and sub-pages. The instructor confirmed this counts (Nov 29): site C is about load on the queue and the workers. |
-| ext | LAU catalog | Extension site, Lebanese class | 🟡 robots.txt and terms checked when the extension starts |
+| next | LAU catalog | Not in Phase 1: the first site to add next (report §6.7) | robots.txt and terms checked when it is added |
 
-**How the sites were chosen (Nov 24):** five candidates were narrowed openly. USJ was dropped (French-language catalog: data Jihad can't check is data he shouldn't ship). LAU moved to a stretch extension, added at the end to show that "add a site = config + selectors" is true. courses.harvard.edu and OpenLearn failed verification and were replaced by Stanford and Yale (§7), which keep the two classes and sharpen them: Lebanese universities vs world universities.
+**How the sites were chosen (Nov 24):** five candidates were narrowed openly. USJ was dropped (French-language catalog: data Jihad can't check is data he shouldn't ship). LAU moved to a stretch extension, to be added at the end to show that "add a site = config + selectors" is true (Dec 4: not added in Phase 1; the first site to add next). courses.harvard.edu and OpenLearn failed verification and were replaced by Stanford and Yale (§7), which keep the two classes and sharpen them: Lebanese universities vs world universities.
 
 ✅ **Diplomas and certificates are not in Phase 1.** Bootcamp-only sites are tens of pages, so they can't fill slot C's 500+. A `credential_type` field (degree course, professional diploma, certificate, short course) and continuing-education pages were planned (Nov 24) and not built: no such column or crawl exists.
 
