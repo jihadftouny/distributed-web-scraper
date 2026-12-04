@@ -86,7 +86,7 @@ describe("renderReadme", () => {
   });
 
   it("says the Stanford file has no instructors' names, why, and that contentHash is the stored document's", () => {
-    const redacted = { documents: 2, blocksDropped: 2, blocksChanged: 2, linksDropped: 3 };
+    const redacted = { namesKnown: 2, documents: 2, blocksDropped: 2, blocksChanged: 2, linksDropped: 3, namesReplaced: 1, emailsRemoved: 1 };
     const text = renderReadme({ date: "2026-12-04", command: "npm run export", sites: [site("aub", 150), { ...site("stanford", 107), redacted }], versions: null });
     expect(text).toContain("Instructors' names are removed from `stanford.jsonl` at export");
     expect(text).toContain("because Stanford's terms restrict republishing");

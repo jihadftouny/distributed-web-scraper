@@ -8,7 +8,7 @@ Made on 2026-12-04 with `npm run export`, from the database the crawls filled. 9
 | stanford | `stanford.jsonl` | 107 | 653 | 0 | 208 | 0.3 MB |
 | yale | `yale.jsonl` | 598 | 20152 | 112 | 44836 | 11.3 MB |
 
-Instructors' names are removed from `stanford.jsonl` at export (the "Instructors:" paragraphs, the names in each schedule line and the links to instructor pages), because Stanford's terms restrict republishing. `contentHash` is still the hash of the stored document, so it won't match the redacted text.
+Instructors' names are removed from `stanford.jsonl` at export (the "Instructors:" paragraphs, the names in each schedule line, the links to instructor pages, and names and email addresses in descriptions and notes), because Stanford's terms restrict republishing. `contentHash` is still the hash of the stored document, so it won't match the redacted text.
 
 ## One line, one document
 
