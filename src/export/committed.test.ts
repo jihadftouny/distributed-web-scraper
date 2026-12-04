@@ -64,6 +64,16 @@ describe("the committed sample export (export/): the brief's deliverable", () =>
     for (const doc of readSite("stanford")) expect(doc.courseCode, doc.url).toMatch(/^[A-Z&]+ \d+[A-Z]*$/);
   });
 
+  it("Stanford: no instructor's name (Stanford's terms restrict republishing; src/export/redact.ts)", () => {
+    for (const doc of readSite("stanford")) {
+      for (const block of doc.blocks) {
+        expect(block.text, doc.documentKey).not.toMatch(/Instructors:/);
+        expect(block.text, doc.documentKey).not.toMatch(/\((PI|TA|SI)\)/);
+      }
+      for (const link of doc.links) expect(link.targetUrl, doc.documentKey).not.toMatch(/\/instructor\//);
+    }
+  });
+
   it("the extra content type: tables kept as rows and columns (AUB and Yale)", () => {
     for (const site of ["aub", "yale"]) {
       const tables = readSite(site).flatMap((d) => d.blocks.filter((b) => b.type === "table"));

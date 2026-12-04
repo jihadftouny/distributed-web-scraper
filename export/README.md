@@ -1,12 +1,14 @@
 # Sample data export
 
-Made on 2026-12-03 with `npm run export`, from the database the crawls filled. 905 cleaned documents in all.
+Made on 2026-12-04 with `npm run export`, from the database the crawls filled. 905 cleaned documents in all.
 
 | Site | File | Documents | Blocks | Tables | Links | Size |
 |---|---|---|---|---|---|---|
 | aub | `aub.jsonl` | 200 | 4863 | 437 | 32187 | 4.9 MB |
-| stanford | `stanford.jsonl` | 107 | 757 | 0 | 523 | 0.4 MB |
+| stanford | `stanford.jsonl` | 107 | 653 | 0 | 208 | 0.3 MB |
 | yale | `yale.jsonl` | 598 | 20152 | 112 | 44836 | 11.3 MB |
+
+Instructors' names are removed from `stanford.jsonl` at export (the "Instructors:" paragraphs, the names in each schedule line and the links to instructor pages), because Stanford's terms restrict republishing. `contentHash` is still the hash of the stored document, so it won't match the redacted text.
 
 ## One line, one document
 

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { encodeDocumentId } from "../api/documentId.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
+import { redactInstructorNames, SITES_WITHOUT_INSTRUCTOR_NAMES } from "./redact.js";
 
 const log = createLogger("export");
 
@@ -18,6 +19,9 @@ const log = createLogger("export");
  * - `several-versions.json`: one document with every version, oldest first:
  *   the one with the most real content changes (pickMultiVersionDocument).
  * - `README.md`: what is in the folder, the counts, the date, the command.
+ *
+ * Stanford's documents leave out their instructors' names (redact.ts):
+ * Stanford's terms restrict republishing. The database keeps them.
  *
  * Read-only: the workers are the only writers.
  */
@@ -149,6 +153,30 @@ export interface SiteExport {
   tables: number;
   links: number;
   bytes: number;
+  /** Instructors' names left out (redact.ts); only for SITES_WITHOUT_INSTRUCTOR_NAMES. */
+  redacted?: RedactionTotals;
+}
+
+export interface RedactionTotals {
+  /** Documents that lost a block, names or a link. */
+  documents: number;
+  blocksDropped: number;
+  blocksChanged: number;
+  linksDropped: number;
+}
+
+/** A document without its instructors' names, added to the run's totals. */
+function withoutInstructorNames(doc: ExportDocument, totals: RedactionTotals): ExportDocument {
+  const r = redactInstructorNames(doc);
+  if (r.blocksDropped + r.blocksChanged + r.linksDropped > 0) totals.documents++;
+  totals.blocksDropped += r.blocksDropped;
+  totals.blocksChanged += r.blocksChanged;
+  totals.linksDropped += r.linksDropped;
+  return r.document;
+}
+
+function noRedaction(): RedactionTotals {
+  return { documents: 0, blocksDropped: 0, blocksChanged: 0, linksDropped: 0 };
 }
 
 /**
@@ -171,9 +199,12 @@ export async function exportSite(pool: Pool, site: string, outDir: string, limit
 
   const lines: string[] = [];
   const summary: SiteExport = { site, file: `${site}.jsonl`, documents: 0, removed: latest.length - current.length, withSeveralVersions: 0, blocks: 0, tables: 0, links: 0, bytes: 0 };
+  const redacted = SITES_WITHOUT_INSTRUCTOR_NAMES.has(site) ? noRedaction() : undefined;
+  if (redacted) log.info("instructors' names will be left out (Stanford's terms restrict republishing)", { site });
   for (let start = 0; start < kept.length; start += BATCH) {
     const batch = kept.slice(start, start + BATCH);
-    for (const doc of await withContent(pool, batch)) {
+    for (const stored of await withContent(pool, batch)) {
+      const doc = redacted ? withoutInstructorNames(stored, redacted) : stored;
       lines.push(JSON.stringify(doc));
       summary.documents++;
       summary.blocks += doc.blocks.length;
@@ -183,6 +214,10 @@ export async function exportSite(pool: Pool, site: string, outDir: string, limit
     log.debug("batch written", { site, from: start, to: start + batch.length });
   }
   summary.withSeveralVersions = kept.filter((r) => r.versions > 1).length;
+  if (redacted) {
+    summary.redacted = redacted;
+    log.info("instructors' names left out", { site, ...redacted });
+  }
   const path = join(outDir, summary.file);
   await writeFile(path, lines.length > 0 ? `${lines.join("\n")}\n` : "", "utf8");
   summary.bytes = (await stat(path)).size;
@@ -269,8 +304,11 @@ export async function readVersions(pool: Pool, site: string, documentKey: string
 
 /** One document with every version, oldest first, as pretty-printed JSON. */
 export async function exportVersions(pool: Pool, site: string, documentKey: string, outDir: string): Promise<VersionsExport> {
-  const versions = await readVersions(pool, site, documentKey);
-  if (versions.length === 0) throw new Error(`No document "${documentKey}" on site "${site}".`);
+  const stored = await readVersions(pool, site, documentKey);
+  if (stored.length === 0) throw new Error(`No document "${documentKey}" on site "${site}".`);
+  const redacted = SITES_WITHOUT_INSTRUCTOR_NAMES.has(site) ? noRedaction() : undefined;
+  const versions = redacted ? stored.map((v) => withoutInstructorNames(v, redacted)) : stored;
+  if (redacted) log.info("instructors' names left out of the versions", { site, documentKey, ...redacted });
   const result: VersionsExport = { site, documentKey, id: encodeDocumentId(site, documentKey), file: "several-versions.json", versions };
   await writeFile(join(outDir, result.file), `${JSON.stringify({ id: result.id, site, documentKey, versions }, null, 2)}\n`, "utf8");
   log.info("versions exported", { site, documentKey, versions: versions.length, file: result.file });
@@ -304,6 +342,13 @@ export function renderReadme(input: ReadmeInput): string {
   if (input.limit !== undefined) lines.push(`Each site is cut to its first ${input.limit} documents in key order, to keep the export small.`, "");
   const removed = input.sites.filter((s) => s.removed > 0);
   if (removed.length > 0) lines.push(`Left out: documents whose latest version marks them removed (${removed.map((s) => `${s.site}: ${s.removed}`).join(", ")}).`, "");
+  const redacted = input.sites.filter((s) => s.redacted);
+  if (redacted.length > 0) {
+    lines.push(
+      `Instructors' names are removed from ${redacted.map((s) => `\`${s.file}\``).join(", ")} at export (the "Instructors:" paragraphs, the names in each schedule line and the links to instructor pages), because Stanford's terms restrict republishing. \`contentHash\` is still the hash of the stored document, so it won't match the redacted text.`,
+      "",
+    );
+  }
 
   lines.push(
     "## One line, one document",
