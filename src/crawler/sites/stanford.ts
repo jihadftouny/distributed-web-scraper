@@ -8,9 +8,14 @@ import type { SiteConfig } from "../types.js";
  * - No robots.txt (404), which means every path is allowed by convention.
  * - Login and profile pages are never followed (the brief bans anything behind
  *   a login); /browse only lists older academic years; /about isn't catalog data.
- * - The server is very slow: about 70 s to the first byte, about 140 s for one
- *   rendered search page (measured Nov 27). Hence the long timeout and the
- *   gentler 2 s gap between requests.
+ * - The server is slow, and how slow varies: on Nov 27 a search page took
+ *   from about 25 s to about 140 s (about 70 s to the first byte at worst);
+ *   in the full crawl of Dec 2 a rendered results page took 5 to 108 s
+ *   (median 52 s) with up to about 15 in flight. Hence the long timeout and
+ *   the gentler 2 s gap between requests.
+ * - Under load it sends searches to its login page (302 to /login, Dec 2):
+ *   the redirect check refuses that hop, so such a page is kept empty, with
+ *   no courses (docs/report-notes.md §7).
  */
 export const stanford: SiteConfig = {
   id: "stanford",

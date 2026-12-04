@@ -105,8 +105,8 @@ async function main(): Promise<void> {
       SCENARIOS.map(async (s) => {
         const crawlId = newCrawlId();
         const url = `${siteUrl}${s.path}`;
-        await saveCrawlInfo(redis, { id: crawlId, siteId: "testsite", maxPages: 1, maxDepth: 0, startedAt: new Date().toISOString() });
-        await new RedisFrontier(redis, queue, { id: crawlId, siteId: "testsite", maxPages: 1, maxDepth: 0, startedAt: "" }).addIfNew(url, 0);
+        await saveCrawlInfo(redis, { id: crawlId, siteId: "testsite", maxPages: 1, maxDepth: 0, mode: "incremental", startedAt: new Date().toISOString() });
+        await new RedisFrontier(redis, queue, { id: crawlId, siteId: "testsite", maxPages: 1, maxDepth: 0, mode: "incremental", startedAt: "" }).addIfNew(url, 0);
         log.info("scenario queued", { scenario: s.name, url, crawlId });
         return { s, crawlId, url };
       }),

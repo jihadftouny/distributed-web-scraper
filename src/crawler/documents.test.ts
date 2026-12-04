@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { Block } from "./clean.js";
-import { buildDocuments, contentHash, type CleanDocument } from "./documents.js";
+import { buildDocuments, contentHash, searchBody, type CleanDocument } from "./documents.js";
 import { validateDocument } from "./documentSchema.js";
 import { parsePage } from "./parse.js";
 import { aub } from "./sites/aub.js";
@@ -123,6 +123,21 @@ describe("contentHash: the cleaned content decides, not the raw HTML (ADR-008)",
     const asParagraph: Block[] = [{ type: "paragraph", text: "Fees" }];
     expect(contentHash("T", asHeading)).not.toBe(contentHash("T", asParagraph));
     expect(contentHash("T", asHeading)).toBe(contentHash("T", [{ type: "heading", level: 2, text: "Fees" }]));
+  });
+});
+
+describe("searchBody: the text full-text search reads (ADR-012)", () => {
+  it("every block's text in page order, one block per line; a table's rows included", () => {
+    const blocks: Block[] = [
+      { type: "heading", level: 1, text: "Machine Learning" },
+      { type: "paragraph", text: "Supervised and unsupervised methods." },
+      { type: "table", text: "Course | Credits\nCMPS 261 | 3", header: ["Course", "Credits"], rows: [["CMPS 261", "3"]] },
+    ];
+    expect(searchBody(blocks)).toBe("Machine Learning\nSupervised and unsupervised methods.\nCourse | Credits\nCMPS 261 | 3");
+  });
+
+  it("no blocks, no text", () => {
+    expect(searchBody([])).toBe("");
   });
 });
 

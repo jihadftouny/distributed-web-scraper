@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 490" width="960" height="490" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+<title id="t">Crawling the same 601 test-site pages with 1, 2 and 4 workers</title>
+<desc id="d">configured limit (200 ms), 1 worker(s): 137.9 s, 261 pages per minute (mean of 2 run(s)); configured limit (200 ms), 2 worker(s): 124.4 s, 290 pages per minute (mean of 2 run(s)); configured limit (200 ms), 4 worker(s): 123.4 s, 292 pages per minute (mean of 2 run(s)); loose limit (20 ms), 1 worker(s): 137.4 s, 263 pages per minute (mean of 2 run(s)); loose limit (20 ms), 2 worker(s): 69.2 s, 521 pages per minute (mean of 2 run(s)); loose limit (20 ms), 4 worker(s): 35.7 s, 1010 pages per minute (mean of 2 run(s))</desc>
+<style>
+  .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .cap{stroke:#666666}
+  .s1{stroke:#257de0} .f1{fill:#257de0} .s2{stroke:#f47230} .f2{fill:#f47230} .ring{stroke:#ffffff}
+  .num{font-variant-numeric:tabular-nums}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030} .axis{stroke:#474747} .cap{stroke:#9c9c9c}
+    .s1{stroke:#338ced} .f1{fill:#338ced} .s2{stroke:#e76624} .f2{fill:#e76624} .ring{stroke:#191919}
+  }
+</style>
+<rect class="bg" x="0" y="0" width="960" height="490" rx="8"/>
+<text class="ink" x="24" y="34" font-size="18" font-weight="600">Crawling the same 601 test-site pages with 1, 2 and 4 workers</text>
+<text class="ink2" x="24" y="56" font-size="13">Every page answers after 900 ms. Dots are single runs, lines join their means. Measured 2026-12-03.</text>
+<line class="s1" x1="24" y1="84" x2="52" y2="84" stroke-width="2" stroke-linecap="round"/>
+<circle class="f1 ring" cx="38.0" cy="84.0" r="5" stroke-width="2"/>
+<text class="ink2" x="62" y="88" font-size="13">Rate limit as configured: 1 request every 200 ms (ceiling 300 pages/min)</text>
+<line class="s2" x1="24" y1="106" x2="52" y2="106" stroke-width="2" stroke-linecap="round"/>
+<rect class="f2 ring" x="33.0" y="101.0" width="10" height="10" rx="2" stroke-width="2"/>
+<text class="ink2" x="62" y="110" font-size="13">Looser limit, test site only: 1 request every 20 ms (ceiling 3,000 pages/min)</text>
+<text class="ink" x="74" y="142" font-size="14" font-weight="600">Pages per minute (higher is faster)</text>
+<line class="grid" x1="74" y1="420.0" x2="454" y2="420.0" stroke-width="1"/>
+<text class="ink2 num" x="66" y="424.0" font-size="12" text-anchor="end">0</text>
+<line class="grid" x1="74" y1="355.0" x2="454" y2="355.0" stroke-width="1"/>
+<text class="ink2 num" x="66" y="359.0" font-size="12" text-anchor="end">500</text>
+<line class="grid" x1="74" y1="290.0" x2="454" y2="290.0" stroke-width="1"/>
+<text class="ink2 num" x="66" y="294.0" font-size="12" text-anchor="end">1,000</text>
+<line class="grid" x1="74" y1="225.0" x2="454" y2="225.0" stroke-width="1"/>
+<text class="ink2 num" x="66" y="229.0" font-size="12" text-anchor="end">1,500</text>
+<line class="grid" x1="74" y1="160.0" x2="454" y2="160.0" stroke-width="1"/>
+<text class="ink2 num" x="66" y="164.0" font-size="12" text-anchor="end">2,000</text>
+<line class="axis" x1="74" y1="420" x2="454" y2="420" stroke-width="1"/>
+<text class="ink2 num" x="102.0" y="440" font-size="12" text-anchor="middle">1</text>
+<text class="ink2 num" x="210.0" y="440" font-size="12" text-anchor="middle">2</text>
+<text class="ink2 num" x="426.0" y="440" font-size="12" text-anchor="middle">4</text>
+<text class="ink2" x="264" y="462" font-size="12" text-anchor="middle">workers (each runs 4 jobs at once)</text>
+<line class="cap" x1="74" y1="381.0" x2="454" y2="381.0" stroke-width="1" stroke-dasharray="5 4"/>
+<text class="ink2" x="80" y="375.0" font-size="12">ceiling of the configured limit: 300 pages/min</text>
+<polyline class="s1" points="102.0,386.0 210.0,382.3 426.0,382.0" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<g><circle class="f1 ring" cx="102.0" cy="386.0" r="5" stroke-width="2"/><title>1 worker(s), configured limit (200 ms), pass 1: 137.9 s, 262 pages/min</title></g>
+<g><circle class="f1 ring" cx="210.0" cy="382.3" r="5" stroke-width="2"/><title>2 worker(s), configured limit (200 ms), pass 1: 124.3 s, 290 pages/min</title></g>
+<g><circle class="f1 ring" cx="426.0" cy="382.0" r="5" stroke-width="2"/><title>4 worker(s), configured limit (200 ms), pass 1: 123.4 s, 292 pages/min</title></g>
+<g><circle class="f1 ring" cx="102.0" cy="386.0" r="5" stroke-width="2"/><title>1 worker(s), configured limit (200 ms), pass 2: 137.9 s, 261 pages/min</title></g>
+<g><circle class="f1 ring" cx="210.0" cy="382.3" r="5" stroke-width="2"/><title>2 worker(s), configured limit (200 ms), pass 2: 124.4 s, 290 pages/min</title></g>
+<g><circle class="f1 ring" cx="426.0" cy="382.0" r="5" stroke-width="2"/><title>4 worker(s), configured limit (200 ms), pass 2: 123.4 s, 292 pages/min</title></g>
+<text class="ink num" x="414.0" y="402.0" font-size="12" font-weight="600" text-anchor="end">292/min</text>
+<polyline class="s2" points="102.0,385.9 210.0,352.3 426.0,288.7" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<g><rect class="f2 ring" x="97.0" y="380.9" width="10" height="10" rx="2" stroke-width="2"/><title>1 worker(s), looser limit (20 ms), pass 1: 137.5 s, 262 pages/min</title></g>
+<g><rect class="f2 ring" x="205.0" y="347.2" width="10" height="10" rx="2" stroke-width="2"/><title>2 worker(s), looser limit (20 ms), pass 1: 69.2 s, 521 pages/min</title></g>
+<g><rect class="f2 ring" x="421.0" y="283.6" width="10" height="10" rx="2" stroke-width="2"/><title>4 worker(s), looser limit (20 ms), pass 1: 35.7 s, 1011 pages/min</title></g>
+<g><rect class="f2 ring" x="97.0" y="380.8" width="10" height="10" rx="2" stroke-width="2"/><title>1 worker(s), looser limit (20 ms), pass 2: 137.3 s, 263 pages/min</title></g>
+<g><rect class="f2 ring" x="205.0" y="347.3" width="10" height="10" rx="2" stroke-width="2"/><title>2 worker(s), looser limit (20 ms), pass 2: 69.3 s, 521 pages/min</title></g>
+<g><rect class="f2 ring" x="421.0" y="283.9" width="10" height="10" rx="2" stroke-width="2"/><title>4 worker(s), looser limit (20 ms), pass 2: 35.8 s, 1009 pages/min</title></g>
+<text class="ink num" x="414.0" y="276.7" font-size="12" font-weight="600" text-anchor="end">1,010/min</text>
+<text class="ink" x="548" y="142" font-size="14" font-weight="600">Wall time in seconds (lower is faster)</text>
+<line class="grid" x1="548" y1="420.0" x2="928" y2="420.0" stroke-width="1"/>
+<text class="ink2 num" x="540" y="424.0" font-size="12" text-anchor="end">0</text>
+<line class="grid" x1="548" y1="355.0" x2="928" y2="355.0" stroke-width="1"/>
+<text class="ink2 num" x="540" y="359.0" font-size="12" text-anchor="end">50</text>
+<line class="grid" x1="548" y1="290.0" x2="928" y2="290.0" stroke-width="1"/>
+<text class="ink2 num" x="540" y="294.0" font-size="12" text-anchor="end">100</text>
+<line class="grid" x1="548" y1="225.0" x2="928" y2="225.0" stroke-width="1"/>
+<text class="ink2 num" x="540" y="229.0" font-size="12" text-anchor="end">150</text>
+<line class="grid" x1="548" y1="160.0" x2="928" y2="160.0" stroke-width="1"/>
+<text class="ink2 num" x="540" y="164.0" font-size="12" text-anchor="end">200</text>
+<line class="axis" x1="548" y1="420" x2="928" y2="420" stroke-width="1"/>
+<text class="ink2 num" x="576.0" y="440" font-size="12" text-anchor="middle">1</text>
+<text class="ink2 num" x="684.0" y="440" font-size="12" text-anchor="middle">2</text>
+<text class="ink2 num" x="900.0" y="440" font-size="12" text-anchor="middle">4</text>
+<text class="ink2" x="738" y="462" font-size="12" text-anchor="middle">workers (each runs 4 jobs at once)</text>
+<polyline class="s1" points="576.0,240.7 684.0,258.3 900.0,259.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<g><circle class="f1 ring" cx="576.0" cy="240.8" r="5" stroke-width="2"/><title>1 worker(s), configured limit (200 ms), pass 1: 137.9 s, 262 pages/min</title></g>
+<g><circle class="f1 ring" cx="684.0" cy="258.4" r="5" stroke-width="2"/><title>2 worker(s), configured limit (200 ms), pass 1: 124.3 s, 290 pages/min</title></g>
+<g><circle class="f1 ring" cx="900.0" cy="259.6" r="5" stroke-width="2"/><title>4 worker(s), configured limit (200 ms), pass 1: 123.4 s, 292 pages/min</title></g>
+<g><circle class="f1 ring" cx="576.0" cy="240.7" r="5" stroke-width="2"/><title>1 worker(s), configured limit (200 ms), pass 2: 137.9 s, 261 pages/min</title></g>
+<g><circle class="f1 ring" cx="684.0" cy="258.2" r="5" stroke-width="2"/><title>2 worker(s), configured limit (200 ms), pass 2: 124.4 s, 290 pages/min</title></g>
+<g><circle class="f1 ring" cx="900.0" cy="259.6" r="5" stroke-width="2"/><title>4 worker(s), configured limit (200 ms), pass 2: 123.4 s, 292 pages/min</title></g>
+<text class="ink num" x="888.0" y="247.6" font-size="12" font-weight="600" text-anchor="end">123 s</text>
+<polyline class="s2" points="576.0,241.4 684.0,330.0 900.0,373.6" fill="none" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<g><rect class="f2 ring" x="571.0" y="236.3" width="10" height="10" rx="2" stroke-width="2"/><title>1 worker(s), looser limit (20 ms), pass 1: 137.5 s, 262 pages/min</title></g>
+<g><rect class="f2 ring" x="679.0" y="325.1" width="10" height="10" rx="2" stroke-width="2"/><title>2 worker(s), looser limit (20 ms), pass 1: 69.2 s, 521 pages/min</title></g>
+<g><rect class="f2 ring" x="895.0" y="368.6" width="10" height="10" rx="2" stroke-width="2"/><title>4 worker(s), looser limit (20 ms), pass 1: 35.7 s, 1011 pages/min</title></g>
+<g><rect class="f2 ring" x="571.0" y="236.6" width="10" height="10" rx="2" stroke-width="2"/><title>1 worker(s), looser limit (20 ms), pass 2: 137.3 s, 263 pages/min</title></g>
+<g><rect class="f2 ring" x="679.0" y="325.0" width="10" height="10" rx="2" stroke-width="2"/><title>2 worker(s), looser limit (20 ms), pass 2: 69.3 s, 521 pages/min</title></g>
+<g><rect class="f2 ring" x="895.0" y="368.5" width="10" height="10" rx="2" stroke-width="2"/><title>4 worker(s), looser limit (20 ms), pass 2: 35.8 s, 1009 pages/min</title></g>
+<text class="ink num" x="888.0" y="393.6" font-size="12" font-weight="600" text-anchor="end">35.7 s</text>
+</svg>

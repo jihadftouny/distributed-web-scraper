@@ -8,7 +8,8 @@ import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
 
 /**
- * The dead-letter queue from the command line (the API gets the same in M6).
+ * The dead-letter queue from the command line (the API's GET /dlq and
+ * POST /dlq/:id/retry call the same two functions).
  *
  *   npm run dlq -- list [--crawl <id>]
  *   npm run dlq -- retry <jobId>
@@ -41,7 +42,7 @@ async function main(): Promise<void> {
       const ids = values.all ? (await listDeadLetters(queue, values.crawl)).map((l) => l.jobId) : jobId ? [jobId] : [];
       if (ids.length === 0) throw new Error(`Nothing to retry.\n${USAGE}`);
       let retried = 0;
-      for (const id of ids) if (await retryDeadLetter(queue, redis, id)) retried++;
+      for (const id of ids) if ((await retryDeadLetter(queue, redis, id)).outcome === "retried") retried++;
       console.log(`Sent ${retried} of ${ids.length} job(s) back to the queue.`);
       return;
     }

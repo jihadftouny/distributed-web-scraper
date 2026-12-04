@@ -13,6 +13,7 @@ x-app-env: &app-env
   TEST_SITE_TIMEOUT_MS: ${TEST_SITE_TIMEOUT_MS:-5000}
 
 services:
+  # The API (Express): logins, the endpoints, Swagger at /docs.
   api:
     build:
       context: .
@@ -20,6 +21,15 @@ services:
     command: node dist/api/index.js
     ports:
       - "${PORT:-3000}:3000"
+    # The logins' secret and passwords (ADR-013, ADR-019): .env.example lists
+    # them empty, so with no .env the api makes its own at start-up and prints
+    # the passwords once in its log (docker compose logs api). Your .env, if
+    # you made one, wins (`required: false`: a clean checkout has none).
+    # `environment` below wins over both, so the addresses stay the compose ones.
+    env_file:
+      - path: .env.example
+      - path: .env
+        required: false
     environment:
       <<: *app-env
       PORT: 3000
@@ -28,6 +38,29 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Healthy once /health answers 200 (Postgres and Redis reachable). The ui
+    # waits for it. The image has no curl, so Node itself asks.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  # The web UI (ADR-017): nginx serves the built React app and forwards /api/*
+  # to the api with /api stripped, so the browser sees one address
+  # (http://localhost:8080) and the login cookie goes with every call.
+  ui:
+    build:
+      context: ./ui
+    ports:
+      - "${UI_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+        # nginx looks up the api's address once, when it starts: when the api
+        # container is recreated, restart the ui with it.
+        restart: true
 
   # Stateless crawl workers: scale with `docker compose up -d --scale worker=4`.
   worker:

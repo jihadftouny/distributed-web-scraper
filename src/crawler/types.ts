@@ -1,9 +1,22 @@
 /**
- * The shapes shared by the crawler modules. No logic lives here.
+ * The shapes shared by the crawler modules (and a few constants that go with
+ * them). No logic lives here.
  */
 
 /** How a site's pages are downloaded: a plain HTTP request, or a headless browser that runs the page's JavaScript. */
 export type RenderMode = "static" | "browser";
+
+/**
+ * How a crawl treats pages it already has (ADR-018).
+ * - incremental (the default): send back the saved ETag and Last-Modified, so
+ *   an unchanged page can answer 304 and isn't downloaded again.
+ * - full: send neither, so every page is downloaded again.
+ * Either way the hash of the cleaned content decides whether a document gets
+ * a new version (ADR-008), so a full crawl makes no false versions.
+ */
+export const CRAWL_MODES = ["incremental", "full"] as const;
+export type CrawlMode = (typeof CRAWL_MODES)[number];
+export const DEFAULT_CRAWL_MODE: CrawlMode = "incremental";
 
 /**
  * Everything that differs between sites, as data. One crawler reads one of

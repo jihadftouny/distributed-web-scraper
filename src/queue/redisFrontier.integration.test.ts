@@ -4,6 +4,7 @@ import { Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { deleteCrawlKeys } from "../../test/support/cleanup.js";
 import { REDIS_URL, redisAvailable } from "../../test/support/services.js";
 import { crawlKeys, jobIdFor, type CrawlInfo, type CrawlJobData } from "./crawlQueue.js";
 import { RedisFrontier } from "./redisFrontier.js";
@@ -15,6 +16,7 @@ import { RedisFrontier } from "./redisFrontier.js";
 const available = await redisAvailable();
 const connections: Redis[] = [];
 const queues: Queue<CrawlJobData>[] = [];
+const crawlIds: string[] = [];
 
 function connection(): Redis {
   const redis = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
@@ -23,9 +25,10 @@ function connection(): Redis {
 }
 
 function setup(maxPages = 10): { crawl: CrawlInfo; queue: Queue<CrawlJobData>; frontier: (recovering?: boolean) => RedisFrontier } {
-  const crawl: CrawlInfo = { id: `t${randomUUID().slice(0, 8)}`, siteId: "testsite", maxPages, maxDepth: 2, startedAt: new Date().toISOString() };
+  const crawl: CrawlInfo = { id: `t${randomUUID().slice(0, 8)}`, siteId: "testsite", maxPages, maxDepth: 2, mode: "incremental", startedAt: new Date().toISOString() };
   const queue = new Queue<CrawlJobData>(`test-frontier-${crawl.id}`, { connection: connection() });
   queues.push(queue);
+  crawlIds.push(crawl.id);
   return { crawl, queue, frontier: (recovering = false) => new RedisFrontier(connection(), queue, crawl, { recovering }) };
 }
 
@@ -34,6 +37,8 @@ afterAll(async () => {
     await q.obliterate({ force: true });
     await q.close();
   }
+  // The crawls' seen-sets and counters (the queues above held only their jobs).
+  if (connections[0]) for (const id of crawlIds) await deleteCrawlKeys(connections[0], id, "testsite");
   for (const c of connections) c.disconnect();
 });
 
