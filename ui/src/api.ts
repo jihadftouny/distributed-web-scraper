@@ -130,7 +130,7 @@ export function query(params: Record<string, string | number | undefined>): stri
   return text ? `?${text}` : "";
 }
 
-// ---- the endpoints the UI calls (README's table) ----------------------------------
+// ---- the endpoints the UI calls (the table in docs/usage.md) ----------------------------------
 
 /** How many of a crawl's URLs a dashboard row lists. */
 export const CRAWL_URLS_SHOWN = 50;

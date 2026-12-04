@@ -6,14 +6,14 @@ import { REPO_ROOT } from "../stack/config.js";
 
 /**
  * The brief's behaviours, end to end, through the same prove:* commands the
- * README documents, each asserting the PASS line it prints and its exit code.
+ * usage docs (docs/usage.md) list, each asserting the PASS line it prints and its exit code.
  * They run against the throwaway stack: the global setup aimed this process's
  * environment at it (DATABASE_URL, REDIS_URL, TEST_SERVER_HOST_URL, and
  * COMPOSE_PROJECT_NAME/COMPOSE_FILE for the docker compose calls prove:kill
  * makes), and each command inherits it.
  *
  * Default sizes are small, so the layer stays fast; E2E_FULL=1
- * (npm run test:e2e:full) runs the sizes the README and the report quote.
+ * (npm run test:e2e:full) runs the sizes docs/usage.md and the report quote.
  * In order: rate (Redis only), versions, the AUB copy, failures, then the
  * kill (it recreates the test site and replaces a worker, so it goes last).
  */

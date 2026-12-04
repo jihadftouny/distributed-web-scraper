@@ -18,7 +18,7 @@ A layered regression harness: every change is checked by the same commands on a 
 | **integration** | `npm run test:integration` | real Postgres, Redis, BullMQ and Chromium: the document store and versioning, the queue, frontier and dead letters, the rate-limit bucket, `startCrawl`, every API route (supertest), the browser's redirect checks | Postgres on `localhost:5432` and Redis on `localhost:6379` (`docker compose up -d db redis`), Chromium (`npx playwright install --only-shell chromium`) | 79 | ~4.5 s (target 2 min) |
 | **smoke** | `npm run test:smoke` | the whole stack, alive and wired: `/health` (queue, workers), both logins, every endpoint in the OpenAPI document with no token, as viewer and as admin, `/docs`, the UI through nginx and `/api` forwarded, a 5-page crawl that finishes with done = admitted | Docker | 26 | ~2 s after the stack is up (target 2 min) |
 | **e2e** | `npm run test:e2e` | Playwright in Chromium through the UI (30 checks), and the brief's behaviours through the `prove:*` commands (5) | Docker, Chromium | 35 | ~75 s after the stack is up (target 5 min) |
-| e2e-full | `npm run test:e2e:full` | the same, with the proofs at the sizes the README and the report quote (opt-in) | Docker, Chromium | 35 | ~75 s after the stack is up |
+| e2e-full | `npm run test:e2e:full` | the same, with the proofs at the sizes `docs/usage.md` and the report quote (opt-in) | Docker, Chromium | 35 | ~75 s after the stack is up |
 | **verify** | `npm run verify` | all of the above except e2e-full, in that order, stopping at the first failure, with a summary table | all of the above | 387 | ~2.6 min, the stack's build and start (~60 s) included |
 
 The smoke and e2e layers start a **throwaway test stack** first (about a minute: the images are built from your working tree with Docker's cache) and take it down with its data at the end. `npm run verify` starts it once for both. The stack's start isn't counted in their targets.
@@ -97,7 +97,7 @@ The real data is the running stack's Postgres database `scraper` (the crawls, th
 No test crawls "everything". Every crawl in every layer is the local test site, a handful of pages (smoke 5, the e2e crawls 5 to 25, the kill proof 20), never a real site (the brief's rule: tests run on saved HTML, never live sites) and never the scaling benchmark (`npm run bench` stays a separate, manual command). The test stack makes the proofs quick through settings, not code paths of their own:
 - a **4 s job lock** with a stalled check every 1.5 s (`WORKER_LOCK_MS`, `WORKER_STALLED_CHECK_MS`; production keeps 30 s and 15 s), so a killed worker's jobs come back in about 6 s instead of about 50;
 - a **loose rate limit** on the test site (one request per 20 ms, `TEST_SITE_INTERVAL_MS`) and a 1.5 s test-site timeout (`TEST_SITE_TIMEOUT_MS`), so the timeout scenarios don't wait 5 s each;
-- smaller proof runs: `prove:kill --workers 2 --pages 20 --latency-ms 1200`, `prove:rate --requests 16 --gap-ms 200`. `npm run test:e2e:full` runs the README's sizes (4 workers, 60 pages, 24 requests; the kill's pages answer after 1.4 s rather than 1.5 s, under the test stack's 1.5 s test-site timeout).
+- smaller proof runs: `prove:kill --workers 2 --pages 20 --latency-ms 1200`, `prove:rate --requests 16 --gap-ms 200`. `npm run test:e2e:full` runs the sizes `docs/usage.md` quotes (4 workers, 60 pages, 24 requests; the kill's pages answer after 1.4 s rather than 1.5 s, under the test stack's 1.5 s test-site timeout).
 
 ## CI
 
