@@ -50,14 +50,12 @@ export function renderChart(allRuns: readonly BenchRun[], text: ChartText): stri
   out.push(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">`);
   out.push(`<title id="t">${esc(text.title)}</title>`);
   out.push(`<desc id="d">${esc(describe(summary))}</desc>`);
+  // The report's palette (Dec 4): navy #102A43, teal #0E7C7B, slate #52606D, mist #F0F4F8, hairline #D9E2EC.
+  // Light only, like the report it sits in: the configured limit (the real setting) in teal, the looser one in navy.
   out.push(`<style>
-  .bg{fill:#ffffff} .ink{fill:#191919} .ink2{fill:#666666} .grid{stroke:#e7e7e7} .axis{stroke:#c2c2c2} .cap{stroke:#666666}
-  .s1{stroke:#257de0} .f1{fill:#257de0} .s2{stroke:#f47230} .f2{fill:#f47230} .ring{stroke:#ffffff}
+  .bg{fill:#FFFFFF} .ink{fill:#102A43} .ink2{fill:#52606D} .grid{stroke:#D9E2EC} .axis{stroke:#52606D} .cap{stroke:#52606D}
+  .s1{stroke:#0E7C7B} .f1{fill:#0E7C7B} .s2{stroke:#102A43} .f2{fill:#102A43} .ring{stroke:#FFFFFF}
   .num{font-variant-numeric:tabular-nums}
-  @media (prefers-color-scheme: dark){
-    .bg{fill:#191919} .ink{fill:#efefef} .ink2{fill:#9c9c9c} .grid{stroke:#303030} .axis{stroke:#474747} .cap{stroke:#9c9c9c}
-    .s1{stroke:#338ced} .f1{fill:#338ced} .s2{stroke:#e76624} .f2{fill:#e76624} .ring{stroke:#191919}
-  }
 </style>`);
   out.push(`<rect class="bg" x="0" y="0" width="${WIDTH}" height="${HEIGHT}" rx="8"/>`);
   out.push(`<text class="ink" x="24" y="34" font-size="18" font-weight="600">${esc(text.title)}</text>`);

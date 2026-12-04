@@ -2,6 +2,8 @@
 
 A distributed, fault-tolerant web crawler that extracts, cleans, versions and serves course-catalog data through an authenticated API and a web UI. OnRamp "AI-Enhanced Senior Track" individual assignment, Phase 1.
 
+**The Phase 1 report:** [`docs/report/`](docs/report/): [PDF](docs/report/report.pdf) · [HTML](docs/report/report.html) · [Markdown](docs/report/report.md)
+
 **Theme: how AI/CS is taught** — two classes of sites:
 
 | Slot | Site | Why it's in |
@@ -9,7 +11,7 @@ A distributed, fault-tolerant web crawler that extracts, cleans, versions and se
 | A (static) | [AUB catalog](https://www.aub.edu/Registrar/catalogue2026-27/ug/Pages/default.aspx) | Server-rendered catalog pages |
 | B (JS-rendered) | [Stanford ExploreCourses](https://explorecourses.stanford.edu/) | Course search is a JS app |
 | C (500+ paginated) | [Yale catalog](https://catalog.yale.edu/) | CourseLeaf catalog, thousands of pages |
-| ext | LAU catalog | Extension site, added after the core |
+| next | LAU catalog | Not in Phase 1: the first site to add next (report §6.7) |
 
 Compliance is checked before any code is written: robots.txt and terms of service per site, a descriptive User-Agent with a contact address, per-domain rate limits shared across all workers. Details in `docs/report-notes.md` §7.
 
@@ -219,5 +221,6 @@ It drives the compose stack (`docker compose up -d` first, nothing else crawling
 - `test/`: the test harness: `support/` (the integration tests' services, guard and clean-up), `stack/` (the throwaway test stack and its guard), `smoke/`, `e2e/` (Playwright), `run.ts` (the layers and `verify`), `fixtures/` (saved real pages). `docker-compose.test.yml`: the test stack's override.
 - `docs/testing.md`: the test layers, how to run them, the requirement map, how to add a test.
 - `docs/decisions.md`: architecture decision records (one per main choice).
+- `docs/report/`: **the Phase 1 report**, in three formats with the same content: `report.pdf`, `report.html` (open it in a browser) and `report.md` (readable here on GitHub).
 - `docs/report-notes.md`: running notes the final report is assembled from.
 - `docs/benchmark/`: the scaling benchmark's runs (`runs.csv`) and chart (`scaling.svg`).

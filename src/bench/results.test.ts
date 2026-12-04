@@ -105,7 +105,7 @@ describe("the chart", () => {
     expect(niceTicks(250)).toEqual([0, 50, 100, 150, 200, 250]);
   });
 
-  it("draws one dot per measured run, the ceiling line, both modes, and no warm-up", () => {
+  it("draws one dot per measured run, the ceiling line, the report's palette, and no warm-up", () => {
     const runs = [run({ kind: "warmup", workers: 4 }), run({ workers: 1 }), run({ workers: 2 }), run({ workers: 4 }), run({ kind: "loose", intervalMs: 20, workers: 4 })];
     const svg = renderChart(runs, { title: "T & <x>", subtitle: "S" });
     expect(svg.startsWith("<svg")).toBe(true);
@@ -113,6 +113,9 @@ describe("the chart", () => {
     // 4 measured runs x 2 panels, each dot with its hover title
     expect(svg.match(/<g><(circle|rect)/g)).toHaveLength(8);
     expect(svg).toContain("ceiling of the configured limit: 300 pages/min");
-    expect(svg).toContain("prefers-color-scheme: dark");
+    // the report's palette, light only: the configured series in teal, the looser one in navy
+    expect(svg).toContain(".s1{stroke:#0E7C7B}");
+    expect(svg).toContain(".s2{stroke:#102A43}");
+    expect(svg).not.toContain("prefers-color-scheme");
   });
 });

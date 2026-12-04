@@ -4,7 +4,8 @@
 
 - Repository: https://github.com/jihadftouny/distributed-web-scraper (setup and scaling in `README.md`)
 - Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019)
-- Tests: `docs/testing.md` · Sample data export: `export/` · This report as a PDF: `docs/report.pdf`
+- Tests: `docs/testing.md` · Sample data export: `export/`
+- This report, in three formats in `docs/report/`: `report.pdf`, `report.html` (open it in a browser) and `report.md` (readable on GitHub)
 
 The diagrams are SVG files in `docs/diagrams/`; §6's chart is `docs/benchmark/scaling.svg`, drawn by `npm run bench`.
 
@@ -19,9 +20,8 @@ My theme is **how AI and computer science are taught**. The sites fall into two 
 - **A Lebanese university:** AUB.
 - **World universities:** Stanford and Yale.
 
-**Why this theme.** I teach AI and write AI courses. A dataset of how AI and CS are taught doubles as competitive intelligence for my own course work. Two classes of sites allow cross-site questions in Phase 2 that one class can't ask, such as "what AI diplomas exist in Lebanon versus abroad" or "how do syllabi differ between a Lebanese and a world university".
+**Why this theme.** I've long wanted to build one place where students can find the courses that fit them, across universities, and this project was the chance to start it. I also teach AI and write AI courses, so a dataset of how AI and computer science are taught is useful for my own course work. Two classes of sites allow cross-site questions in Phase 2 that one class can't ask, such as "what AI diplomas exist in Lebanon versus abroad" or "how do syllabi differ between a Lebanese and a world university".
 
-[JIHAD: add "I teach at AUB, so I can check the extracted data against ground truth" here only if it passes your claims file; otherwise delete this line.]
 
 | Slot | Site | The brief's requirement | How the site meets it |
 |---|---|---|---|
@@ -31,7 +31,7 @@ My theme is **how AI and computer science are taught**. The sites fall into two 
 
 **How I chose them (Nov 24).** I narrowed five candidates. I dropped USJ because its catalog is in French: data I can't check is data I shouldn't ship. I moved LAU to a stretch extension, to be added only after the core was done, to show that "add a site = config + selectors" is true. courses.harvard.edu and OpenLearn failed verification (§7). Stanford and Yale replaced them. They keep the two classes and sharpen them: Lebanese universities versus world universities.
 
-**LAU was not added.** The core came first, and Phase 1 has the three sites above. [JIHAD: confirm LAU stays out of Phase 1; then delete this marker.]
+**LAU was not added.** The core came first, and Phase 1 has the three sites above. It stays the first site to add next (§6.7).
 
 **Diplomas and certificates are not in Phase 1.** Bootcamp-only sites are tens of pages, so they couldn't fill slot C's 500+. I had planned a field for the kind of credential (degree course, professional diploma, certificate, short course) and continuing-education pages. Neither was built.
 
@@ -79,7 +79,7 @@ One `docker-compose.yml` starts every component, each in its own container.
 
 **Architecture diagram.** Solid arrows are the system's own traffic. Dashed arrows are the host's command-line tools and the local test site.
 
-![Architecture: ui, api, N stateless workers, redis, db and the test site, each in its own container, and the traffic between them](diagrams/architecture.svg)
+![Architecture: ui, api, N stateless workers, redis, db and the test site, each in its own container, and the traffic between them](../diagrams/architecture.svg)
 
 ### 2.2 The life of a URL, including retries
 
@@ -92,14 +92,14 @@ What the flowchart (below) doesn't show:
 - **Step 10, dead letters.** An admin sends a job back with `npm run dlq -- retry <jobId>` (or `--all`), `POST /dlq/:id/retry`, or the dashboard's Retry button. It keeps its job id and gets fresh attempts.
 - **Steps 11 and 12, the order.** The raw page is saved first, then its documents, then its links are queued, then the job function returns: that return is the ack. A crawl is finished when done plus failed reaches admitted.
 
-![The life of a URL: admission (steps 1 to 4), then the job on one worker (steps 5 to 12), with the retries and the dead-letter queue](diagrams/url-life.svg)
+![The life of a URL: admission (steps 1 to 4), then the job on one worker (steps 5 to 12), with the retries and the dead-letter queue](../diagrams/url-life.svg)
 
 
 ---
 
 ## 3. A worker crashes mid-job, and the job is recovered
 
-![Sequence: worker 1 is killed mid-job; its lock runs out; worker 2's stalled check puts the job back and runs it again](diagrams/worker-crash-sequence.svg)
+![Sequence: worker 1 is killed mid-job; its lock runs out; worker 2's stalled check puts the job back and runs it again](../diagrams/worker-crash-sequence.svg)
 
 - `docker kill` stops the worker at once, with no clean-up, like a real crash. Its jobs stay "active" in Redis.
 - The queue can't see a dead worker: **it sees a lock that wasn't renewed.** Within 15 s of the lock running out, another worker's stalled check puts the job back in the queue.
@@ -115,7 +115,7 @@ What the flowchart (below) doesn't show:
 
 ## 4. Data model, including versioning
 
-![The database: pages_raw, versions, blocks, links and rejections, with the foreign keys as arrows and the UNIQUE rules and indexes under each table](diagrams/data-model.svg)
+![The database: pages_raw, versions, blocks, links and rejections, with the foreign keys as arrows and the UNIQUE rules and indexes under each table](../diagrams/data-model.svg)
 
 - **`pages_raw`:** one row per normalized URL, with the HTML, status code and fetch time. The `url` is UNIQUE, so a second save updates the row instead of duplicating it (ADR-004).
 - **`versions`:** each row is the whole document at one moment. The document key is the page's URL, or for a Stanford course, its course code. UNIQUE (site, document key, version). Rows are only ever added; the latest version is the highest number. A version is joined to its raw page by URL; there is no foreign key between them.
@@ -158,7 +158,7 @@ What the flowchart (below) doesn't show:
 
 Crawl 3 found nothing changed, which is what a job that runs twice sees. It added no row anywhere.
 
-**The sample export** (`export/`, made Dec 3 with `npm run export`). One JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links): `aub.jsonl` 200 documents, `stanford.jsonl` 107, `yale.jsonl` 598, 905 in all. **The document with several versions** is in `several-versions.json`, with all 3 versions oldest first. It is a copy of AUB's undergraduate admissions page (saved Dec 2), served by the local test site and labelled as a copy in its title and first paragraph, because the real catalogues didn't change between my crawls and the brief allows editing a local copy. `npm run prove:aub-copy` crawled it three times through the queue on Dec 3 (4 worker containers): v1 as saved (212 blocks, 2 tables, 31 links); v2 after one deadline in its table changed (fall 2027-28: December 20, 2026 became January 10, 2027); v3 after a paragraph was added under the table (213 blocks). `export/README.md` lists each version's hash.
+**The sample export** (`export/`, made with `npm run export`, last on Dec 4 when the instructors' names were taken out of the Stanford file, §7). One JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links): `aub.jsonl` 200 documents, `stanford.jsonl` 107, `yale.jsonl` 598, 905 in all. **The document with several versions** is in `several-versions.json`, with all 3 versions oldest first. It is a copy of AUB's undergraduate admissions page (saved Dec 2), served by the local test site and labelled as a copy in its title and first paragraph, because the real catalogues didn't change between my crawls and the brief allows editing a local copy. `npm run prove:aub-copy` crawled it three times through the queue on Dec 3 (4 worker containers): v1 as saved (212 blocks, 2 tables, 31 links); v2 after one deadline in its table changed (fall 2027-28: December 20, 2026 became January 10, 2027); v3 after a paragraph was added under the table (213 blocks). `export/README.md` lists each version's hash.
 
 **Cost.** Parsing and cleaning one saved page takes about 9 ms for AUB (85 KB, 16 blocks), 2 ms for Yale, and 12 ms for a Stanford results page (10 documents), on the laptop.
 
@@ -314,17 +314,17 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 | Layer | What it covers | Tests |
 |---|---|---|
-| unit | Pure functions, no services: normalization, robots.txt, scope, backoff and retry decisions, cleaning and hashes on saved real pages, auth, config, OpenAPI, the committed export, the harness's guards | 200 |
+| unit | Pure functions, no services: normalization, robots.txt, scope, backoff and retry decisions, cleaning and hashes on saved real pages, auth, config, OpenAPI, the committed export, the harness's guards | 225 |
 | ui | The UI package: formatting, polling and its clean-up, the API client, content blocks, the start-crawl form | 22 |
 | integration | Real Postgres, Redis, BullMQ and Chromium: the document store and versioning, the queue, seen-set and dead letters, the rate-limit bucket, every API route, the browser's redirect checks | 79 |
 | smoke | A throwaway compose stack: health, both logins, every endpoint in the OpenAPI document with no token, as viewer and as admin, the UI through nginx, a 5-page crawl | 26 |
 | e2e | Playwright through the UI (30 checks), and the `prove:*` commands as steps, each asserting its PASS (5) | 35 |
 
-- **362 tests**, plus lint, typecheck and build: `npm run verify` passed in about 2.6 minutes on Dec 3, the throwaway stack's start included.
+- **387 tests**, plus lint, typecheck and build: `npm run verify` passed in about 2.5 minutes on Dec 4, the throwaway stack's start included.
 - **The rule:** every change adds or updates a test at the right layer, and nothing merges unless `npm run verify` passes. `docs/testing.md` maps every line of the brief and the rubric to the tests that prove it, gaps included.
 - **No test touches the real data.** Integration tests use a database (`scraper_test`) and a Redis db (15) of their own, and each test deletes what it wrote. Smoke and e2e run on a separate compose project, with its own containers, ports, credentials and data in memory. Guards refuse the real database, Redis db 0 and the real stack. Before this, the old integration tests had left test rows in the real database; they were deleted by hand on Dec 2 and 3.
 - **The tests never crawl a real site** (the brief: saved HTML, not live sites). The real sites' selectors are tested on saved pages.
-- **CI** (`.github/workflows/ci.yml`) runs the same commands. On every push and pull request: lint, typecheck, build, unit, integration (with Redis and Postgres service containers), the UI's lint, tests and build, and every container image. On `main` and pull requests it also starts the throwaway stack and runs smoke and e2e. CI passed on the pushes of Dec 1. [JIHAD: after the final push, check the CI run on the submitted commit is green, then delete this marker.]
+- **CI** (`.github/workflows/ci.yml`) runs the same commands. On every push and pull request: lint, typecheck, build, unit, integration (with Redis and Postgres service containers), the UI's lint, tests and build, and every container image. On `main` and pull requests it also starts the throwaway stack and runs smoke and e2e. CI passed on the pushes of Dec 1 and on the final merge of Dec 4.
 
 ### 6.6 The scaling benchmark
 
@@ -336,7 +336,7 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 | 2 | 124.4 s | 290 | 1.11× | 4.9 | 69.2 s | 521 | 1.98× |
 | 4 | 123.4 s | 292 | 1.12× | 4.9 | 35.7 s | 1,010 | 3.85× |
 
-![Pages per minute and wall time for 1, 2 and 4 workers, at the configured and the looser rate limit](benchmark/scaling.svg)
+![Pages per minute and wall time for 1, 2 and 4 workers, at the configured and the looser rate limit](../benchmark/scaling.svg)
 
 **Where the speedup stops, and why: at the site's rate limit.** One worker already runs 4 jobs at once, each waiting 900 ms for its page: about 4.4 pages a second, close to the limit of 5. A second worker lifts it to 4.9 a second, the limit itself, and a fourth adds nothing (290 to 292 pages a minute): the shared bucket (ADR-005) lets one site get one request per 200 ms however many workers ask. With the looser limit, the same workers scale almost in a straight line (263, 521, 1,010), because the bottleneck is then the workers' own slots. So more workers help until one site's limit is reached; past that, they help only across several sites, or with work that isn't a request. The jobs split evenly (about 150 each with 4 workers), and the site never got more than 5 requests in any second at the configured limit.
 
@@ -348,7 +348,9 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 - **The per-site browser setting misses silently** (ADR-007's price). If one page of a site set to `static` needed JavaScript, it would be fetched plainly and saved without that content, and nothing flags it. A person sets the setting by looking at the site, and fixes it if the site changes.
 - **The versioning's limits** are in §4: links aren't in the hash, and a Stanford course that drops out of the results is never marked removed.
 - **Two container gaps I left open:** the base images aren't pinned by digest, and compose sets no memory or CPU limits. The memory limit is what would keep one worker's browser from taking the whole machine.
+- **Stanford's sample has no computer science courses.** The crawl starts at Stanford's home page and follows department links in page order, so within the 45-page limit its 13 results pages came from chemical engineering, energy, management and sustainability, among others. The brief's 100+ documents are met, and AUB and Yale cover computer science. For Phase 2, where the data gets used, the Stanford crawl will start from its computer science and AI departments.
 - **The bonus, autoscaling on queue length,** isn't built.
+- **More Lebanese universities.** LAU first (adding a site is settings plus selectors), then the other Lebanese catalogues, toward one place where a student in Lebanon can compare programmes across universities.
 - **Future work:** stop retrying a URL that failed in two or three crawls at separate times (today each new crawl tries every URL again, because the job id includes the crawl id); search inside older versions, shown as their own section (today the document page lists every version); fuzzy search for typos (ADR-012); a hash of only the links inside the page's content.
 
 ---
@@ -379,9 +381,9 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 - **AUB:** no terms page found (above). `aub.jsonl` holds 200 catalogue pages as cleaned documents; `several-versions.json` is a labelled copy of one AUB page.
 - **Yale:** no site-wide terms page found (above). `yale.jsonl` holds 598 catalogue pages.
-- **Stanford:** its terms restrict republishing (above). `stanford.jsonl` holds 107 courses: their descriptions as Stanford wrote them, their schedules and their instructors' names.
+- **Stanford:** its terms restrict republishing (above). `stanford.jsonl` holds 107 courses: the catalogue listing of each (its code, title, description as Stanford wrote it, units and class schedule), never course material such as lectures, slides, syllabi or readings.
 
-[JIHAD: decide whether export/stanford.jsonl stays in the public repository given Stanford's republishing clause, or comes out of it (the brief asks for 100+ documents per site in the export); then write the decision here.]
+**My decision (Dec 4):** the Stanford file stays, because the brief asks for 100+ documents per site, but the instructors' names and any email addresses are taken out when the export is written (`npm run export` does it, with tests). They were the only personal data in it, and the data doesn't need them. What is left is the public catalogue listing any visitor sees. The crawled database keeps the pages as fetched, and it is never published.
 
 **Sites I rejected for compliance or reachability (Nov 24):**
 
