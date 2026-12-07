@@ -4,6 +4,8 @@
 
 A distributed, fault-tolerant crawler for university course catalogs. Stateless workers share a Redis job queue and one rate limit per site, clean every page into versioned documents in Postgres, and serve them through an authenticated API and a web UI. OnRamp AI-Enhanced Senior Track, individual assignment, Phase 1.
 
+**Phase 2 track: Track 1, GraphRAG** (declared Mon Dec 7, 2026). The Phase 1 submission, as it stood at the deadline, is tagged `phase-1-submission`.
+
 > [!NOTE]
 > **The Phase 1 report is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (20 pages). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
 
