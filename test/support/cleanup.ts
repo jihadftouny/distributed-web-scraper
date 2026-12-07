@@ -13,6 +13,7 @@ interface Queryable {
 
 /** Every row of one site: its versions with their blocks and links, its rejections, its raw pages. */
 export async function deleteSiteRows(db: Queryable, site: string): Promise<void> {
+  await db.query("DELETE FROM chunks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
   await db.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
   await db.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
   await db.query("DELETE FROM versions WHERE site = $1", [site]);
@@ -23,6 +24,7 @@ export async function deleteSiteRows(db: Queryable, site: string): Promise<void>
 /** Every row whose URL starts with `prefix` (a test site's address, e.g. http://localhost:59888/), whatever its site. */
 export async function deleteRowsUnder(db: Queryable, prefix: string): Promise<void> {
   const like = `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  await db.query("DELETE FROM chunks WHERE version_id IN (SELECT id FROM versions WHERE url LIKE $1)", [like]);
   await db.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE url LIKE $1)", [like]);
   await db.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE url LIKE $1)", [like]);
   await db.query("DELETE FROM versions WHERE url LIKE $1", [like]);

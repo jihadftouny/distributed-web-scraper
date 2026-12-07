@@ -11,6 +11,11 @@ x-app-env: &app-env
   TEST_SITE_URL: http://testserver:4100
   TEST_SITE_INTERVAL_MS: ${TEST_SITE_INTERVAL_MS:-200}
   TEST_SITE_TIMEOUT_MS: ${TEST_SITE_TIMEOUT_MS:-5000}
+  # Phase 2 models (ADR-024; src/models/index.ts). With no key the workers
+  # still crawl; indexing on crawl stays off and model jobs fail with the reason.
+  MODEL_PROVIDER: ${MODEL_PROVIDER:-gemini}
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-gemini}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
 
 services:
   # The API (Express): logins, the endpoints, Swagger at /docs.
@@ -96,7 +101,11 @@ services:
       TEST_SERVER_LATENCY_MS: ${TEST_SERVER_LATENCY_MS:-0}
 
   db:
-    image: postgres:17-alpine
+    # Postgres 17 with the pgvector extension (ADR-023): the chunks' embeddings
+    # live in the same database as the documents. Switched from postgres:17-alpine
+    # on Dec 7, 2026; the data volume carries over (same major version), and the
+    # indexes were rebuilt once because the C library's sort order differs.
+    image: pgvector/pgvector:pg17
     # Published on localhost so the crawl CLI and tests on the host can reach it
     # (DATABASE_URL in .env.example points here). Change DB_PORT if 5432 is taken.
     ports:

@@ -20,7 +20,7 @@ const log = createLogger("integration-setup");
 setLogLevel((process.env.LOG_LEVEL as "debug" | "info" | "warn" | "error" | undefined) ?? "info");
 
 /** The tables a test may write to. schema_migrations is the schema's own record, not data. */
-const DATA_TABLES = ["links", "blocks", "versions", "rejections", "pages_raw"] as const;
+const DATA_TABLES = ["chunks", "embeddings", "model_calls", "links", "blocks", "versions", "rejections", "pages_raw"] as const;
 
 export default async function setup(): Promise<() => Promise<void>> {
   assertTestTargets();
@@ -60,7 +60,7 @@ export default async function setup(): Promise<() => Promise<void>> {
           const { rows } = await client.query<{ count: string }>(`SELECT count(*) FROM ${table}`);
           const count = Number(rows[0]!.count);
           if (count > 0) {
-            const sites = table === "links" || table === "blocks" ? [] : (await client.query<{ site: string }>(`SELECT DISTINCT site FROM ${table} ORDER BY site LIMIT 10`)).rows.map((r) => r.site);
+            const sites = !["versions", "rejections", "pages_raw"].includes(table) ? [] : (await client.query<{ site: string }>(`SELECT DISTINCT site FROM ${table} ORDER BY site LIMIT 10`)).rows.map((r) => r.site);
             leftovers.push(`${table}: ${count} row(s)${sites.length ? ` (sites ${sites.join(", ")})` : ""}`);
           }
         }

@@ -141,6 +141,67 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       CREATE INDEX versions_search_idx ON versions USING GIN (search_vector);
     `,
   },
+  {
+    // Phase 2, Part A (ADR-022, ADR-023, ADR-024).
+    // - chunks: the pieces of one version a question is answered from, for
+    //   one chunking setting (1: 500-token pieces, 2: 200-token pieces). Each
+    //   keeps its version (so its document, version and URL) and its heading
+    //   path. Its words are indexed with the same English rules as Phase 1's
+    //   keyword search (ADR-012), so hybrid retrieval can rank chunks by words.
+    // - embeddings: one vector per (model, text hash). The hash is the cache
+    //   (the brief: unchanged content is never embedded twice): a chunk whose
+    //   text was embedded before, in any version or setting, reuses it.
+    //   1,536 numbers: under pgvector's 2,000 limit for an index (ADR-024).
+    // - model_calls: every paid call, its tokens and its cost, so the report
+    //   gives the real total of indexing.
+    id: "007_rag",
+    sql: `
+      CREATE EXTENSION IF NOT EXISTS vector;
+      CREATE TABLE chunks (
+        id            BIGSERIAL PRIMARY KEY,
+        version_id    BIGINT    NOT NULL REFERENCES versions (id),
+        setting       SMALLINT  NOT NULL CHECK (setting IN (1, 2)),
+        position      INTEGER   NOT NULL CHECK (position >= 0),
+        heading_path  TEXT[]    NOT NULL,
+        text          TEXT      NOT NULL,
+        token_count   INTEGER   NOT NULL,
+        content_hash  TEXT      NOT NULL,  -- SHA-256 of text: the embedding cache's key
+        search_vector tsvector  GENERATED ALWAYS AS (to_tsvector('english', text)) STORED,
+        UNIQUE (version_id, setting, position)
+      );
+      CREATE INDEX chunks_search_idx ON chunks USING GIN (search_vector);
+      CREATE INDEX chunks_hash_idx ON chunks (content_hash);
+      CREATE TABLE embeddings (
+        model         TEXT        NOT NULL,
+        content_hash  TEXT        NOT NULL,
+        embedding     vector(1536) NOT NULL,
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (model, content_hash)
+      );
+      CREATE INDEX embeddings_hnsw_idx ON embeddings USING hnsw (embedding vector_cosine_ops);
+      CREATE TABLE model_calls (
+        id            BIGSERIAL   PRIMARY KEY,
+        at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+        purpose       TEXT        NOT NULL,  -- 'index', 'ask', 'estimate'...
+        provider      TEXT        NOT NULL,
+        model         TEXT        NOT NULL,
+        kind          TEXT        NOT NULL CHECK (kind IN ('embed', 'generate')),
+        items         INTEGER     NOT NULL,
+        input_tokens  INTEGER     NOT NULL,
+        output_tokens INTEGER     NOT NULL,
+        tokens_estimated BOOLEAN  NOT NULL,  -- true when the provider sent no count (Gemini's batch embedding)
+        cost_usd      NUMERIC(12, 6) NOT NULL,
+        duration_ms   INTEGER     NOT NULL
+      );
+    `,
+  },
+  {
+    // "Is this version the one to index?" (rag/current.ts) asks whether a
+    // page's courses are documents of their own (ADR-021): a lookup by site
+    // and URL, which this index answers without reading every version.
+    id: "008_versions_site_url",
+    sql: `CREATE INDEX versions_site_url_idx ON versions (site, url);`,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */
