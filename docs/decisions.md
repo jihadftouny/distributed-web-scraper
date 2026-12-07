@@ -982,9 +982,14 @@ million tokens.
 1. **Hosted, Google:** `gemini-embedding-001` for embeddings and Gemini 3.5
    Flash-Lite for answers and extraction. His reason: "I already have an
    account there," and local models "are limited even though we have a GPU."
-2. **The free tier first; the paid tier when its daily cap is reached**, with a
-   $10 spending cap, on an API key used by this project alone (so the cost
-   reported is this project's).
+2. **An API key used by this project alone**, on its own Google project (so
+   the cost reported is this project's). His plan was the free tier first and
+   the paid tier when its daily cap was reached; the project went onto a
+   billing account with $22 of prepaid credit, so it runs on the paid tier from
+   the start, with no daily cap to wait on. Tested Dec 7: both models answer.
+5. **Embeddings of 1,536 numbers.** `gemini-embedding-001` returns 3,072 by
+   default, more than a pgvector index takes (2,000); the model can be asked
+   for 1,536 (the size of the handbook's reference model) instead.
 3. **One interface, the provider chosen by a setting.** OpenAI and DeepSeek
    adapters are written and tested against a fake, ready to switch to by
    changing one setting. No automatic fallback.
@@ -1007,8 +1012,8 @@ million tokens.
 - Prices change: the report quotes Google's pricing page on the day of the
   final indexing run. Estimated whole-project cost on the paid tier: about $4,
   mostly extraction.
-- The free tier's daily cap may stretch extraction over more than one day; the
-  build reports progress and switches to paid when the cap is hit.
+- The prepaid credit ($22) is far above the estimate; the report gives the
+  real total from the run's token counts.
 
 ---
 
