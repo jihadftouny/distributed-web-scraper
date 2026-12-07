@@ -791,3 +791,276 @@ were committed.
   would fail on the other: with more than one API, set `JWT_SECRET`.
 - The old development values are still in the git history. They were never
   used anywhere but this laptop's stack, and they no longer work.
+
+---
+
+# ADR-020: Phase 2 track: Track 1, GraphRAG
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Phase 2's Part C is one of two tracks: Track 1, GraphRAG (up to 100), or
+Track 2, structured extraction (up to 85). The track is declared in the README
+by the end of week 1, and a project may switch from Track 1 to Track 2 at any
+time, never back. The Session 13 handbook adds that attempting GraphRAG raises
+the grading floor to 95, a rule it says to confirm with the instructors.
+
+## Decision
+
+**Track 1, GraphRAG.** "We're going to go with GraphRAG."
+
+## Alternatives considered (and why rejected)
+
+- **Track 2.** A lower ceiling, and declaring it closes the way back to
+  Track 1.
+- **Asking the instructors about the 95 floor first.** "There's no need to ask
+  for that": the answer wouldn't change the pick.
+
+## Consequences
+
+- Part C builds the ontology (`graph/ontology.md`, ADR-025), extraction as
+  queued jobs, entity resolution, the graph in plain Postgres tables, updates,
+  graph retrieval, and the RAG vs GraphRAG comparison.
+- If the graph can't be finished in time, Track 2 stays open as the fallback.
+
+---
+
+# ADR-021: One document per Yale course
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Phase 1 cut documents two ways: one Stanford course is one document (ADR-010,
+because a course there has no link of its own), but a Yale or AUB page is one
+document. Yale's 126 subject pages each list a whole department's courses: the
+Computer Science page is one heading over 139 blocks and about 7,900 words,
+about 70 courses. Phase 2 answers questions about courses, so the unit that
+answers is one course. The brief allows fixing Phase 1 gaps that block Phase 2,
+noted in the report.
+
+## Decision
+
+1. **Each course on a Yale subject page becomes its own document**, the way
+   Stanford's already are: about 966 course documents from the 126 pages. In
+   his words: "it would be more organized and more structured if we split the
+   data in the database... go ahead and do A. In the report or the video, or
+   both, we point out the decision and why."
+2. **The split runs on the stored pages** (`pages_raw` keeps every page's
+   HTML), so nothing is crawled again.
+3. **AUB stays one document per page:** its crawled pages hold no course
+   descriptions, only programme requirement lists that mention course codes.
+4. **A cross-listed course** ("CPSC 1230a / PLSC 3508a / S&DS 1230a", 401 of
+   the 966) appears on each of its subject pages: one document per course per
+   page, keyed by the page and the first code on its title line. The graph
+   merges the copies into one Course node (ADR-025), and identical text is
+   embedded only once (cache by content hash).
+
+## Alternatives considered (and why rejected)
+
+- **Keep one document per page and make each chunk one course.** No change to
+  Phase 1 ("so we don't change the previous work"), but documents and versions
+  would stay a mix of whole departments, and a change to one course would make
+  a new version of a page of 70.
+
+## Consequences
+
+- Yale's document count and versions change from Phase 2 on; the Phase 1
+  report and export stay as submitted, and the Phase 2 report and the video
+  name the change and its reason.
+- A changed course makes a new version of that course alone, so re-indexing
+  touches one course.
+
+---
+
+# ADR-022: Chunking: by the kind of data, and the two settings compared
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+The brief asks for structure-aware chunking or sentence-aware overlapping
+windows (never fixed-length character splits), tables never split mid-row,
+each chunk storing its document ID, version, source URL and heading path, and a
+comparison of two chunking settings on the Part B questions. The Session 14
+handbook (Dec 4) chooses the cut by the kind of data (§4.2), splits oversized
+sections by tokens "for example 500 tokens per chunk" with the last one or two
+sentences repeated (§4.4), and keeps chunks at or below about 1,500 tokens
+(§4.5). Measured on the export: a Yale course is a median 122 words (9 in 10
+under 513), a Stanford course 212.
+
+## Decision
+
+**Setting 1 (the default):**
+1. **One course is one chunk** (the handbook's "one row per chunk").
+2. **Other pages split on their headings**, whole blocks grouped together.
+3. **Anything still too big is cut into pieces of about 500 tokens, each
+   starting with the last one or two sentences of the one before.** In his
+   words: "500 is a good number... the first sentence of a chunk should be the
+   last sentence of the previous one." A long course repeats its title line in
+   each piece.
+4. **Tables stay whole, written as Markdown**; a table too big for one chunk is
+   split by rows, with the header row repeated and a caption saying what the
+   table holds (Moustafa, Slack, Dec 4).
+5. Nothing goes over 1,500 tokens.
+
+**Setting 2 (the comparison):** the same rules with pieces of about 200 tokens,
+so most courses become two or more pieces. It tests size and overlap.
+
+## Alternatives considered (and why rejected)
+
+- **One chunk per page.** A Yale subject page is up to 22,000 words: over most
+  models' limits, and one embedding would blur 70 courses together.
+- **Fixed-length character splits.** The brief rules them out; a cut can fall
+  between a course's title and its description.
+- **Semantic chunking as the second setting** (split where the topic changes,
+  Session 14 §4.6). His first pick ("it's not heavy for 5 days with AI, and I
+  have a GPU"). Rejected because it would mostly find the boundaries the
+  structure already gives (between courses, at headings): the handbook keeps it
+  for text without reliable headings. "Then go with smaller pieces."
+
+## Consequences
+
+- 500 is a ceiling, never a size to fill: an embedding is the same length
+  whatever the text, so a short course wastes nothing.
+- Both settings are indexed and run on the 30 questions; the report gives both
+  results per category.
+
+---
+
+# ADR-023: Vector store: pgvector in the Postgres we already run
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Every chunk gets an embedding, and each question needs the closest chunks,
+filtered by site, merged with the Phase 1 keyword search, and never from an old
+version. The brief asks for a vector store justified against one alternative.
+
+## Decision
+
+**pgvector**, a vector column and a distance search inside the Postgres the
+project already runs. In his words: "Just go with the Postgres vector store. We
+don't want to increase scope."
+
+## Alternatives considered (and why rejected)
+
+- **Qdrant, a separate vector database.** One more container, and a second
+  copy of every chunk that has to be updated whenever a page gets a new
+  version.
+
+## Consequences
+
+- One query can combine the vector search, the keyword search (the Phase 1 word
+  index), the site filter and "latest version only", with ordinary joins.
+- The Session 14 handbook recommends the same for course projects (§6.1).
+
+---
+
+# ADR-024: Models: Gemini for both, behind one interface
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Part A needs an embedding model (chunks and questions into vectors, the same
+model for both) and an LLM (cited answers; in Track 1 also extraction, one call
+per chunk). The brief allows any model, hosted or local, asks for the choice to
+be justified, the calls kept behind one interface so the model can be swapped,
+and the total indexing cost reported. Embedding the whole export is about 1.5
+million tokens.
+
+## Decision
+
+1. **Hosted, Google:** `gemini-embedding-001` for embeddings and Gemini 3.5
+   Flash-Lite for answers and extraction. His reason: "I already have an
+   account there," and local models "are limited even though we have a GPU."
+2. **The free tier first; the paid tier when its daily cap is reached**, with a
+   $10 spending cap, on an API key used by this project alone (so the cost
+   reported is this project's).
+3. **One interface, the provider chosen by a setting.** OpenAI and DeepSeek
+   adapters are written and tested against a fake, ready to switch to by
+   changing one setting. No automatic fallback.
+4. **No second embedding model:** vectors from two models can't be compared,
+   so a switch means re-embedding every chunk.
+
+## Alternatives considered (and why rejected)
+
+- **Local models through Ollama.** Free, but the models that fit the laptop's
+  GPU are weaker, most of all at returning valid JSON for extraction.
+- **OpenAI embeddings with Gemini for answers.** His fallback if Google had no
+  embedding model; Google has one.
+- **Automatic fallback, Gemini then OpenAI then DeepSeek.** His first idea.
+  Two more paid accounts, and a fallback firing in the middle of an evaluation
+  run would compare two models instead of two methods. Phase 1's retries,
+  backoff and dead-letter queue already ride out a short outage.
+
+## Consequences
+
+- Prices change: the report quotes Google's pricing page on the day of the
+  final indexing run. Estimated whole-project cost on the paid tier: about $4,
+  mostly extraction.
+- The free tier's daily cap may stretch extraction over more than one day; the
+  build reports progress and switches to paid when the cap is hit.
+
+---
+
+# ADR-025: The ontology, and instructors' names
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Track 1 needs 4 to 8 node types, 5 to 10 edge types with allowed ends, and an
+identity rule per type, defined before coding; the LLM may only use those
+types. Measured on the export: Yale has 966 courses with codes (401
+cross-listed), titles, instructors and descriptions (451 mention
+prerequisites); Stanford 107 courses (17 mention prerequisites) with
+instructors' names left out of the export (Stanford's terms, his Dec 4 call);
+AUB has programme requirement lists but no course descriptions. Yale's titles
+use new four-digit numbers ("CPSC 2010") while its prerequisite text uses the
+old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
+
+## Decision
+
+1. **Keep what each site has.** In his words: "can't we just have different
+   information for each website without dropping anything?" 5 node types
+   (Course, Instructor, Department, Program, Topic) and 8 edge types; the full
+   definition is `graph/ontology.md`.
+2. **Instructors from Yale only.** The database still holds Stanford's
+   instructors' names (only the export removes them, `src/export/redact.ts`),
+   so the same removal is applied to Stanford's text before chunking: the names
+   reach no chunk, no graph node and no database dump.
+3. **Same course = the same university and the same code**, exactly. In his
+   words: "if the course ID is not exactly the same, then it is definitely not
+   the same course, unless this has been proven wrong by the data... in that
+   case, we need to find something that will correlate both." The data proves
+   it for Yale's renumbering, so: a course's "Formerly X" line links X to it;
+   otherwise an old number with a 0 added links to that course if it exists,
+   and those looser merges go into the 20-merge hand check.
+
+## Alternatives considered (and why rejected)
+
+- **The brief's example ontology as is** (Course, Instructor, Department,
+  Topic). It has no place for AUB's programmes, the one kind of graph data AUB
+  holds.
+- **Instructors for all three sites.** Would put Stanford's names back into the
+  graph and the submitted dump, against the Dec 4 call.
+- **No Instructor type.** Two of the 30 questions are listings by instructor,
+  and Yale publishes its instructors.
+- **Exact codes only.** Every Yale prerequisite edge would point at a course
+  that doesn't exist, and the chains would break at the first step.
+
+## Consequences
+
+- Multi-hop questions can follow prerequisite chains across Yale and Stanford
+  courses, and AUB's programme requirements.
+- The judge (how answers are graded in Part B) is decided on Tue Dec 8.
