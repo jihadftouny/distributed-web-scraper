@@ -1,0 +1,64 @@
+import { UnrecoverableError, type Job } from "bullmq";
+
+import { decideRetry, DEFAULT_RETRY_POLICY } from "../crawler/backoff.js";
+import { failureInfoOf } from "../crawler/retry.js";
+import { ModelCallError, type ChatModel, type EmbeddingModel } from "../models/types.js";
+import type { ModelJobData } from "../queue/modelQueue.js";
+import { answerQuestion, type Answer } from "../rag/answer.js";
+import { indexVersion, type IndexResult } from "../rag/indexer.js";
+import type { Pool } from "../shared/db.js";
+import { createLogger } from "../shared/logger.js";
+
+const log = createLogger("model-jobs");
+
+/** Thrown to the queue when a job should run again later; carries the delay decideRetry() chose. */
+export class RetryModelJobLater extends Error {
+  constructor(
+    readonly retryDelayMs: number,
+    reason: string,
+  ) {
+    super(reason);
+    this.name = "RetryModelJobLater";
+  }
+}
+
+export interface ModelJobDeps {
+  pool: Pool;
+  /** Made on first use: a worker without a key still crawls, and its model jobs fail with the reason. */
+  embedder: () => EmbeddingModel;
+  chat: () => ChatModel;
+}
+
+/**
+ * One model job (index or ask), with Phase 1's failure handling: a failed
+ * model call is retried when decideRetry() says so (429, 5xx, network),
+ * otherwise the job goes to the dead letters at once. Anything else (a bug,
+ * a missing key) is not retried.
+ */
+export async function processModelJob(job: Job<ModelJobData>, deps: ModelJobDeps): Promise<IndexResult | Answer> {
+  const startedAt = Date.now();
+  log.info("model job started", { jobId: job.id, kind: job.data.kind, attempt: job.attemptsMade + 1 });
+  try {
+    const data = job.data;
+    const result =
+      data.kind === "index"
+        ? await indexVersion(deps.pool, deps.embedder(), data.versionId, data.setting)
+        : await answerQuestion(deps.pool, deps.embedder(), deps.chat(), { question: data.question, site: data.site, setting: data.setting, k: data.k });
+    log.info("model job done", { jobId: job.id, kind: data.kind, ms: Date.now() - startedAt });
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const info = error instanceof ModelCallError ? error.info : failureInfoOf(error);
+    if (info === null) {
+      log.error("model job failed: not retryable", { jobId: job.id, error, stack: error instanceof Error ? error.stack : undefined });
+      throw new UnrecoverableError(message);
+    }
+    const decision = decideRetry(info, job.attemptsMade + 1, DEFAULT_RETRY_POLICY);
+    if (!decision.retry) {
+      log.warn("model job failed for good (dead letter)", { jobId: job.id, reason: decision.reason });
+      throw new UnrecoverableError(`${decision.reason} (last error: ${message})`);
+    }
+    log.info("model job will retry", { jobId: job.id, reason: decision.reason });
+    throw new RetryModelJobLater(decision.delayMs, `${decision.reason} (last error: ${message})`);
+  }
+}

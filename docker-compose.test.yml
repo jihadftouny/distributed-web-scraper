@@ -21,6 +21,10 @@ x-test-app-env: &test-app-env
   DATABASE_URL: postgres://postgres:postgres@db:5432/scraper_test
   TEST_SITE_INTERVAL_MS: ${TEST_STACK_SITE_INTERVAL_MS:-20}
   TEST_SITE_TIMEOUT_MS: ${TEST_STACK_SITE_TIMEOUT_MS:-1500}
+  # The test stack never calls a paid model: fake providers, no key.
+  MODEL_PROVIDER: fake
+  EMBEDDING_PROVIDER: fake
+  GEMINI_API_KEY: ""
 
 services:
   api:

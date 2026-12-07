@@ -33,6 +33,12 @@ export interface CrawlContext {
   /** Cleaned documents: versions, removals, rejections (ADR-008 to 010). */
   documents: DocumentStore;
   stats: CrawlStats;
+  /**
+   * Phase 2 re-indexing: called after a document gets a new version, so the
+   * worker queues that version's index jobs (only the page that changed is
+   * re-chunked and re-embedded). Absent in the CLI and the tests.
+   */
+  onNewVersion?: (site: string, documentKey: string, version: number) => Promise<void>;
 }
 
 export interface CrawlStats {
@@ -251,6 +257,7 @@ async function saveDocuments(url: string, content: FetchResult, parsed: ParsedPa
       counts.newVersions++;
       ctx.stats.newVersions++;
       log.info("new version", { url, key: doc.documentKey, version: saved.version, blocks: doc.blocks.length, links: doc.links.length });
+      if (ctx.onNewVersion) await ctx.onNewVersion(doc.site, doc.documentKey, saved.version);
     } else if (saved.outcome === "unchanged") {
       counts.unchanged++;
       ctx.stats.unchanged++;

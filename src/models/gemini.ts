@@ -1,0 +1,98 @@
+import { estimateTokens } from "../rag/chunk.js";
+import { postJson } from "./http.js";
+import { costUsd } from "./pricing.js";
+import { EMBEDDING_DIMENSIONS, ModelCallError, type ChatModel, type ChatRequest, type EmbeddingModel, type FetchFn, type ModelUsage } from "./types.js";
+
+/**
+ * Google Gemini (ADR-024, the default): gemini-embedding-001 for vectors,
+ * Gemini 3.5 Flash-Lite for answers. Plain REST calls; the key goes in the
+ * x-goog-api-key header.
+ */
+const BASE = "https://generativelanguage.googleapis.com/v1beta";
+/** Texts per batch request (the API's limit is 100). */
+const BATCH = 100;
+
+/** Unit length. Google asks for it when the vector is shorter than the model's 3,072 (ADR-024: 1,536). */
+export function normalize(vector: number[]): number[] {
+  const norm = Math.sqrt(vector.reduce((sum, x) => sum + x * x, 0));
+  return norm === 0 ? vector : vector.map((x) => x / norm);
+}
+
+export class GeminiEmbeddings implements EmbeddingModel {
+  readonly provider = "gemini";
+
+  constructor(
+    private readonly apiKey: string,
+    readonly model: string,
+    private readonly fetchFn: FetchFn,
+    private readonly timeoutMs = 60_000,
+  ) {}
+
+  async embed(texts: string[], kind: "document" | "query"): Promise<{ vectors: number[][]; usage: ModelUsage }> {
+    const startedAt = Date.now();
+    const vectors: number[][] = [];
+    for (let start = 0; start < texts.length; start += BATCH) {
+      const batch = texts.slice(start, start + BATCH);
+      const body = {
+        requests: batch.map((text) => ({
+          model: `models/${this.model}`,
+          content: { parts: [{ text }] },
+          taskType: kind === "query" ? "RETRIEVAL_QUERY" : "RETRIEVAL_DOCUMENT",
+          outputDimensionality: EMBEDDING_DIMENSIONS,
+        })),
+      };
+      const answer = (await postJson(this.fetchFn, `${BASE}/models/${this.model}:batchEmbedContents`, { "x-goog-api-key": this.apiKey }, body, this.timeoutMs)) as {
+        embeddings?: { values?: number[] }[];
+      };
+      const got = answer.embeddings ?? [];
+      if (got.length !== batch.length || got.some((e) => !Array.isArray(e.values) || e.values.length !== EMBEDDING_DIMENSIONS)) {
+        throw new ModelCallError(`Gemini returned ${got.length} embeddings for ${batch.length} texts, or the wrong length`, { status: 502 });
+      }
+      for (const e of got) vectors.push(normalize(e.values!));
+    }
+    // The batch endpoint sends no token count: estimated, and marked so.
+    const inputTokens = texts.reduce((n, t) => n + estimateTokens(t), 0);
+    return {
+      vectors,
+      usage: { provider: this.provider, model: this.model, kind: "embed", items: texts.length, inputTokens, outputTokens: 0, estimated: true, costUsd: costUsd(this.model, inputTokens, 0), durationMs: Date.now() - startedAt },
+    };
+  }
+}
+
+export class GeminiChat implements ChatModel {
+  readonly provider = "gemini";
+
+  constructor(
+    private readonly apiKey: string,
+    readonly model: string,
+    private readonly fetchFn: FetchFn,
+    private readonly timeoutMs = 90_000,
+  ) {}
+
+  async generate(request: ChatRequest): Promise<{ text: string; usage: ModelUsage }> {
+    const startedAt = Date.now();
+    const body = {
+      systemInstruction: { parts: [{ text: request.system }] },
+      contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+      generationConfig: { temperature: 0, ...(request.json ? { responseMimeType: "application/json" } : {}) },
+    };
+    const answer = (await postJson(this.fetchFn, `${BASE}/models/${this.model}:generateContent`, { "x-goog-api-key": this.apiKey }, body, this.timeoutMs)) as {
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+    };
+    const parts = answer.candidates?.[0]?.content?.parts ?? [];
+    const text = parts
+      .filter((p) => !p.thought)
+      .map((p) => p.text ?? "")
+      .join("");
+    if (text === "") throw new ModelCallError("Gemini returned no text", { status: 502 });
+    const meta = answer.usageMetadata ?? {};
+    const inputTokens = meta.promptTokenCount ?? estimateTokens(request.system + request.prompt);
+    // Thinking is billed as output (Google's pricing page).
+    const outputTokens = (meta.candidatesTokenCount ?? estimateTokens(text)) + (meta.thoughtsTokenCount ?? 0);
+    return {
+      text,
+      usage: { provider: this.provider, model: this.model, kind: "generate", items: 1, inputTokens, outputTokens, estimated: meta.promptTokenCount === undefined, costUsd: costUsd(this.model, inputTokens, outputTokens), durationMs: Date.now() - startedAt },
+    };
+  }
+}

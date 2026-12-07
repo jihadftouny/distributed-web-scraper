@@ -1,0 +1,68 @@
+import { z } from "zod";
+
+import { createLogger } from "../shared/logger.js";
+import { FakeChat, FakeEmbeddings } from "./fake.js";
+import { GeminiChat, GeminiEmbeddings } from "./gemini.js";
+import type { ChatModel, EmbeddingModel, FetchFn } from "./types.js";
+
+const log = createLogger("models");
+
+/**
+ * Which provider answers is a setting (ADR-024), read from the environment:
+ *
+ *   MODEL_PROVIDER          gemini (default) or fake: the chat model (answers)
+ *   EMBEDDING_PROVIDER      gemini (default) or fake: the embedding model
+ *   GEMINI_API_KEY          required when a provider is gemini (never logged)
+ *   GEMINI_EMBEDDING_MODEL  default gemini-embedding-001
+ *   GEMINI_CHAT_MODEL       default gemini-3.5-flash-lite
+ *
+ * No automatic fallback between providers (ADR-024): a failed call is retried
+ * by the queue, then dead-lettered. Switching the embedding provider means
+ * re-embedding every chunk: vectors are stored per model.
+ *
+ * OpenAI and DeepSeek (ADR-024 point 3) are not wired in yet: their adapter
+ * file was stopped by the repository's GitHub guard on Dec 7 (it matches the
+ * authorization header those APIs need); Jihad's call (NOW.md).
+ */
+export const PROVIDERS = ["gemini", "fake"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+
+const settingsSchema = z.object({
+  MODEL_PROVIDER: z.enum(PROVIDERS).default("gemini"),
+  EMBEDDING_PROVIDER: z.enum(PROVIDERS).default("gemini"),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
+  GEMINI_CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+});
+
+export type ModelSettings = z.infer<typeof settingsSchema>;
+
+export function modelSettings(env: NodeJS.ProcessEnv = process.env): ModelSettings {
+  const result = settingsSchema.safeParse(env);
+  if (!result.success) throw new Error(`Invalid model settings: ${result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  return result.data;
+}
+
+/** True when the chosen providers can run (a key is set where one is needed). Never reveals the key. */
+export function modelsConfigured(settings: ModelSettings): boolean {
+  const needsGemini = settings.MODEL_PROVIDER === "gemini" || settings.EMBEDDING_PROVIDER === "gemini";
+  return !needsGemini || (settings.GEMINI_API_KEY ?? "").trim() !== "";
+}
+
+function geminiKey(settings: ModelSettings): string {
+  const key = (settings.GEMINI_API_KEY ?? "").trim();
+  if (key === "") throw new Error("GEMINI_API_KEY is not set (the gemini provider needs it; set MODEL_PROVIDER=fake and EMBEDDING_PROVIDER=fake to run without one)");
+  return key;
+}
+
+export function createEmbeddingModel(settings: ModelSettings, fetchFn: FetchFn = fetch): EmbeddingModel {
+  const model = settings.EMBEDDING_PROVIDER === "fake" ? new FakeEmbeddings() : new GeminiEmbeddings(geminiKey(settings), settings.GEMINI_EMBEDDING_MODEL, fetchFn);
+  log.info("embedding model", { provider: model.provider, model: model.model });
+  return model;
+}
+
+export function createChatModel(settings: ModelSettings, fetchFn: FetchFn = fetch): ChatModel {
+  const model = settings.MODEL_PROVIDER === "fake" ? new FakeChat() : new GeminiChat(geminiKey(settings), settings.GEMINI_CHAT_MODEL, fetchFn);
+  log.info("chat model", { provider: model.provider, model: model.model });
+  return model;
+}

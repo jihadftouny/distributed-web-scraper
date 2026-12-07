@@ -12,7 +12,12 @@ import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo
 import { RedisFrontier } from "../queue/redisFrontier.js";
 import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
-import { workerSettings } from "./settings.js";
+import { createChatModel, createEmbeddingModel, modelSettings, modelsConfigured } from "../models/index.js";
+import type { ChatModel, EmbeddingModel } from "../models/types.js";
+import { createModelQueue, enqueueIndexJobs, MODEL_QUEUE, type ModelJobData } from "../queue/modelQueue.js";
+import { INDEXED_SITES } from "../rag/current.js";
+import { processModelJob, RetryModelJobLater } from "./modelJobs.js";
+import { modelWorkerConcurrency, workerSettings } from "./settings.js";
 
 /**
  * A crawl worker: one container, taking jobs (one URL each) from the queue
@@ -99,6 +104,7 @@ async function processJob(job: Job<CrawlJobData>): Promise<void> {
   const frontier = new RedisFrontier(services.redis, queue, crawl, { recovering });
   // ADR-018: the crawl's mode decides whether the saved ETag / Last-Modified go out (crawlOne logs which).
   const ctx = contextFor(services, site, frontier, stats, crawl.mode);
+  ctx.onNewVersion = queueReindex;
   log.debug("crawl settings for this job", { jobId: job.id, url, crawlMode: crawl.mode, maxPages: crawl.maxPages, maxDepth: crawl.maxDepth });
   try {
     await crawlOne({ url, depth }, ctx);
@@ -149,10 +155,55 @@ worker.on("failed", (job, error) => {
 });
 worker.on("error", (error) => log.error("worker error", { error }));
 
+// ---- Phase 2: the model queue (indexing and answers), on the same workers ----
+const models = modelSettings();
+const indexingOn = modelsConfigured(models);
+const modelQueueConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+const modelWorkerConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+const modelQueue = createModelQueue(modelQueueConnection);
+let embedder: EmbeddingModel | undefined;
+let chat: ChatModel | undefined;
+
+/** A crawled document got a new version: queue its index jobs (both settings). Only the sites Phase 2 answers from, and only when a model is configured. */
+async function queueReindex(siteId: string, documentKey: string, version: number): Promise<void> {
+  if (!indexingOn || !(INDEXED_SITES as readonly string[]).includes(siteId) || !services.pool) return;
+  const { rows } = await services.pool.query<{ id: string }>("SELECT id FROM versions WHERE site = $1 AND document_key = $2 AND version = $3", [siteId, documentKey, version]);
+  if (!rows[0]) return;
+  const added = await enqueueIndexJobs(modelQueue, [rows[0].id]);
+  log.info("re-index queued for the new version", { site: siteId, key: documentKey, version, versionId: rows[0].id, jobs: added });
+}
+
+const modelWorker = new Worker<ModelJobData>(
+  MODEL_QUEUE,
+  (job) =>
+    processModelJob(job, {
+      pool: services.pool!,
+      embedder: () => (embedder ??= createEmbeddingModel(models)),
+      chat: () => (chat ??= createChatModel(models)),
+    }),
+  {
+    connection: modelWorkerConnection,
+    name: NAME,
+    concurrency: modelWorkerConcurrency(),
+    lockDuration: LOCK_MS,
+    stalledInterval: STALLED_CHECK_MS,
+    maxStalledCount: MAX_STALLED,
+    settings: { backoffStrategy: (_attemptsMade, _type, err) => (err instanceof RetryModelJobLater ? err.retryDelayMs : 1_000) },
+  },
+);
+modelWorker.on("ready", () =>
+  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, indexOnCrawl: indexingOn }),
+);
+modelWorker.on("error", (error) => log.error("model worker error", { error }));
+
 async function shutdown(signal: string): Promise<void> {
   log.info("stopping: finishing active jobs first", { signal });
   await worker.close();
+  await modelWorker.close();
   await queue.close();
+  await modelQueue.close();
+  modelQueueConnection.disconnect();
+  modelWorkerConnection.disconnect();
   await services.close();
   queueConnection.disconnect();
   workerConnection.disconnect();
