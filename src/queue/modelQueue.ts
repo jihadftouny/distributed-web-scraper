@@ -58,10 +58,17 @@ export function askJobId(question: string): string {
   return `ask-${Date.now().toString(36)}-${createHash("sha1").update(question).digest("hex").slice(0, 10)}`;
 }
 
+/**
+ * Bulk work waits behind questions: BullMQ runs jobs with no priority first,
+ * so index jobs carry a priority (any number) and an "ask" job, which has
+ * none, never queues behind a full re-index.
+ */
+export const INDEX_JOB_PRIORITY = 10;
+
 /** Index jobs for these versions (both settings by default); returns how many were added. */
 export async function enqueueIndexJobs(queue: Queue<ModelJobData>, versionIds: string[], settings: ChunkSetting[] = [1, 2]): Promise<number> {
   const jobs = versionIds.flatMap((versionId) =>
-    settings.map((setting) => ({ name: "index", data: { kind: "index" as const, versionId, setting }, opts: { jobId: indexJobId(versionId, setting) } })),
+    settings.map((setting) => ({ name: "index", data: { kind: "index" as const, versionId, setting }, opts: { jobId: indexJobId(versionId, setting), priority: INDEX_JOB_PRIORITY } })),
   );
   for (let i = 0; i < jobs.length; i += 500) await queue.addBulk(jobs.slice(i, i + 500));
   return jobs.length;

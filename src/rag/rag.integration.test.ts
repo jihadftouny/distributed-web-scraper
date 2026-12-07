@@ -145,6 +145,23 @@ describe.runIf(available)("Part A: indexing, re-indexing and retrieval", () => {
 });
 
 describe.runIf(available)("Part A: index jobs on the queue", () => {
+  it("puts index jobs behind questions: an ask waits in the plain list, index jobs in the prioritized one", async () => {
+    const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
+    const queue = createModelQueue(connection);
+    try {
+      await enqueueIndexJobs(queue, ["999999"], [1]);
+      await queue.add("ask", { kind: "ask", question: "q", setting: 1, k: 8 });
+      // BullMQ takes the plain waiting list before the prioritized one.
+      expect((await queue.getWaiting()).map((j) => j.data.kind)).toEqual(["ask"]);
+      expect((await queue.getPrioritized()).map((j) => j.data.kind)).toEqual(["index"]);
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+      await deleteKeysUnder(connection, `bull:${MODEL_QUEUE}`);
+      connection.disconnect();
+    }
+  });
+
   it("a worker takes an index job and stores the chunks (the brief: model work as queued jobs)", async () => {
     const connection = new Redis(REDIS_URL, { maxRetriesPerRequest: null });
     const queue = createModelQueue(connection);
