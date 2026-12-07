@@ -859,6 +859,12 @@ noted in the report.
    merges the copies into one Course node (ADR-025), and identical text is
    embedded only once (cache by content hash).
 
+> **Measured after the split (Dec 7, night, Claude; to confirm with Jihad):**
+> the split found **2,712 course blocks on 108 subject pages, 0 rejected**
+> (1,387 of them cross-listed), not about 966 and 401. The 966 was counted on
+> the export before the split; the report uses the measured numbers. The
+> decision itself is unchanged.
+
 ## Alternatives considered (and why rejected)
 
 - **Keep one document per page and make each chunk one course.** No change to

@@ -245,3 +245,35 @@ Honest scope: the proof runs 8 fetchers in one process, each with its own Redis 
 - **Lesson:** verify reachability, robots.txt and rendering from the machine that will run the crawler, before writing any code. Two of the three original picks failed for reasons no code would fix.
 
 ✅ **Security check after the encryption news (Dec 3).** Late November 2026 brought headlines about AI and encryption (RSA-896 factored, a theoretical quantum attack on the new lattice schemes, an unproven RSA-2048 rumour). We checked every use of cryptography in the code: bcrypt for the two passwords, HS256 (a shared-secret signature) for the login token, random bytes for the secret and the job ids, SHA-256 and SHA-1 as fingerprints and ids. All of it is the shared-secret and hashing kind, which the news doesn't affect, so nothing needs to change now or in the near future. The only public-key use is the ordinary HTTPS connection when the workers fetch pages, and those pages are public, so there is nothing secret to capture and decrypt later. One note: the containers run Node 22, whose HTTPS doesn't yet offer the new post-quantum key exchange; moving to Node 24 later brings it with no code change.
+
+---
+
+# Phase 2 notes: Part A (built Dec 7, night; not yet walked through)
+
+Facts for the Phase 2 report sections, measured on the night's runs. Decisions stay in `docs/decisions.md` (ADR-020 to 025); the build calls made without Jihad are marked 🟡 until his walkthrough (Tue Dec 8).
+
+**The Phase 1 gap fixed (the brief: "fix any Phase 1 gaps that block Phase 2... note the fix in your report").**
+- ✅ **One document per Yale course** (ADR-021), cut from the stored pages with no re-crawl (`npm run split-courses -- --site yale`, 21 s): **2,712 course documents from 108 subject pages, 0 rejected**; 1,387 of them name more than one code (cross-listed). ADR-021's "about 966" was an estimate made before the split; the measured count is the one to report. 🟡 ADR-021 and ADR-025 still quote 966 and 401.
+- ✅ The Yale subject-page documents stay as Phase 1 stored them, and are left out of chunking and search (a page whose courses are documents of their own, `src/rag/current.ts`).
+- ✅ **The database image:** `postgres:17-alpine` → `pgvector/pgvector:pg17`, same Postgres major version, the data volume kept; the indexes were rebuilt once (Alpine and Debian sort text differently).
+
+**Chunking (report section 2).**
+- ✅ The current documents: AUB 200, Stanford 107, Yale 3,202 (2,712 courses and 490 other pages): **3,509**. Both settings: **23,663 chunks, 15,989 distinct texts** (the rest are the same text in both settings, a cache hit), about 2.88 million tokens to embed.
+- 🟡 Tables stay whole up to 1,500 tokens and are split by rows (the header row repeated, a caption) only above that.
+- ✅ Tokens are estimated at 4 characters each (the providers' rule of thumb) to size pieces; the bill uses the provider's own count where it sends one (Gemini's batch embedding sends none, so those rows are marked estimated).
+
+**Models and cost (report section 3).**
+- ✅ Prices read on Google's pricing page on Dec 7, 2026: `gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 per million in, $2.50 per million out (thinking counted as output).
+- ✅ The estimate before the run (`npm run index -- --estimate-only`, no model call): **$0.43** for both settings. The sample run: 10 versions, 24,398 tokens, $0.0037.
+- ✅ **The full index (Dec 7 evening, 8.3 minutes, 4 worker jobs at a time on the laptop):** setting 1 **8,053 chunks** (1.87 M tokens), setting 2 **15,610 chunks** (2.18 M tokens); 2.86 M tokens actually embedded, the rest cache hits; **0 failed jobs**. Total embedding spend in `model_calls`: **$0.43** (4,917 calls), matching the estimate. A question costs about $0.001 to $0.002 (one query embedding and one Flash-Lite call).
+- ✅ Gemini answered 429 ("quota") at the start of the full run; the model queue retried with Phase 1's rule (decideRetry: backoff, Retry-After honoured): the engineering line's "retries" shown on real traffic.
+- 🟡 The OpenAI and DeepSeek adapters (ADR-024 point 3) are not built: the repository's GitHub guard stopped the file because it holds the authorization header those APIs need.
+
+**Retrieval (report section 2, the sequence diagram).**
+- ✅ Vector search (pgvector, cosine distance, an HNSW index with iterative scans so the filters can't starve it) and Phase 1's keyword rules over chunks, 40 candidates each, merged by reciprocal rank fusion (k = 60); the site filter and the latest version rule inside both queries.
+- 🟡 The keyword side joins the question's words with OR (Phase 1's search uses AND).
+- 🟡 **Multi-source:** with no site filter, each site with no chunk in the top k is searched on its own with the same question vector, and its best 2 chunks are added. Found in the real runs: Yale's ~3,000 current documents filled both 40-candidate lists, so Stanford never appeared and a Yale-and-Stanford question was refused; after the fix it cites both.
+- ✅ Copies of the same text (a cross-listed course on two subject pages) are dropped from the fused list, so they don't fill the context.
+
+**Cited answers.**
+- ✅ The prompt template is `src/rag/prompts.ts` (static rules first, the question last). 🟡 It allows a partial answer (the part the sources hold, saying what they don't cover) and refuses only when the sources hold no part. After the model: citations to sources not given are removed, a snippet not found in its source is replaced and flagged, and an answer with no valid citation becomes a refusal.
