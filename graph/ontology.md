@@ -9,7 +9,7 @@ Decided Mon Dec 7, 2026 (ADR-025). The extraction prompt gives the LLM these typ
 | **Course** | university, code, title, credits (when listed) | Yale, Stanford, AUB | same university + same code (spaces and Yale's term letter `a`/`b` removed); Yale's old numbers below | Yale: the course's title line; Stanford: the Phase 1 course code and title; AUB: codes in requirement lists (LLM) |
 | **Instructor** | university, name | **Yale only** | same university + same name without titles (Prof., Dr.) | Yale's title line |
 | **Department** | university, code, name | all three | same university + same code | the subject page or the course code's prefix |
-| **Program** | university, name, kind (major, minor, other) | AUB, Yale | same university + same name | LLM, from programme pages |
+| **Program** | university, name, kind (major, minor, other) | AUB, Yale | same university + same name | LLM, from program pages |
 | **Topic** | name | all three | same name, lower-cased | LLM, from course descriptions |
 
 ## Edge types

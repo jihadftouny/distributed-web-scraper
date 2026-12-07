@@ -852,7 +852,7 @@ noted in the report.
 2. **The split runs on the stored pages** (`pages_raw` keeps every page's
    HTML), so nothing is crawled again.
 3. **AUB stays one document per page:** its crawled pages hold no course
-   descriptions, only programme requirement lists that mention course codes.
+   descriptions, only program requirement lists that mention course codes.
 4. **A cross-listed course** ("CPSC 1230a / PLSC 3508a / S&DS 1230a", 401 of
    the 966) appears on each of its subject pages: one document per course per
    page, keyed by the page and the first code on its title line. The graph
@@ -1025,7 +1025,7 @@ types. Measured on the export: Yale has 966 courses with codes (401
 cross-listed), titles, instructors and descriptions (451 mention
 prerequisites); Stanford 107 courses (17 mention prerequisites) with
 instructors' names left out of the export (Stanford's terms, his Dec 4 call);
-AUB has programme requirement lists but no course descriptions. Yale's titles
+AUB has program requirement lists but no course descriptions. Yale's titles
 use new four-digit numbers ("CPSC 2010") while its prerequisite text uses the
 old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
 
@@ -1050,7 +1050,7 @@ old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
 ## Alternatives considered (and why rejected)
 
 - **The brief's example ontology as is** (Course, Instructor, Department,
-  Topic). It has no place for AUB's programmes, the one kind of graph data AUB
+  Topic). It has no place for AUB's programs, the one kind of graph data AUB
   holds.
 - **Instructors for all three sites.** Would put Stanford's names back into the
   graph and the submitted dump, against the Dec 4 call.
@@ -1062,5 +1062,5 @@ old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
 ## Consequences
 
 - Multi-hop questions can follow prerequisite chains across Yale and Stanford
-  courses, and AUB's programme requirements.
+  courses, and AUB's program requirements.
 - The judge (how answers are graded in Part B) is decided on Tue Dec 8.
