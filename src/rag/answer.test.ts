@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { checkAnswer, REFUSAL, withEverySite } from "./answer.js";
+import { checkAnswer, missingSites, REFUSAL, withEverySite } from "./answer.js";
 import type { PromptSource } from "./prompts.js";
-import { orQuery, reciprocalRankFusion, type RetrievedChunk } from "./retrieve.js";
+import { dropSameText, orQuery, reciprocalRankFusion, type RetrievedChunk } from "./retrieve.js";
 
 const sources: PromptSource[] = [
   { n: 1, url: "https://catalog.yale.edu/ycps/courses/cpsc/", title: "Introduction to Computer Science", text: "CPSC 2010 Introduction to Computer Science\n\nPrerequisite: CPSC 1230. Taught by Jane Roe." },
@@ -38,10 +38,22 @@ describe("checkAnswer (cited answers and refusals)", () => {
 });
 
 describe("withEverySite (multi-source answers)", () => {
-  const chunk = (id: string, site: string): RetrievedChunk => ({ chunkId: id, site, documentKey: id, version: 1, url: `https://${site}/`, title: id, headingPath: [], text: id, vectorRank: 1, keywordRank: null, score: 1 });
-  it("adds the best two chunks of a site that ranks only below the top k", () => {
-    const candidates = [chunk("a1", "yale"), chunk("a2", "yale"), chunk("a3", "yale"), chunk("b1", "stanford"), chunk("b2", "stanford"), chunk("b3", "stanford")];
-    expect(withEverySite(candidates, 2).map((c) => c.chunkId)).toEqual(["a1", "a2", "b1", "b2"]);
+  const chunk = (id: string, site: string, hash = id): RetrievedChunk => ({ chunkId: id, site, documentKey: id, version: 1, url: `https://${site}/`, title: id, headingPath: [], text: id, contentHash: hash, vectorRank: 1, keywordRank: null, score: 1 });
+  it("names the sites with no chunk in the top k", () => {
+    expect(missingSites([chunk("a1", "yale")], ["aub", "stanford", "yale"])).toEqual(["aub", "stanford"]);
+  });
+
+  it("adds the best two chunks of each missing site's own search, never a text already given", () => {
+    const top = [chunk("a1", "yale"), chunk("a2", "yale")];
+    const stanford = [chunk("b1", "stanford", "a1"), chunk("b2", "stanford"), chunk("b3", "stanford"), chunk("b4", "stanford")];
+    expect(withEverySite(top, [stanford]).map((c) => c.chunkId)).toEqual(["a1", "a2", "b2", "b3"]);
+  });
+});
+
+describe("dropSameText (cross-listed copies)", () => {
+  it("keeps the best-ranked copy of each text", () => {
+    const rows = [{ id: "1", contentHash: "x" }, { id: "2", contentHash: "y" }, { id: "3", contentHash: "x" }];
+    expect(dropSameText(rows).map((r) => r.id)).toEqual(["1", "2"]);
   });
 });
 

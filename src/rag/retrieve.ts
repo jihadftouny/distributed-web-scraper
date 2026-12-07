@@ -43,6 +43,7 @@ export interface RetrievedChunk {
   title: string;
   headingPath: string[];
   text: string;
+  contentHash: string;
   /** 1-based; null when the chunk wasn't in that list. */
   vectorRank: number | null;
   keywordRank: number | null;
@@ -65,6 +66,7 @@ interface Row {
   title: string;
   heading_path: string[];
   text: string;
+  content_hash: string;
 }
 
 /** The question's words as an OR query for to_tsquery: "prerequisites CPSC 2010?" → "prerequisites | CPSC | 2010". */
@@ -87,7 +89,7 @@ export function reciprocalRankFusion(lists: string[][], k = RRF_K): { id: string
   return [...scores].map(([id, e]) => ({ id, ...e })).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
 }
 
-const SELECT = `SELECT c.id AS chunk_id, v.site, v.document_key, v.version, v.url, v.title, c.heading_path, c.text
+const SELECT = `SELECT c.id AS chunk_id, v.site, v.document_key, v.version, v.url, v.title, c.heading_path, c.text, c.content_hash
     FROM chunks c JOIN versions v ON v.id = c.version_id`;
 const FILTERS = `c.setting = $2 AND ($3::text IS NULL OR v.site = $3) AND ${CURRENT_VERSION_SQL}`;
 
@@ -118,18 +120,39 @@ async function keywordList(client: pg.PoolClient, question: string, site: string
   return rows;
 }
 
+/**
+ * Keeps the first chunk of each text (pure). A cross-listed Yale course sits
+ * on each of its subject pages, so the same text can come back two or three
+ * times and fill the context with copies; the best-ranked copy stays.
+ */
+export function dropSameText<T extends { contentHash: string }>(chunks: T[]): T[] {
+  const seen = new Set<string>();
+  return chunks.filter((c) => (seen.has(c.contentHash) ? false : (seen.add(c.contentHash), true)));
+}
+
+/** The question's embedding (one model call, logged and billed as "query"). */
+export async function embedQuestion(pool: Pool, embedder: EmbeddingModel, question: string): Promise<number[]> {
+  const { vectors, usage } = await embedder.embed([question], "query");
+  await recordUsage(pool, "query", usage);
+  return vectors[0]!;
+}
+
 /** The fused top k, with each chunk's place in both lists. Logs both lists' sizes and the time each step took. */
 export async function hybridSearch(pool: Pool, embedder: EmbeddingModel, params: RetrieveParams): Promise<RetrievedChunk[]> {
   const startedAt = Date.now();
-  const { vectors, usage } = await embedder.embed([params.question], "query");
-  await recordUsage(pool, "query", usage);
+  const vector = await embedQuestion(pool, embedder, params.question);
+  return searchWithVector(pool, embedder.model, vector, params, Date.now() - startedAt);
+}
+
+/** Hybrid search with the question's embedding already made (so one question can search several sites for one model call). */
+export async function searchWithVector(pool: Pool, model: string, questionVector: number[], params: RetrieveParams, embedMs = 0): Promise<RetrievedChunk[]> {
   const embeddedAt = Date.now();
   const client = await pool.connect();
   let vector: Row[];
   let keyword: Row[];
   try {
     await client.query("BEGIN");
-    vector = await vectorList(client, embedder.model, vectors[0]!, params.site ?? null, params.setting);
+    vector = await vectorList(client, model, questionVector, params.site ?? null, params.setting);
     keyword = await keywordList(client, params.question, params.site ?? null, params.setting);
     await client.query("COMMIT");
   } catch (error) {
@@ -139,18 +162,20 @@ export async function hybridSearch(pool: Pool, embedder: EmbeddingModel, params:
     client.release();
   }
   const byId = new Map([...vector, ...keyword].map((r) => [r.chunk_id, r]));
-  const fused = reciprocalRankFusion([vector.map((r) => r.chunk_id), keyword.map((r) => r.chunk_id)]).slice(0, params.k);
-  const results = fused.map(({ id, score, ranks }) => {
+  const fused = reciprocalRankFusion([vector.map((r) => r.chunk_id), keyword.map((r) => r.chunk_id)]);
+  const all = fused.map(({ id, score, ranks }) => {
     const r = byId.get(id)!;
-    return { chunkId: id, site: r.site, documentKey: r.document_key, version: r.version, url: r.url, title: r.title, headingPath: r.heading_path, text: r.text, vectorRank: ranks[0]!, keywordRank: ranks[1]!, score };
+    return { chunkId: id, site: r.site, documentKey: r.document_key, version: r.version, url: r.url, title: r.title, headingPath: r.heading_path, text: r.text, contentHash: r.content_hash, vectorRank: ranks[0]!, keywordRank: ranks[1]!, score };
   });
+  const results = dropSameText(all).slice(0, params.k);
   log.info("hybrid search", {
     site: params.site ?? "all",
     setting: params.setting,
     vectorHits: vector.length,
     keywordHits: keyword.length,
+    sameTextDropped: all.length - dropSameText(all).length,
     returned: results.length,
-    embedMs: embeddedAt - startedAt,
+    embedMs,
     searchMs: Date.now() - embeddedAt,
   });
   return results;

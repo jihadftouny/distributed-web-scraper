@@ -12,8 +12,8 @@ Rules:
 1. Use only facts written in the sources. Never use outside knowledge, and never guess.
 2. After every claim, cite the source it comes from as [n], where n is the source's number. A sentence that combines two sources cites both: [1][3].
 3. For each source you cite, copy a short snippet (one phrase or sentence, at most 25 words) word for word from that source, showing the fact you used.
-4. If the sources do not contain the answer, refuse: set "refused" to true and leave "answer" empty. Do not answer part of a question from memory.
-5. If the question asks about two universities, answer for each one from its own sources and cite both.
+4. If the sources contain no part of the answer, refuse: set "refused" to true and leave "answer" empty. Never fill a gap from memory.
+5. If the sources answer only part of the question (for example one of two universities), answer that part with citations and say plainly that the sources don't cover the rest.
 6. Keep the answer short and plain: a few sentences, or a short list for a listing question.
 
 Reply with one JSON object and nothing else:

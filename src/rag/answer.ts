@@ -4,16 +4,17 @@ import { createLogger } from "../shared/logger.js";
 import type { ChunkSetting } from "./chunk.js";
 import { recordUsage } from "./indexer.js";
 import { ANSWER_SYSTEM, answerPrompt, type PromptSource } from "./prompts.js";
-import { CANDIDATES, hybridSearch, type RetrievedChunk } from "./retrieve.js";
+import { INDEXED_SITES } from "./current.js";
+import { embedQuestion, type RetrievedChunk, searchWithVector } from "./retrieve.js";
 
 const log = createLogger("answer");
 
 /**
  * Cited answers (the brief, Part A.5 and A.6):
  *   1. hybrid retrieval finds the chunks (k of them);
- *   2. with no site filter, a site that ranks in the candidates but not in
- *      the top k still gets its best two chunks in, so a question about two
- *      universities sees both (multi-source answers);
+ *   2. with no site filter, each site with no chunk in the top k is searched
+ *      on its own (the same question vector) and its best two chunks are
+ *      added, so a question about two universities sees both (multi-source);
  *   3. the LLM answers from those chunks only, as JSON, citing [n];
  *   4. the citations are checked: a number that isn't one of the sources is
  *      removed (from the list and from the text), and a snippet not found in
@@ -53,17 +54,25 @@ export interface AskParams {
   site?: string;
   setting: ChunkSetting;
   k: number;
+  /** The sites a question with no site filter covers (default: the three indexed sites). */
+  sites?: readonly string[];
 }
 
-/** Step 2 (pure): the top k, plus the best PER_SITE of each site that has candidates but no place in it. */
-export function withEverySite(candidates: RetrievedChunk[], k: number): RetrievedChunk[] {
-  const top = candidates.slice(0, k);
+/** Sites with no chunk in the top k: each gets its own search (step 2). */
+export function missingSites(top: RetrievedChunk[], sites: readonly string[] = INDEXED_SITES): string[] {
   const present = new Set(top.map((c) => c.site));
-  const extra: RetrievedChunk[] = [];
-  for (const site of new Set(candidates.map((c) => c.site))) {
-    if (present.has(site)) continue;
-    extra.push(...candidates.filter((c) => c.site === site).slice(0, PER_SITE));
-  }
+  return sites.filter((s) => !present.has(s));
+}
+
+/**
+ * Step 2 (pure): the top k, plus the best PER_SITE of each missing site,
+ * found by searching that site alone. Searching them alone matters: Yale has
+ * about 3,000 current documents to Stanford's 107, so in an unfiltered search
+ * Yale's chunks fill both candidate lists and Stanford's never appear.
+ */
+export function withEverySite(top: RetrievedChunk[], perSite: RetrievedChunk[][]): RetrievedChunk[] {
+  const seen = new Set(top.map((c) => c.contentHash));
+  const extra = perSite.flatMap((list) => list.filter((c) => !seen.has(c.contentHash)).slice(0, PER_SITE));
   return [...top, ...extra];
 }
 
@@ -111,8 +120,17 @@ export function checkAnswer(raw: string, sources: PromptSource[], chunkIds: stri
 
 export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat: ChatModel, params: AskParams): Promise<Answer> {
   const startedAt = Date.now();
-  const candidates = await hybridSearch(pool, embedder, { question: params.question, site: params.site, setting: params.setting, k: params.site ? params.k : CANDIDATES });
-  const chunks = params.site ? candidates : withEverySite(candidates, params.k);
+  const embedStarted = Date.now();
+  const vector = await embedQuestion(pool, embedder, params.question);
+  const embedMs = Date.now() - embedStarted;
+  const top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: params.site, setting: params.setting, k: params.k }, embedMs);
+  let chunks = top;
+  if (!params.site) {
+    const missing = missingSites(top, params.sites);
+    const perSite = await Promise.all(missing.map((site) => searchWithVector(pool, embedder.model, vector, { question: params.question, site, setting: params.setting, k: PER_SITE })));
+    chunks = withEverySite(top, perSite);
+    if (missing.length > 0) log.info("sites searched on their own", { missing: missing.join(","), added: chunks.length - top.length });
+  }
   const sources: PromptSource[] = chunks.map((c, i) => ({ n: i + 1, url: c.url, title: c.title, text: c.text }));
   let costUsd = 0;
   let checked: ReturnType<typeof checkAnswer>;

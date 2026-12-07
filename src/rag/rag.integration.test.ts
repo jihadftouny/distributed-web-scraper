@@ -96,7 +96,7 @@ describe.runIf(available)("Part A: indexing, re-indexing and retrieval", () => {
       // The code logs each step: the cache, each version, the search.
       expect(lines.some((l) => /\[indexer\] embedding cache model=\S+ texts=1 hits=1 misses=0/.test(l))).toBe(true);
       expect(lines.some((l) => /\[indexer\] version indexed versionId=\d+ setting=1 outcome=indexed chunks=1/.test(l))).toBe(true);
-      expect(lines.some((l) => /\[retrieve\] hybrid search site=ragtest-a-\S+ setting=1 vectorHits=\d+ keywordHits=\d+ returned=\d+/.test(l))).toBe(true);
+      expect(lines.some((l) => /\[retrieve\] hybrid search site=ragtest-a-\S+ setting=1 vectorHits=\d+ keywordHits=\d+ sameTextDropped=\d+ returned=\d+/.test(l))).toBe(true);
     } finally {
       spy.mockRestore();
     }
@@ -117,7 +117,7 @@ describe.runIf(available)("Part A: indexing, re-indexing and retrieval", () => {
       const b = firstOf(SITE_B);
       return JSON.stringify({ refused: false, answer: `Both teach machine learning [${a}][${b}], and also [99].`, citations: [{ source: a, snippet: "Machine Learning" }, { source: b, snippet: "supervised learning and kernels" }] });
     });
-    const answer = await answerQuestion(pool, embedder, chat, { question: "How do the machine learning courses at the two sites differ?", setting: 1, k: 1 });
+    const answer = await answerQuestion(pool, embedder, chat, { question: "How do the machine learning courses at the two sites differ?", setting: 1, k: 1, sites: [SITE_A, SITE_B] });
     expect(answer.refused).toBe(false);
     expect(new Set(answer.citations.map((c) => new URL(c.url).hostname))).toEqual(new Set([`${SITE_A}.example`, `${SITE_B}.example`]));
     expect(answer.removedCitations).toEqual([99]);

@@ -29,7 +29,11 @@ async function main(): Promise<void> {
   const config = loadConfig();
   setLogLevel(config.LOG_LEVEL);
   const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
-  const events = new QueueEvents(MODEL_QUEUE, { connection: new Redis(config.REDIS_URL, { maxRetriesPerRequest: null }) });
+  // QueueEvents blocks on its own connection; a connection passed in is not
+  // closed by events.close(), so it is kept here and closed below (without
+  // that, the process never exits after printing the answer).
+  const eventsConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+  const events = new QueueEvents(MODEL_QUEUE, { connection: eventsConnection });
   const queue = createModelQueue(connection);
   try {
     await events.waitUntilReady();
@@ -50,6 +54,7 @@ async function main(): Promise<void> {
   } finally {
     await queue.close();
     await events.close();
+    eventsConnection.disconnect();
     connection.disconnect();
   }
 }
