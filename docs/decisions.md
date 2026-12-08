@@ -1306,9 +1306,9 @@ The checks before it became the default:
 
 ## Consequences
 
-- All 65 batch failures are now valid: the full graph has 14,186 nodes and
-  31,373 edges.
-- 7 older JSON failures from the morning's synchronous subset run are still
-  stored as failures; `npm run graph -- reask-json-failures --from all`
-  would ask them once with the schema (about $0.01).
+- All 65 batch failures are now valid.
+- The 7 older JSON failures from the morning's synchronous subset run were
+  asked once with the schema the same evening (`reask-json-failures --from
+  all`): 7 of 7 valid, $0.0139. No JSON failure is left in the cache; the
+  graph has 14,203 nodes and 31,416 edges.
 - The report names this as a failure found, explained and fixed.
