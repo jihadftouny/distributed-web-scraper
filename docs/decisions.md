@@ -996,9 +996,12 @@ million tokens.
 5. **Embeddings of 1,536 numbers.** `gemini-embedding-001` returns 3,072 by
    default, more than a pgvector index takes (2,000); the model can be asked
    for 1,536 (the size of the handbook's reference model) instead.
-3. **One interface, the provider chosen by a setting.** OpenAI and DeepSeek
-   adapters are written and tested against a fake, ready to switch to by
-   changing one setting. No automatic fallback.
+3. **One interface, the provider chosen by a setting; Gemini is the only
+   provider built** (Dec 8). OpenAI and DeepSeek adapters were planned, then
+   dropped: "Go with B, but mention that we could, as a potential add, the
+   backup models... this is something that we usually do... but we're not
+   doing it in this project." They go in the report and the video as future
+   work: one new adapter and one setting each. No automatic fallback.
 4. **No second embedding model:** vectors from two models can't be compared,
    so a switch means re-embedding every chunk.
 
@@ -1075,3 +1078,53 @@ old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
 - Multi-hop questions can follow prerequisite chains across Yale and Stanford
   courses, and AUB's program requirements.
 - The judge (how answers are graded in Part B) is decided on Tue Dec 8.
+
+---
+
+# ADR-026: Answers, search and grading (Part A follow-ups)
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+Last night's real runs (Dec 7) raised four questions Claude had built
+placeholders for: what to do when sources answer only part of a question,
+Yale's size crowding the other universities out of the results, the AUB
+"data structures" miss (a retrieval miss, measured Dec 8: the right chunks
+ranked #40 and lower), and who grades the 30 eval answers.
+
+## Decision
+
+1. **Partial answers:** when the sources cover only part of a question, the
+   answer gives that part with citations and says what's missing; it refuses
+   only when they hold no part. (His call: A.)
+2. **Each university gets a guaranteed place:** when a university the
+   question covers is missing from the top results, it is searched on its own
+   and its 2 best chunks are added (no extra model call). (His call: A.)
+3. **The AUB miss is fixed now:** a question that names one university
+   searches that university only, and a multi-word term ("data structures") is
+   matched as a phrase. The report keeps it as a failure found, measured and
+   fixed, with the before and after ranks. (His call: A.)
+4. **An LLM judge grades the answers, Gemini 3.8 Flash, a different model
+   from the one that answers** (Gemini 3.5 Flash-Lite): "we don't want a very
+   similar model doing it too, two different minds think better than one."
+   Jihad hand-checks 10 of its grades (graded by the brief).
+
+## Alternatives considered (and why rejected)
+
+- **Refuse a question unless every part is answered.** Safer, but refuses
+  more, and refusals count as misses.
+- **Leave the search as it is.** 6 of the 30 questions ask about two
+  universities and would mostly fail.
+- **Keep the AUB miss unfixed, as a pure failure case.** The fix helps every
+  question that names one university.
+- **Gemini 3.5 Flash as the judge** (the tier above, same generation): too
+  close to the model it grades. **Gemini 3.1 Pro**: a preview model, older
+  generation, slower and dearer. **Grading all answers by hand**: about an
+  hour per run, twice.
+
+## Consequences
+
+- The judge is still a Google model, so the 10 hand-checks are what show it
+  can be trusted; their agreement rate goes in the report.

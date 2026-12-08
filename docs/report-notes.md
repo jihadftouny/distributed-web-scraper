@@ -278,6 +278,8 @@ Facts for the Phase 2 report sections, measured on the night's runs. Decisions s
 **Cited answers.**
 - ✅ The prompt template is `src/rag/prompts.ts` (static rules first, the question last). 🟡 It allows a partial answer (the part the sources hold, saying what they don't cover) and refuses only when the sources hold no part. After the model: citations to sources not given are removed, a snippet not found in its source is replaced and flagged, and an answer with no valid citation becomes a refusal.
 
+- **Future work: backup model providers** (Jihad, Dec 8): OpenAI and DeepSeek behind the same interface, switched by one setting; standard practice in production, not built in this project (ADR-024).
+
 **Evaluation: failure cases (the brief asks for 3).**
 - ✅ **Failure case 1: "Which AUB programs require a course in data structures?" is refused, and the cause is retrieval, not the model.** Measured Dec 8 (probe of the live index, setting 1, k = 8; 1 query embedding and 5 Flash-Lite calls, $0.0052 in `model_calls` as `failure-probe`; run log `logs/failure-probe-aub-ds-2026-12-08.log`, local only):
   - *The answer is in the index.* Three AUB chunks say "data structures": the CS department's BS paragraph (chunk 779, "trained in ... data structures", a skill, not a course) and the two ECE curriculum tables (chunks 1226 and 1243: "EECE 330 | Data Structures and Algorithms", in the BE in Computer and Communications Engineering and the BE in Electrical and Computer Engineering). The right answer is those two BE programs.
