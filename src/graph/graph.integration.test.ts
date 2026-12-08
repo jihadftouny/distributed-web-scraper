@@ -170,4 +170,16 @@ describe.runIf(available)("Part C: extraction, the graph, traversal and updates"
     expect(sub!.edges.every((e) => (e.sources ?? []).length > 0)).toBe(true);
     expect(await neighbors(pool, "999999999", 1)).toBeNull();
   });
+
+  // Found in the Dec 8 eval (q18, q21): a course many others require filled the edge cap with
+  // those "required by" edges, and the prerequisite chain two hops down was cut.
+  it("keeps the prerequisite chain when many courses require the seed (the edge cap never cuts it)", async () => {
+    const chat = new FakeChat(extractor, CHAT);
+    for (let i = 0; i < 65; i++) await extractChunk(pool, chat, await save(`GT ${600 + i}`, `Topic ${i}`, "Prerequisite: GT 450."), catalog);
+    const sub = await traverse(pool, [(await nodeId("GT 450"))!]);
+    const names = new Map(sub.nodes.map((n) => [n.id, n.name]));
+    const facts = sub.edges.map((e) => `${names.get(e.src)} ${e.type} ${names.get(e.dst)}`);
+    expect(sub.edges.length).toBe(60);
+    expect(facts).toEqual(expect.arrayContaining(["GT 450 REQUIRES GT 310", "GT 310 REQUIRES GT 210"]));
+  });
 });

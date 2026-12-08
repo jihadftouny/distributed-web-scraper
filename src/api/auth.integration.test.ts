@@ -120,7 +120,7 @@ describe.skipIf(!available)("every endpoint answers as its documented role says"
       expect([401, 403], `${method} ${path}`).not.toContain(asAdmin.status);
       seen.push(`${method.toUpperCase()} ${path} ${role}`);
     }
-    // The brief's table, plus login, me, logout, the crawl list and the site list (ADR-014, ADR-016).
+    // The brief's Phase 1 table, plus login, me, logout, the crawl list and the site list (ADR-014, ADR-016), plus Phase 2's four.
     expect(seen.sort()).toEqual(
       [
         "GET /health public",
@@ -138,6 +138,11 @@ describe.skipIf(!available)("every endpoint answers as its documented role says"
         "GET /search viewer",
         "GET /dlq admin",
         "POST /dlq/{id}/retry admin",
+        // Phase 2: questions and the graph, viewer and up
+        "GET /search/hybrid viewer",
+        "POST /ask viewer",
+        "GET /graph/nodes viewer",
+        "GET /graph/nodes/{id}/neighbors viewer",
       ].sort(),
     );
   });

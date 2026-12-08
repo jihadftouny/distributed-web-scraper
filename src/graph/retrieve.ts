@@ -129,12 +129,17 @@ WITH RECURSIVE
   ),
   reached AS (
     SELECT node_id, min(depth) AS depth FROM (SELECT * FROM walk UNION ALL SELECT * FROM chain) r GROUP BY node_id
-  )
+  ),
+  chained AS (SELECT DISTINCT node_id FROM chain)
 SELECT e.id, e.type, e.src_id, e.dst_id, e.props, least(rs.depth, rd.depth) AS depth
   FROM kg_edge e
   JOIN reached rs ON rs.node_id = e.src_id
   JOIN reached rd ON rd.node_id = e.dst_id
- ORDER BY least(rs.depth, rd.depth),
+ -- The prerequisite chain first, then who teaches its courses, so the edge cap never cuts
+ -- the multi-hop answer for the many courses that merely require a seed (found Dec 8: q18, q21).
+ ORDER BY (e.type = 'REQUIRES' AND e.src_id IN (SELECT node_id FROM chained)) DESC,
+          (e.type IN ('TEACHES', 'CROSS_LISTED_AS') AND e.dst_id IN (SELECT node_id FROM chained) AND e.src_id IN (SELECT node_id FROM reached)) DESC,
+          least(rs.depth, rd.depth),
           array_position(ARRAY['REQUIRES', 'TEACHES', 'PROGRAM_REQUIRES', 'CROSS_LISTED_AS', 'COVERS', 'OFFERED_BY', 'BELONGS_TO', 'MEMBER_OF'], e.type),
           e.id
  LIMIT ${MAX_EDGES}`;

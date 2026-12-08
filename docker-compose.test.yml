@@ -24,6 +24,7 @@ x-test-app-env: &test-app-env
   # The test stack never calls a paid model: fake providers, no key.
   MODEL_PROVIDER: fake
   EMBEDDING_PROVIDER: fake
+  JUDGE_PROVIDER: fake
   GEMINI_API_KEY: ""
 
 services:

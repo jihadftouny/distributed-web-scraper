@@ -38,3 +38,17 @@ describe("processModelJob failures", () => {
     expect(await processModelJob(job(), deps(new Error("GEMINI_API_KEY is not set"))).catch((e: unknown) => e)).toBeInstanceOf(UnrecoverableError);
   });
 });
+
+describe("judge jobs", () => {
+  it("grade the answer with the judge model and record the call's cost in model_calls", async () => {
+    const inserted: unknown[][] = [];
+    const pool = { query: (_sql: string, params: unknown[]) => (inserted.push(params), Promise.resolve({ rows: [] })) } as unknown as Pool;
+    const judge = new FakeChat(() => JSON.stringify({ grade: "partly_right", reason: "misses one program" }), "fake-judge");
+    const judgeJob = { id: "judge-1", attemptsMade: 0, data: { kind: "judge", question: "q", expected: "a and b", answer: "a", refused: false } } as unknown as Job<ModelJobData>;
+    const result = await processModelJob(judgeJob, { pool, embedder: () => failing(new Error("unused")), chat: () => new FakeChat(), judge: () => judge });
+    expect(result).toMatchObject({ grade: "partly_right", judgeModel: "fake-judge" });
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]![0]).toBe("judge");
+    expect(inserted[0]![2]).toBe("fake-judge");
+  });
+});

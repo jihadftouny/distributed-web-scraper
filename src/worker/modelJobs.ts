@@ -8,7 +8,7 @@ import { judgeAnswer, type Judgement } from "../eval/judge.js";
 import { answerWithGraph } from "../graph/answer.js";
 import { chunksOfVersion, extractChunk, GRAPH_SETTING, type ExtractResult } from "../graph/pipeline.js";
 import { answerQuestion, type Answer } from "../rag/answer.js";
-import { indexVersion, type IndexResult } from "../rag/indexer.js";
+import { indexVersion, recordUsage, type IndexResult } from "../rag/indexer.js";
 import { hybridSearch, type RetrievedChunk } from "../rag/retrieve.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
@@ -64,7 +64,11 @@ async function run(data: ModelJobData, deps: ModelJobDeps): Promise<ModelJobResu
       return extractChunk(deps.pool, deps.chat(), data.chunkId);
     case "judge": {
       if (!deps.judge) throw new Error("this worker has no judge model");
-      return judgeAnswer(deps.judge(), data);
+      const judgement = await judgeAnswer(deps.judge(), data);
+      // Every model call's cost goes into model_calls, the judge's too.
+      await recordUsage(deps.pool, "judge", judgement.usage);
+      log.info("answer judged", { grade: judgement.grade ?? "invalid", model: judgement.judgeModel, costUsd: judgement.usage.costUsd.toFixed(6) });
+      return judgement;
     }
   }
 }
