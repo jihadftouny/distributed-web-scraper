@@ -1,5 +1,5 @@
 {
-  "about": "Phase 2, Part B: 30 questions, each with the expected answer and the source URL(s) that hold it. DRAFTED by Claude on Dec 7, 2026 from the stored pages (the database, not the live sites); every one is to be checked against the pages by Jihad (Tue Dec 8) before it counts: set checked to true, or fix it.",
+  "about": "Phase 2, Part B: 30 questions, each with the expected answer and the source URL(s) that hold it. DRAFTED by Claude on Dec 7, 2026 from the stored pages (the database, not the live sites). CHECKED against the stored pages on Dec 8, 2026 (checkedAgainstPages): every expected answer is in the page text, every source URL holds it, and the 4 unanswerable ones have no answer in any stored page; 10 were fixed (see each note). 'checked' stays for Jihad's own read.",
   "counts": {
     "single_fact": 10,
     "multi_source": 6,
@@ -17,17 +17,19 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q02",
       "category": "single_fact",
       "question": "What are the prerequisites for Yale's CPSC 3700 (Introduction to Artificial Intelligence)?",
-      "expected_answer": "CPSC 2020 or MATH 2440, and CPSC 2230; students should also be familiar with basic object-oriented programming in Python.",
+      "expected_answer": "CPSC 2020 or MATH 2440, and CPSC 2230; students should also be familiar with basic object-oriented programming concepts in Python.",
       "source_urls": [
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -39,6 +41,7 @@
         "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -50,6 +53,7 @@
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -61,6 +65,7 @@
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -72,6 +77,7 @@
         "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -83,6 +89,7 @@
         "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -94,6 +101,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -105,6 +113,7 @@
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -116,67 +125,73 @@
         "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q11",
       "category": "multi_source",
-      "question": "What introductory data science courses do Yale and Stanford offer, and what does each focus on?",
-      "expected_answer": "Yale: CPSC 1230, YData: An Introduction to Data Science (computational, programming and statistical skills with inferential thinking; open to students with little or no background). Stanford: EPS 6, Introduction to Data Science for Geoscience (data science methods for geoscientific data: multivariate, multi-scale, geospatial, space-time).",
+      "question": "What do Yale's CPSC 1230 (YData: An Introduction to Data Science) and Stanford's EPS 6 (Introduction to Data Science for Geoscience) each focus on?",
+      "expected_answer": "CPSC 1230: computational, programming and statistical skills with inferential thinking, in Python; accessible to students with little or no background in computing, programming or statistics. EPS 6: data science methods for geoscientific data (multivariate, multi-scale, compositional, geospatial, space-time) and quantifying the human dimension (hazards, contamination, land use).",
       "source_urls": [
         "https://catalog.yale.edu/ycps/courses/cpsc/",
         "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog"
       ],
       "checked": false,
-      "note": ""
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Reworded Dec 8: 'what introductory data science courses do they offer' had more answers than the expected one (Yale also lists CPSC 2200, PHYS 3780 and others; Stanford MS&E 111DS)."
     },
     {
       "id": "q12",
       "category": "multi_source",
-      "question": "Which machine learning courses do Yale and Stanford list, and how do they differ?",
-      "expected_answer": "Yale: CPSC 3810, Introduction to Machine Learning (fundamentals: linear models, kernel methods, generalization and overfitting, regularization, optimization). Stanford: CHEMENG 177, Data Science and Machine Learning Approaches in Chemical and Materials Engineering (machine learning applied to chemical and materials engineering data sets of limited size and precision).",
+      "question": "How do Yale's CPSC 3810, Introduction to Machine Learning, and Stanford's CHEMENG 177 differ in focus?",
+      "expected_answer": "CPSC 3810 covers machine learning fundamentals in general: linear models, kernel methods, generalization and overfitting, regularization, optimization (gradient descent and its variants), dimensionality reduction and neural networks. CHEMENG 177 applies data science and machine learning to chemical and materials engineering problems, on data sets of limited size and precision, with an emphasis on validation and error quantification.",
       "source_urls": [
         "https://catalog.yale.edu/ycps/courses/cpsc/",
         "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CHEMENG=on&filter-term-Winter=on&page=0&q=CHEMENG&view=catalog"
       ],
       "checked": false,
-      "note": "Stanford's crawl holds no CS courses (Phase 1 known limit), so its ML course is in chemical engineering."
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Reworded Dec 8: 'which ML courses do they list' had more answers than the expected one (Yale also lists CPSC 4860, S&DS 2650, S&DS 3650 and others). Stanford's crawl holds no CS courses (Phase 1 known limit)."
     },
     {
       "id": "q13",
       "category": "multi_source",
       "question": "What degrees and minors in computer science do AUB and Yale offer?",
-      "expected_answer": "AUB: a BS in computer science, a BS/MS study plan and an MS, and minors in computer science, computational science, data science, software development and design, and gaming. Yale: B.S. and B.A. degrees and four combined majors (Electrical Engineering and Computer Science, Computer Science and Economics, Computer Science and Mathematics, Computer Science and Psychology).",
+      "expected_answer": "AUB: a BS in computer science, a BS/MS study plan and an MS, and minors in computer science, computational science, data science, software development and design, and gaming. Yale: B.S. and B.A. degrees, four combined majors (Electrical Engineering and Computer Science, Computer Science and Economics, Computer Science and Mathematics, Computer Science and Psychology), a simultaneous B.S./M.S. (until the Class of 2029) and a Certificate in Programming; the page lists no minor.",
       "source_urls": [
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
         "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
       ],
       "checked": false,
-      "note": ""
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Answer completed Dec 8: Yale's page also has the simultaneous B.S./M.S. and the Certificate in Programming."
     },
     {
       "id": "q14",
       "category": "multi_source",
       "question": "For a student with no programming experience, what is the first computer science course at Yale, and which CS courses come in the first term of AUB's sample BS plan?",
-      "expected_answer": "Yale: CPSC 1001 (no prior programming experience required). AUB first year, first term: CMPS 201, CMPS 211 and MATH 201.",
+      "expected_answer": "Yale: CPSC 1001 (no prior programming experience required; CPSC 1100, programming in Python for humanities and social sciences, also requires none). AUB first year, first term: CMPS 201, CMPS 211 and MATH 201.",
       "source_urls": [
         "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
-      "note": ""
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Answer completed Dec 8: the Yale page says the same of CPSC 1100."
     },
     {
       "id": "q15",
       "category": "multi_source",
-      "question": "What artificial intelligence study options do AUB and Yale offer?",
-      "expected_answer": "AUB: the Artificial Intelligence and Data Science focus area of the BS (3 courses, 9 credits, from CMPS 244, CMPS 261, CMPS 262 or a special topics course). Yale: CPSC 3700, Introduction to Artificial Intelligence (search, planning, learning, reasoning under uncertainty), taught by Tesca Fitzgerald.",
+      "question": "Which courses count toward AUB's Artificial Intelligence and Data Science focus area, and what topics does Yale's CPSC 3700, Introduction to Artificial Intelligence, cover?",
+      "expected_answer": "AUB: 3 courses (9 credits) from CMPS 244, CMPS 261, CMPS 262 or a special topics course in artificial intelligence and data science. Yale CPSC 3700: search, planning, learning and reasoning under uncertainty, through hands-on programming projects (taught by Tesca Fitzgerald).",
       "source_urls": [
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
-      "note": ""
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Reworded Dec 8: 'what AI study options do they offer' had more answers than the expected one (Yale also lists CPSC 4770, CPSC 4880 and others)."
     },
     {
       "id": "q16",
@@ -188,6 +203,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -200,18 +216,20 @@
         "https://catalog.yale.edu/ycps/courses/math/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q18",
       "category": "multi_hop",
       "question": "Which chain of courses leads to Yale's CPSC 4370, Database Systems?",
-      "expected_answer": "CPSC 4370 comes after CPSC 2230; CPSC 2230 comes after CPSC 2000 or 2010; CPSC 2010 comes after CPSC 100, CPSC 112 or equivalent.",
+      "expected_answer": "CPSC 4370 comes after CPSC 2230; CPSC 2230 comes after CPSC 2000 or 2010 (formerly 200 or 201); CPSC 2010 comes after CPSC 100, CPSC 112 or equivalent, and CPSC 2000 after CPSC 100 or 112 or equivalent.",
       "source_urls": [
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
-      "note": "The old numbers (100, 112) are in the text as written."
+      "checkedAgainstPages": "2026-12-08",
+      "note": "The old numbers (100, 112) are in the text as written. Answer completed Dec 8 with CPSC 2000's branch."
     },
     {
       "id": "q19",
@@ -222,6 +240,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -233,6 +252,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -244,6 +264,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -255,18 +276,20 @@
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q23",
       "category": "multi_hop",
-      "question": "Yale's CPSC 4740 requires CPSC 202 and CPSC 223. What are those courses called now, and who teaches them?",
-      "expected_answer": "CPSC 2020, Mathematical Tools for Computer Science (James Glenn and Staff), and CPSC 2230, Data Structures and Programming Techniques (Ozan Erat and Staff).",
+      "question": "Yale's CPSC 2230 comes after CPSC 2000 or 2010, 'formerly CPSC 200 or 201'. What are those two courses called, and who teaches them?",
+      "expected_answer": "CPSC 2000, Introduction to Information Systems (Stephen Slade), and CPSC 2010, Introduction to Computer Science (Alex Lew).",
       "source_urls": [
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
-      "note": "Needs Yale's renumbering (ADR-025: an old code with a 0 added)."
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Rewritten Dec 8: the old question asked what CPSC 202 and CPSC 223 are called now, but no stored page states that renaming (it needs ADR-025's 'add a 0' rule). This one follows a 'formerly' the page does state."
     },
     {
       "id": "q24",
@@ -277,6 +300,7 @@
         "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -288,6 +312,7 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
@@ -299,42 +324,47 @@
         "https://catalog.yale.edu/ycps/courses/cpsc/"
       ],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q27",
       "category": "unanswerable",
-      "question": "What is the tuition for Yale's CPSC 3700?",
-      "expected_answer": "Refuse: no crawled page lists tuition.",
+      "question": "What textbook does Yale's CPSC 3700 use?",
+      "expected_answer": "Refuse: no stored page names a textbook for CPSC 3700.",
       "source_urls": [],
       "checked": false,
-      "note": ""
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Replaced Dec 8: the old question (tuition for CPSC 3700) half-had an answer, since Yale's financial-services page gives the yearly undergraduate tuition ($72,500 nonresident) and an answer quoting it is arguable."
     },
     {
       "id": "q28",
       "category": "unanswerable",
-      "question": "Who teaches Stanford's ENERGY 131?",
-      "expected_answer": "Refuse: Stanford's instructors' names are removed before chunking (ADR-025), so no source names them.",
+      "question": "What is the average course-evaluation rating of Stanford's ENERGY 131?",
+      "expected_answer": "Refuse: Stanford's stored course pages carry no evaluation ratings.",
       "source_urls": [],
       "checked": false,
-      "note": "Tests the privacy call: the page names them, the index must not."
+      "checkedAgainstPages": "2026-12-08",
+      "note": "Replaced Dec 8: the old question (who teaches ENERGY 131) does have an answer in the stored page (Durlofsky, L.); only the chunks drop the name (ADR-025). That is a privacy test, not an unanswerable one: keep it for the privacy section, not this category."
     },
     {
       "id": "q29",
       "category": "unanswerable",
       "question": "In which room is AUB's CMPS 201 taught?",
-      "expected_answer": "Refuse: no crawled page gives rooms for AUB courses.",
+      "expected_answer": "Refuse: no stored AUB page gives rooms for AUB courses.",
       "source_urls": [],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     },
     {
       "id": "q30",
       "category": "unanswerable",
       "question": "How many students are enrolled in Yale's CPSC 2010 this year?",
-      "expected_answer": "Refuse: no crawled page gives enrolment numbers.",
+      "expected_answer": "Refuse: no stored page gives enrolment numbers for CPSC 2010.",
       "source_urls": [],
       "checked": false,
+      "checkedAgainstPages": "2026-12-08",
       "note": ""
     }
   ]
