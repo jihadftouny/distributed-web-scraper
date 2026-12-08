@@ -1,3 +1,4 @@
+import type { Subgraph } from "../graph/retrieve.js";
 import type { ChatModel, EmbeddingModel } from "../models/types.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
@@ -48,6 +49,11 @@ export interface Answer {
   sources: RetrievedChunk[];
   costUsd: number;
   durationMs: number;
+  /** rag, or graph (Part C). */
+  mode?: "rag" | "graph";
+  /** Graph mode: the facts given to the model, and the subgraph they came from (the brief: the API returns the subgraph it used). */
+  facts?: string[];
+  subgraph?: Subgraph;
 }
 
 export interface AskParams {
@@ -171,7 +177,7 @@ export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat:
       chunks.map((c) => c.chunkId),
     );
   }
-  const answer: Answer = { question: params.question, ...checked, sources: chunks, costUsd, durationMs: Date.now() - startedAt };
+  const answer: Answer = { question: params.question, ...checked, sources: chunks, costUsd, durationMs: Date.now() - startedAt, mode: "rag" };
   log.info("answered", {
     question: params.question,
     site: params.site ?? "all",

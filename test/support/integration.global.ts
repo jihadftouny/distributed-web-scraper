@@ -20,7 +20,7 @@ const log = createLogger("integration-setup");
 setLogLevel((process.env.LOG_LEVEL as "debug" | "info" | "warn" | "error" | undefined) ?? "info");
 
 /** The tables a test may write to. schema_migrations is the schema's own record, not data. */
-const DATA_TABLES = ["chunks", "embeddings", "model_calls", "links", "blocks", "versions", "rejections", "pages_raw"] as const;
+const DATA_TABLES = ["kg_evidence", "kg_edge", "kg_alias", "kg_node", "kg_extractions", "kg_rejections", "kg_merges", "chunks", "embeddings", "model_calls", "links", "blocks", "versions", "rejections", "pages_raw"] as const;
 
 export default async function setup(): Promise<() => Promise<void>> {
   assertTestTargets();

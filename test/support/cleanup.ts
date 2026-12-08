@@ -13,6 +13,7 @@ interface Queryable {
 
 /** Every row of one site: its versions with their blocks and links, its rejections, its raw pages. */
 export async function deleteSiteRows(db: Queryable, site: string): Promise<void> {
+  await deleteGraphRows(db, site);
   await db.query("DELETE FROM chunks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
   await db.query("DELETE FROM links WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
   await db.query("DELETE FROM blocks WHERE version_id IN (SELECT id FROM versions WHERE site = $1)", [site]);
@@ -50,4 +51,18 @@ export async function deleteKeysUnder(redis: Redis, prefix: string): Promise<num
     if (keys.length > 0) deleted += await redis.del(...keys);
   } while (cursor !== "0");
   return deleted;
+}
+
+/**
+ * The graph rows of one site (Part C): its evidence, its rejections, and the
+ * nodes and edges left with no evidence (its own keys start with "<site>:";
+ * topics have no site, so the unsupported ones go too, as the updates rule
+ * does). Extraction cache rows are removed by the test that wrote them.
+ */
+export async function deleteGraphRows(db: Queryable, site: string): Promise<void> {
+  await db.query("DELETE FROM kg_rejections WHERE chunk_id IN (SELECT c.id FROM chunks c JOIN versions v ON v.id = c.version_id WHERE v.site = $1)", [site]);
+  await db.query("DELETE FROM kg_evidence WHERE site = $1", [site]);
+  await db.query("DELETE FROM kg_merges WHERE from_key LIKE $1 OR to_key LIKE $1", [`${site}:%`]);
+  await db.query("DELETE FROM kg_edge e WHERE NOT EXISTS (SELECT 1 FROM kg_evidence v WHERE v.edge_id = e.id)");
+  await db.query("DELETE FROM kg_node n WHERE NOT EXISTS (SELECT 1 FROM kg_evidence v WHERE v.node_id = n.id)");
 }

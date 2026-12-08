@@ -6,6 +6,7 @@ import swaggerUi from "swagger-ui-express";
 
 import type { SiteConfig } from "../crawler/types.js";
 import type { CrawlJobData } from "../queue/crawlQueue.js";
+import type { ModelJobData } from "../queue/modelQueue.js";
 import type { CrawlLimits, StartCrawlOptions, StartedCrawl } from "../queue/startCrawl.js";
 import type { Pool } from "../shared/db.js";
 import type { Accounts } from "./auth.js";
@@ -16,6 +17,7 @@ import { crawlRoutes } from "./routes/crawls.js";
 import { documentRoutes } from "./routes/documents.js";
 import { dlqRoutes } from "./routes/dlq.js";
 import { healthRoutes } from "./routes/health.js";
+import { ragRoutes } from "./routes/rag.js";
 import { searchRoutes } from "./routes/search.js";
 import { siteRoutes } from "./routes/sites.js";
 
@@ -30,6 +32,11 @@ export interface ApiDeps {
   cookieSecure: boolean;
   /** POST /crawls. In the running API: startCrawl() with the process's crawl services, the same as `npm run crawl`. */
   startCrawl(site: SiteConfig, limits: CrawlLimits, options: StartCrawlOptions): Promise<StartedCrawl>;
+  /**
+   * Phase 2: runs one model job (ask, search) on the workers and waits for
+   * its result (index.ts: the model queue). Missing: those endpoints answer 503.
+   */
+  runModelJob?(data: ModelJobData): Promise<unknown>;
 }
 
 /**
@@ -51,6 +58,7 @@ export function createApp(deps: ApiDeps): Express {
   app.use(siteRoutes(deps));
   app.use(crawlRoutes(deps));
   app.use(documentRoutes(deps));
+  app.use(ragRoutes(deps));
   app.use(searchRoutes(deps));
   app.use(dlqRoutes(deps));
 

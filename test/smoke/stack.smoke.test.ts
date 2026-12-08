@@ -156,7 +156,7 @@ interface Operation {
  * POST /dlq/{id}/retry a job id that doesn't exist (404). An endpoint that
  * appears in the document without a line here fails the run: add it.
  */
-const INPUTS: Record<string, () => { path: string; body?: unknown; adminStatus?: number }> = {
+const INPUTS: Record<string, () => { path: string; body?: unknown; adminStatus?: number; viewerStatus?: number }> = {
   "GET /health": () => ({ path: "/health" }),
   "POST /auth/login": () => ({ path: "/auth/login", body: {}, adminStatus: 400 }),
   "GET /auth/me": () => ({ path: "/auth/me" }),
@@ -171,6 +171,12 @@ const INPUTS: Record<string, () => { path: string; body?: unknown; adminStatus?:
   "GET /documents/{id}/versions": () => ({ path: `/documents/${ids.document}/versions` }),
   "GET /search": () => ({ path: "/search?q=synthetic&site=testsite" }),
   "GET /dlq": () => ({ path: "/dlq" }),
+  // Phase 2: the stack's workers run the fake models, so a question is answered (or refused) at no cost.
+  "GET /search/hybrid": () => ({ path: "/search/hybrid?q=synthetic&site=testsite&k=3" }),
+  "POST /ask": () => ({ path: "/ask", body: { question: "What does the synthetic page say?", mode: "rag", site: "testsite" } }),
+  "GET /graph/nodes": () => ({ path: "/graph/nodes?q=cpsc" }),
+  // No graph on the stack: a node that doesn't exist is the role check (404 after the token passed).
+  "GET /graph/nodes/{id}/neighbors": () => ({ path: "/graph/nodes/999999999/neighbors", viewerStatus: 404, adminStatus: 404 }),
   "POST /dlq/{id}/retry": () => ({ path: "/dlq/smoke-no-such-job/retry", body: {}, adminStatus: 404 }),
 };
 
@@ -184,7 +190,7 @@ describe("5. every endpoint in the OpenAPI document, as its role says", () => {
     expect(ids.crawl, "the tiny crawl ran first").not.toBe("");
   });
 
-  it("the document lists the 15 endpoints, each with a role", () => {
+  it("the document lists the 19 endpoints, each with a role", () => {
     expect(operations.map((op) => op.key).sort()).toEqual(Object.keys(INPUTS).sort());
     for (const op of operations) expect(["public", "viewer", "admin"], op.key).toContain(op.role);
   });
@@ -203,7 +209,7 @@ describe("5. every endpoint in the OpenAPI document, as its role says", () => {
 
       const viewer = await call(op.method, url, { token: tokens.viewer, body: input!.body });
       if (op.role === "admin") expect(viewer.status, `${op.key} as viewer`).toBe(403);
-      else if (op.role === "viewer") expect(String(viewer.status), `${op.key} as viewer`).toBe(success);
+      else if (op.role === "viewer") expect(String(viewer.status), `${op.key} as viewer`).toBe(String(input!.viewerStatus ?? success));
 
       const admin = await call(op.method, url, { token: tokens.admin, body: input!.body });
       const expected = String(input!.adminStatus ?? success);

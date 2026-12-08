@@ -4,8 +4,12 @@ import { decideRetry, DEFAULT_RETRY_POLICY } from "../crawler/backoff.js";
 import { failureInfoOf } from "../crawler/retry.js";
 import { ModelCallError, type ChatModel, type EmbeddingModel } from "../models/types.js";
 import type { ModelJobData } from "../queue/modelQueue.js";
+import { judgeAnswer, type Judgement } from "../eval/judge.js";
+import { answerWithGraph } from "../graph/answer.js";
+import { chunksOfVersion, extractChunk, GRAPH_SETTING, type ExtractResult } from "../graph/pipeline.js";
 import { answerQuestion, type Answer } from "../rag/answer.js";
 import { indexVersion, type IndexResult } from "../rag/indexer.js";
+import { hybridSearch, type RetrievedChunk } from "../rag/retrieve.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
 
@@ -27,6 +31,42 @@ export interface ModelJobDeps {
   /** Made on first use: a worker without a key still crawls, and its model jobs fail with the reason. */
   embedder: () => EmbeddingModel;
   chat: () => ChatModel;
+  /** The LLM judge (eval/judge.ts): its own model (ADR-026). Only judge jobs make it. */
+  judge?: () => ChatModel;
+  /**
+   * Called when an index job wrote a new version's setting-1 chunks: queues
+   * their graph extraction (the brief's updates: a new version is
+   * re-extracted). Not set: no extraction follows indexing.
+   */
+  queueExtraction?: (chunkIds: string[]) => Promise<number>;
+}
+
+export type ModelJobResult = IndexResult | Answer | ExtractResult | Judgement | RetrievedChunk[];
+
+/** Runs one job's work (the dispatch, apart from the failure handling below). */
+async function run(data: ModelJobData, deps: ModelJobDeps): Promise<ModelJobResult> {
+  switch (data.kind) {
+    case "index": {
+      const result = await indexVersion(deps.pool, deps.embedder(), data.versionId, data.setting);
+      if (result.outcome === "indexed" && data.setting === GRAPH_SETTING && deps.queueExtraction) {
+        const added = await deps.queueExtraction(await chunksOfVersion(deps.pool, data.versionId));
+        log.info("graph extraction queued for the new version", { versionId: data.versionId, jobs: added });
+      }
+      return result;
+    }
+    case "ask": {
+      const params = { question: data.question, site: data.site, setting: data.setting, k: data.k };
+      return data.mode === "graph" ? answerWithGraph(deps.pool, deps.embedder(), deps.chat(), params) : answerQuestion(deps.pool, deps.embedder(), deps.chat(), params);
+    }
+    case "search":
+      return hybridSearch(deps.pool, deps.embedder(), { question: data.question, site: data.site, setting: data.setting, k: data.k });
+    case "extract":
+      return extractChunk(deps.pool, deps.chat(), data.chunkId);
+    case "judge": {
+      if (!deps.judge) throw new Error("this worker has no judge model");
+      return judgeAnswer(deps.judge(), data);
+    }
+  }
 }
 
 /**
@@ -35,15 +75,12 @@ export interface ModelJobDeps {
  * otherwise the job goes to the dead letters at once. Anything else (a bug,
  * a missing key) is not retried.
  */
-export async function processModelJob(job: Job<ModelJobData>, deps: ModelJobDeps): Promise<IndexResult | Answer> {
+export async function processModelJob(job: Job<ModelJobData>, deps: ModelJobDeps): Promise<ModelJobResult> {
   const startedAt = Date.now();
   log.info("model job started", { jobId: job.id, kind: job.data.kind, attempt: job.attemptsMade + 1 });
   try {
     const data = job.data;
-    const result =
-      data.kind === "index"
-        ? await indexVersion(deps.pool, deps.embedder(), data.versionId, data.setting)
-        : await answerQuestion(deps.pool, deps.embedder(), deps.chat(), { question: data.question, site: data.site, setting: data.setting, k: data.k });
+    const result = await run(data, deps);
     log.info("model job done", { jobId: job.id, kind: data.kind, ms: Date.now() - startedAt });
     return result;
   } catch (error) {

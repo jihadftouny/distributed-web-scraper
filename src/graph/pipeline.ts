@@ -1,0 +1,148 @@
+import type { ChatModel } from "../models/types.js";
+import { CURRENT_VERSION_SQL } from "../rag/current.js";
+import { recordUsage } from "../rag/indexer.js";
+import type { Pool } from "../shared/db.js";
+import { createLogger } from "../shared/logger.js";
+import { validateExtraction } from "./extract.js";
+import { type ChunkContext, type Fact, selectorFacts } from "./facts.js";
+import { EXTRACT_PROMPT_VERSION, EXTRACT_SYSTEM, extractPrompt } from "./prompts.js";
+import { type CourseCatalog, loadCatalog } from "./resolve.js";
+import { writeChunkFacts, type WriteResult } from "./store.js";
+
+const log = createLogger("extract");
+
+/**
+ * Extraction of one chunk (the brief, Part C.2), run as a queued job
+ * (worker/modelJobs.ts, kind "extract"):
+ *
+ *   1. read the chunk and its version's stored fields; skip it unless it is
+ *      setting 1 (ADR-022's default, the graph's source) and current;
+ *   2. the selector facts: Phase 1's fields, no model call (graph/facts.ts);
+ *   3. the LLM facts: from the cache when this text was extracted before by
+ *      the same model and prompt; otherwise one call, validated item by item
+ *      (graph/extract.ts), every refusal logged and saved (kg_rejections);
+ *   4. write both into the graph (graph/store.ts): entity resolution,
+ *      evidence, and the old version's evidence removed.
+ */
+
+export const GRAPH_SETTING = 1;
+
+export interface ExtractResult {
+  chunkId: string;
+  outcome: "extracted" | "not-current";
+  selectorFacts: number;
+  llmFacts: number;
+  rejected: number;
+  cached: boolean;
+  costUsd: number;
+  write?: WriteResult;
+  durationMs: number;
+}
+
+interface Row {
+  chunk_id: string;
+  setting: number;
+  text: string;
+  content_hash: string;
+  site: string;
+  document_key: string;
+  version: number;
+  version_id: string;
+  url: string;
+  title: string;
+  course_code: string | null;
+  title_line: string | null;
+  subject_title: string | null;
+  current: boolean;
+}
+
+/** The chunk with its version's fields, and whether that version is current. */
+export async function loadChunkContext(pool: Pool, chunkId: string): Promise<{ ctx: ChunkContext; contentHash: string; current: boolean; setting: number } | null> {
+  const { rows } = await pool.query<Row>(
+    `SELECT c.id AS chunk_id, c.setting, c.text, c.content_hash, v.site, v.document_key, v.version, v.id AS version_id, v.url, v.title, v.course_code,
+            (SELECT b.text FROM blocks b WHERE b.version_id = v.id AND b.position = 0 AND v.course_code IS NOT NULL AND v.site = 'yale') AS title_line,
+            (SELECT p.title FROM versions p WHERE p.site = v.site AND p.url = v.url AND p.course_code IS NULL ORDER BY p.version DESC LIMIT 1) AS subject_title,
+            (${CURRENT_VERSION_SQL}) AS current
+       FROM chunks c JOIN versions v ON v.id = c.version_id WHERE c.id = $1`,
+    [chunkId],
+  );
+  const r = rows[0];
+  if (!r) return null;
+  return {
+    ctx: {
+      chunkId: r.chunk_id,
+      site: r.site,
+      documentKey: r.document_key,
+      version: r.version,
+      versionId: r.version_id,
+      url: r.url,
+      title: r.title,
+      courseCode: r.course_code,
+      titleLine: r.title_line,
+      subjectTitle: r.subject_title,
+      text: r.text,
+    },
+    contentHash: r.content_hash,
+    current: r.current,
+    setting: r.setting,
+  };
+}
+
+/** The LLM's facts for this text: cached, or one validated call. */
+async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
+  const hit = await pool.query<{ result: Fact[]; rejected: number }>("SELECT result, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [
+    contentHash,
+    chat.model,
+    EXTRACT_PROMPT_VERSION,
+  ]);
+  if (hit.rows[0]) {
+    log.debug("extraction cache hit", { chunkId: ctx.chunkId, facts: hit.rows[0].result.length });
+    return { facts: hit.rows[0].result, rejected: 0, cached: true, costUsd: 0 };
+  }
+  const { text, usage } = await chat.generate({ system: EXTRACT_SYSTEM, prompt: extractPrompt(ctx), json: true });
+  await recordUsage(pool, "extract", usage);
+  const { facts, rejected } = validateExtraction(text, ctx);
+  for (const r of rejected) {
+    log.warn("extraction item rejected", { chunkId: ctx.chunkId, reason: r.reason, item: JSON.stringify(r.item).slice(0, 300) });
+    await pool.query("INSERT INTO kg_rejections (chunk_id, content_hash, model, item, reason) VALUES ($1, $2, $3, $4, $5)", [ctx.chunkId, contentHash, chat.model, JSON.stringify(r.item ?? null), r.reason]);
+  }
+  await pool.query(
+    `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
+    [contentHash, chat.model, EXTRACT_PROMPT_VERSION, JSON.stringify(facts), rejected.length],
+  );
+  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+  return { facts, rejected: rejected.length, cached: false, costUsd: usage.costUsd };
+}
+
+export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog): Promise<ExtractResult> {
+  const startedAt = Date.now();
+  const loaded = await loadChunkContext(pool, chunkId);
+  if (!loaded || !loaded.current || loaded.setting !== GRAPH_SETTING) {
+    log.info("chunk skipped", { chunkId, reason: !loaded ? "no such chunk" : !loaded.current ? "not the current version" : `setting ${loaded.setting}` });
+    return { chunkId, outcome: "not-current", selectorFacts: 0, llmFacts: 0, rejected: 0, cached: false, costUsd: 0, durationMs: Date.now() - startedAt };
+  }
+  const { ctx, contentHash } = loaded;
+  const fromSelectors = selectorFacts(ctx);
+  const fromModel = await llmFacts(pool, chat, ctx, contentHash);
+  const write = await writeChunkFacts(pool, ctx, [...fromSelectors, ...fromModel.facts], catalog ?? (await loadCatalog(pool)));
+  const result: ExtractResult = {
+    chunkId,
+    outcome: "extracted",
+    selectorFacts: fromSelectors.length,
+    llmFacts: fromModel.facts.length,
+    rejected: fromModel.rejected,
+    cached: fromModel.cached,
+    costUsd: fromModel.costUsd,
+    write,
+    durationMs: Date.now() - startedAt,
+  };
+  log.info("chunk extracted", { chunkId, site: ctx.site, version: ctx.version, selectorFacts: result.selectorFacts, llmFacts: result.llmFacts, rejected: result.rejected, cached: result.cached, ...write, costUsd: result.costUsd.toFixed(6), ms: result.durationMs });
+  return result;
+}
+
+/** The setting-1 chunks of a version: what a new version re-extracts (the brief's updates). */
+export async function chunksOfVersion(pool: Pool, versionId: string): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>("SELECT id FROM chunks WHERE version_id = $1 AND setting = $2 ORDER BY position", [versionId, GRAPH_SETTING]);
+  return rows.map((r) => r.id);
+}

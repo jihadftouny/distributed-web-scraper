@@ -12,9 +12,9 @@ import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo
 import { RedisFrontier } from "../queue/redisFrontier.js";
 import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
-import { createChatModel, createEmbeddingModel, modelSettings, modelsConfigured } from "../models/index.js";
+import { createChatModel, createEmbeddingModel, createJudgeModel, modelSettings, modelsConfigured } from "../models/index.js";
 import type { ChatModel, EmbeddingModel } from "../models/types.js";
-import { createModelQueue, enqueueIndexJobs, MODEL_QUEUE, type ModelJobData } from "../queue/modelQueue.js";
+import { createModelQueue, enqueueExtractJobs, enqueueIndexJobs, MODEL_QUEUE, type ModelJobData } from "../queue/modelQueue.js";
 import { INDEXED_SITES } from "../rag/current.js";
 import { processModelJob, RetryModelJobLater } from "./modelJobs.js";
 import { modelWorkerConcurrency, workerSettings } from "./settings.js";
@@ -163,6 +163,13 @@ const modelWorkerConnection = new Redis(config.REDIS_URL, { maxRetriesPerRequest
 const modelQueue = createModelQueue(modelQueueConnection);
 let embedder: EmbeddingModel | undefined;
 let chat: ChatModel | undefined;
+let judge: ChatModel | undefined;
+/**
+ * Graph extraction after indexing (Part C's updates: a page's new version
+ * is re-extracted). On by default; GRAPH_ON_INDEX=false turns it off (a
+ * re-crawl then re-embeds but doesn't re-extract until `npm run graph`).
+ */
+const graphOnIndex = (process.env.GRAPH_ON_INDEX ?? "true") !== "false";
 
 /** A crawled document got a new version: queue its index jobs (both settings). Only the sites Phase 2 answers from, and only when a model is configured. */
 async function queueReindex(siteId: string, documentKey: string, version: number): Promise<void> {
@@ -180,6 +187,8 @@ const modelWorker = new Worker<ModelJobData>(
       pool: services.pool!,
       embedder: () => (embedder ??= createEmbeddingModel(models)),
       chat: () => (chat ??= createChatModel(models)),
+      judge: () => (judge ??= createJudgeModel(models)),
+      queueExtraction: graphOnIndex ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
     }),
   {
     connection: modelWorkerConnection,
@@ -192,7 +201,7 @@ const modelWorker = new Worker<ModelJobData>(
   },
 );
 modelWorker.on("ready", () =>
-  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, indexOnCrawl: indexingOn }),
+  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, indexOnCrawl: indexingOn, graphOnIndex }),
 );
 modelWorker.on("error", (error) => log.error("model worker error", { error }));
 

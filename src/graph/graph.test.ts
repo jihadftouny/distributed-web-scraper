@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+
+import { validateExtraction } from "./extract.js";
+import { type ChunkContext, formerCodes, instructorsOf, selectorFacts, termOf } from "./facts.js";
+import { courseKey, displayCode, instructorKey, instructorName } from "./ontology.js";
+import { buildCatalog, resolveCourse } from "./resolve.js";
+import { codesIn } from "./retrieve.js";
+
+describe("identity rules (graph/ontology.md)", () => {
+  it("one form per course code: spaces and Yale's term letters removed, an upper-case suffix kept", () => {
+    expect(displayCode("CPSC 3700a")).toBe("CPSC 3700");
+    expect(displayCode("CPSC 1230a or b")).toBe("CPSC 1230");
+    expect(displayCode("S&DS1230")).toBe("S&DS 1230");
+    expect(displayCode("CS 106A")).toBe("CS 106A");
+    expect(displayCode("data structures")).toBeNull();
+    expect(courseKey("yale", "CPSC 3700")).toBe("yale:CPSC3700");
+  });
+
+  it("an instructor's name without titles; the key ignores case and spaces", () => {
+    expect(instructorName("Prof. Maria  Rivera")).toBe("Maria Rivera");
+    expect(instructorKey("yale", "Dr. Maria Rivera")).toBe(instructorKey("yale", "maria rivera"));
+  });
+});
+
+const yale = (titleLine: string, code: string, title: string, text = titleLine): ChunkContext => ({
+  chunkId: "1",
+  site: "yale",
+  documentKey: `https://catalog.yale.edu/ycps/courses/cpsc/#${code}`,
+  version: 1,
+  versionId: "10",
+  url: "https://catalog.yale.edu/ycps/courses/cpsc/",
+  title,
+  courseCode: code,
+  titleLine,
+  subjectTitle: "Computer Science (CPSC)",
+  text,
+});
+
+describe("selector facts: Phase 1's fields, no model call", () => {
+  it("a Yale title line gives the course, its department, its instructors with the term, and its cross-listings", () => {
+    const facts = selectorFacts(yale("CPSC 1230a / PLSC 3508a, YData: An Introduction to Data Science John Lafferty and Staff", "CPSC 1230", "YData: An Introduction to Data Science"));
+    const edges = facts.filter((f) => f.kind === "edge").map((f) => (f.kind === "edge" ? `${f.from.key} ${f.type} ${f.to.key} ${JSON.stringify(f.props)}` : ""));
+    expect(edges).toEqual([
+      'yale:CPSC1230 BELONGS_TO yale:CPSC {}',
+      'yale:CPSC1230 CROSS_LISTED_AS yale:PLSC3508 {}',
+      'yale:PLSC3508 BELONGS_TO yale:PLSC {}',
+      'yale:john lafferty TEACHES yale:CPSC1230 {"term":"fall"}',
+      "yale:john lafferty MEMBER_OF yale:CPSC {}",
+    ]);
+    expect(facts.every((f) => f.method === "selector" && f.span.startsWith("CPSC 1230a"))).toBe(true);
+    const dept = facts.find((f) => f.kind === "edge" && f.type === "BELONGS_TO");
+    expect(dept?.kind === "edge" && dept.to.name).toBe("Computer Science");
+  });
+
+  it("no instructors outside Yale (ADR-025), and nothing for a page that isn't a course", () => {
+    const stanford = { ...yale("", "CS 229", "Machine Learning"), site: "stanford", titleLine: null };
+    expect(selectorFacts(stanford).some((f) => f.kind === "edge" && f.type === "TEACHES")).toBe(false);
+    expect(selectorFacts({ ...stanford, courseCode: null })).toEqual([]);
+  });
+
+  it("reads terms, instructors and old numbers", () => {
+    expect([termOf("CPSC 3700a"), termOf("CPSC 3700b"), termOf("CPSC 1230a or b"), termOf("CPSC 4900")]).toEqual(["fall", "spring", "none", "none"]);
+    expect(instructorsOf("NURS 5170a, Care of Adult Patient I Sandy Cayo, Laura Andrews, and Cecrystal Umeugo", "Care of Adult Patient I")).toEqual(["Sandy Cayo", "Laura Andrews", "Cecrystal Umeugo"]);
+    expect(formerCodes("Writing of prose. Formerly ENGL 450. Application open.")).toEqual(["ENGL 450"]);
+    expect(formerCodes("Formerly CPSC 200 or 201.")).toEqual(["CPSC 200", "CPSC 201"]);
+  });
+});
+
+describe("validating the model's extraction (the brief: invalid output is rejected and logged)", () => {
+  const text = "CPSC 3700 Introduction to AI. Covers search and planning. Prerequisites: CPSC 2020 or MATH 2440 and CPSC 2230. The Minor in Data Science requires CPSC 2230.";
+  const ctx = { site: "yale", text };
+
+  it("keeps valid nodes and edges, with their ends typed by the ontology", () => {
+    const reply = {
+      nodes: [{ type: "Program", name: "Minor in Data Science", kind: "minor", span: "The Minor in Data Science" }],
+      edges: [
+        { type: "REQUIRES", from: "CPSC 3700", to: "CPSC 2230", kind: "required", span: "Prerequisites: CPSC 2020 or MATH 2440 and CPSC 2230" },
+        { type: "COVERS", from: "CPSC 3700", to: "Search", span: "Covers search and planning" },
+        { type: "PROGRAM_REQUIRES", from: "Minor in Data Science", to: "CPSC 2230", kind: "required", span: "The Minor in Data Science requires CPSC 2230" },
+      ],
+    };
+    const { facts, rejected } = validateExtraction(JSON.stringify(reply), ctx);
+    expect(rejected).toEqual([]);
+    expect(facts.map((f) => (f.kind === "edge" ? `${f.from.key} ${f.type} ${f.to.key}` : `${f.node.type} ${f.node.key}`))).toEqual([
+      "Program yale:minor in data science",
+      "yale:CPSC3700 REQUIRES yale:CPSC2230",
+      "yale:CPSC3700 COVERS search",
+      "yale:minor in data science PROGRAM_REQUIRES yale:CPSC2230",
+    ]);
+  });
+
+  it("rejects, with a reason, every item outside the ontology or without real provenance", () => {
+    const reply = {
+      nodes: [{ type: "Professor", name: "X", span: "CPSC 3700" }, { type: "Instructor", name: "Jane Roe", span: "CPSC 3700" }],
+      edges: [
+        { type: "PREREQUISITE_OF", from: "CPSC 2230", to: "CPSC 3700", span: "CPSC 2230" },
+        { type: "TEACHES", from: "Jane Roe", to: "CPSC 3700", span: "CPSC 3700" },
+        { type: "REQUIRES", from: "CPSC 3700", to: "linear algebra", span: "CPSC 3700" },
+        { type: "REQUIRES", from: "CPSC 3700", to: "CPSC 2230", kind: "maybe", span: "CPSC 2230" },
+        { type: "REQUIRES", from: "CPSC 3700", to: "CPSC 2230", span: "Prerequisite: an invented sentence" },
+        { type: "PROGRAM_REQUIRES", from: "Major in Physics", to: "CPSC 2230", span: "CPSC 2230" },
+      ],
+    };
+    const { facts, rejected } = validateExtraction(JSON.stringify(reply), ctx);
+    expect(facts).toEqual([]);
+    expect(rejected.map((r) => r.reason)).toEqual([
+      'node type "Professor" is not in the ontology',
+      "Instructor comes from Phase 1's fields, not the model (ADR-025)",
+      'relation "PREREQUISITE_OF" is not in the ontology',
+      "TEACHES comes from Phase 1's fields, not the model",
+      'REQUIRES: to "linear algebra" is not a course code',
+      'REQUIRES kind "maybe" is not one of required, recommended',
+      "span is not in the chunk",
+      'PROGRAM_REQUIRES: from program "Major in Physics" is not listed among the nodes',
+    ]);
+  });
+
+  it("rejects a reply that isn't JSON as a whole", () => {
+    expect(validateExtraction("Sure! Here are the facts", ctx).rejected[0]!.reason).toMatch(/not a JSON object/);
+  });
+});
+
+describe("Yale's renumbering (entity resolution, ADR-025)", () => {
+  const catalog = buildCatalog(
+    ["CPSC 2010a, Introduction to Computer Science Alex Lew", "CPSC 2230b, Data Structures and Programming Techniques Ozan Erat", "CPSC 3650a, Algorithms Staff"],
+    [{ code: "CPSC 3650", text: "Paradigms for algorithmic problem solving. Formerly CPSC 365." }],
+  );
+
+  it("an exact code wins; \"Formerly\" is certain; adding a 0 is loose (hand-checked); otherwise the old code stays", () => {
+    expect(resolveCourse("yale", "CPSC 2230", catalog)).toEqual({ code: "CPSC 2230" });
+    expect(resolveCourse("yale", "CPSC 365", catalog)).toMatchObject({ code: "CPSC 3650", merge: { rule: "formerly", certain: true, fromKey: "yale:CPSC365", toKey: "yale:CPSC3650" } });
+    expect(resolveCourse("yale", "CPSC 201", catalog)).toMatchObject({ code: "CPSC 2010", merge: { rule: "add-a-0", certain: false } });
+    expect(resolveCourse("yale", "CPSC 999", catalog)).toEqual({ code: "CPSC 999" });
+    expect(resolveCourse("aub", "CMPS 201", catalog)).toEqual({ code: "CMPS 201" });
+  });
+
+  it("an old code claimed by two courses is not merged", () => {
+    const twice = buildCatalog([], [
+      { code: "ENGL 4500", text: "Formerly ENGL 450." },
+      { code: "ENGL 4501", text: "Formerly ENGL 450." },
+    ]);
+    expect(twice.formerly.has("ENGL 450")).toBe(false);
+  });
+});
+
+describe("graph retrieval helpers", () => {
+  it("reads the course codes a question writes, the subject carried over", () => {
+    expect(codesIn("Yale's CPSC 2230 comes after CPSC 2000 or 2010. What about MATH 244?")).toEqual(["CPSC 2230", "CPSC 2000", "CPSC 2010", "MATH 244"]);
+  });
+});

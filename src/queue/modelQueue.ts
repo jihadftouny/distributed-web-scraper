@@ -14,7 +14,13 @@ import type { ChunkSetting } from "../rag/chunk.js";
  *
  * - index: chunk and embed one version under one setting (rag/indexer.ts).
  *   Its id comes from the version and the setting, so adding it twice keeps one job.
- * - ask: answer one question (rag/answer.ts); the caller waits for the result.
+ * - ask: answer one question (rag/answer.ts, or graph/answer.ts in graph
+ *   mode); the caller waits for the result.
+ * - search: the hybrid search alone (GET /search/hybrid: the question's
+ *   embedding is a model call, so it runs here, never in the API).
+ * - extract: graph extraction of one chunk (graph/pipeline.ts, Part C).
+ *   Its id comes from the chunk, so adding it twice keeps one job.
+ * - judge: one grade from the LLM judge (eval/judge.ts, Part B).
  *
  * Retries are Phase 1's: the same attempts and the "decided" backoff, the
  * delay worked out by decideRetry() from the failed call (429, 5xx and network
@@ -29,15 +35,40 @@ export interface IndexJobData {
   setting: ChunkSetting;
 }
 
+export type AskMode = "rag" | "graph";
+
 export interface AskJobData {
   kind: "ask";
   question: string;
   site?: string;
   setting: ChunkSetting;
   k: number;
+  /** rag (default): hybrid retrieval; graph: the knowledge graph first (Part C.6). */
+  mode?: AskMode;
 }
 
-export type ModelJobData = IndexJobData | AskJobData;
+export interface SearchJobData {
+  kind: "search";
+  question: string;
+  site?: string;
+  setting: ChunkSetting;
+  k: number;
+}
+
+export interface ExtractJobData {
+  kind: "extract";
+  chunkId: string;
+}
+
+export interface JudgeJobData {
+  kind: "judge";
+  question: string;
+  expected: string;
+  answer: string;
+  refused: boolean;
+}
+
+export type ModelJobData = IndexJobData | AskJobData | SearchJobData | ExtractJobData | JudgeJobData;
 
 export const MODEL_JOB_OPTIONS: JobsOptions = {
   attempts: DEFAULT_RETRY_POLICY.maxAttempts,
@@ -72,4 +103,20 @@ export async function enqueueIndexJobs(queue: Queue<ModelJobData>, versionIds: s
   );
   for (let i = 0; i < jobs.length; i += 500) await queue.addBulk(jobs.slice(i, i + 500));
   return jobs.length;
+}
+
+export function extractJobId(chunkId: string): string {
+  return `extract-${chunkId}`;
+}
+
+/** Extraction jobs for these chunks, behind questions like index jobs; returns how many were added. */
+export async function enqueueExtractJobs(queue: Queue<ModelJobData>, chunkIds: string[]): Promise<number> {
+  const jobs = chunkIds.map((chunkId) => ({ name: "extract", data: { kind: "extract" as const, chunkId }, opts: { jobId: extractJobId(chunkId), priority: INDEX_JOB_PRIORITY } }));
+  for (let i = 0; i < jobs.length; i += 500) await queue.addBulk(jobs.slice(i, i + 500));
+  return jobs.length;
+}
+
+/** A job the caller waits on (ask, search, judge): its own id, few attempts, gone after an hour. */
+export function waitedJobId(kind: string, text: string): string {
+  return `${kind}-${Date.now().toString(36)}-${createHash("sha1").update(text + Math.random()).digest("hex").slice(0, 10)}`;
 }

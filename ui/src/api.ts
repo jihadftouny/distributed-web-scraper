@@ -1,5 +1,9 @@
 import { createLogger } from "./logger";
 import type {
+  AskAnswer,
+  AskMode,
+  GraphNodeHit,
+  Subgraph,
   Crawl,
   CrawlDetail,
   CrawlMode,
@@ -168,4 +172,9 @@ export const api = {
   // search (page numbers, ADR-012, ADR-014)
   search: (params: { q: string; site?: string; page: number }, signal?: AbortSignal) =>
     apiFetch<SearchResult>(`/search${query({ ...params, limit: SEARCH_PER_PAGE })}`, { signal }),
+
+  // Phase 2: questions (answered by a worker; the call waits) and the knowledge graph
+  ask: (body: { question: string; mode: AskMode; site?: string }) => apiFetch<AskAnswer>("/ask", { method: "POST", body }),
+  graphNodes: (q: string, signal?: AbortSignal) => apiFetch<{ items: GraphNodeHit[] }>(`/graph/nodes${query({ q, limit: 15 })}`, { signal }),
+  neighbors: (id: string, depth: number, signal?: AbortSignal) => apiFetch<Subgraph>(`/graph/nodes/${encodeURIComponent(id)}/neighbors${query({ depth })}`, { signal }),
 };

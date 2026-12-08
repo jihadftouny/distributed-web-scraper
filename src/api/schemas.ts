@@ -348,3 +348,88 @@ export const Health = z
   })
   .openapi("Health");
 export type Health = z.infer<typeof Health>;
+
+// ---- Phase 2: questions and the graph (viewer and up) --------------------------------------
+
+const chunkSetting = z.coerce
+  .number()
+  .int()
+  .refine((n) => n === 1 || n === 2, "is 1 or 2")
+  .default(1)
+  .openapi({ type: "integer", enum: [1, 2], description: "Chunking setting (ADR-022): 1, about 500 tokens (default); 2, about 200." });
+
+export const HybridQuery = z.object({
+  q: z.string().trim().min(1, "is empty").max(500).openapi({ description: "The question or words to find.", example: "machine learning prerequisites" }),
+  site: siteFilter.optional(),
+  setting: chunkSetting,
+  k: z.coerce.number().int().min(1).max(40).default(10).openapi({ description: "How many results: 1 to 40 (default 10)." }),
+});
+
+export const HybridHit = z
+  .object({
+    chunkId: z.string(),
+    site: z.string(),
+    url: z.string(),
+    title: z.string(),
+    headingPath: z.array(z.string()),
+    version: z.number().int(),
+    snippet: z.string().openapi({ description: "The chunk's first 300 characters." }),
+    vectorRank: z.number().int().nullable().openapi({ description: "Its place in the vector list (1 is closest); null when not in it." }),
+    keywordRank: z.number().int().nullable().openapi({ description: "Its place in the keyword list; null when not in it." }),
+    score: z.number().openapi({ description: "Reciprocal rank fusion: the sum of 1 / (60 + rank) over both lists." }),
+  })
+  .openapi("HybridHit");
+
+export const HybridResult = z.object({ q: z.string(), results: z.array(HybridHit) }).openapi("HybridResult");
+
+export const AskBody = z
+  .object({
+    question: z.string().trim().min(3, "is too short").max(500),
+    mode: z.enum(["rag", "graph"]).default("rag").openapi({ description: "rag: hybrid retrieval; graph: the knowledge graph first, then the chunks behind its facts (Part C)." }),
+    site: siteFilter.optional(),
+    setting: chunkSetting,
+    k: z.number().int().min(1).max(20).default(8),
+  })
+  .openapi("AskBody");
+
+const GraphNodeBody = z.object({ id: z.string(), type: z.string(), key: z.string(), name: z.string(), props: z.record(z.unknown()), depth: z.number().int() }).openapi("GraphNode");
+const GraphEdgeBody = z
+  .object({
+    id: z.string(),
+    type: z.string(),
+    src: z.string(),
+    dst: z.string(),
+    props: z.record(z.unknown()),
+    evidence: z.object({ chunkId: z.string(), url: z.string(), span: z.string(), version: z.number().int() }).nullable(),
+    sources: z.array(z.object({ url: z.string(), span: z.string() })).optional().openapi({ description: "Every source URL that supports the edge, with its sentence." }),
+  })
+  .openapi("GraphEdge");
+export const SubgraphBody = z.object({ seeds: z.array(z.string()), nodes: z.array(GraphNodeBody), edges: z.array(GraphEdgeBody) }).openapi("Subgraph");
+
+export const AskResult = z
+  .object({
+    question: z.string(),
+    mode: z.enum(["rag", "graph"]),
+    answer: z.string(),
+    refused: z.boolean(),
+    citations: z.array(z.object({ n: z.number().int(), url: z.string(), title: z.string(), snippet: z.string(), snippetVerified: z.boolean(), chunkId: z.string() })),
+    removedCitations: z.array(z.number().int()),
+    sources: z.array(HybridHit).openapi({ description: "The chunks given to the model, numbered from 1 in this order." }),
+    facts: z.array(z.string()).optional().openapi({ description: "Graph mode: the facts given to the model." }),
+    subgraph: SubgraphBody.optional().openapi({ description: "Graph mode: the subgraph the answer used." }),
+    costUsd: z.number(),
+    durationMs: z.number().int(),
+  })
+  .openapi("AskResult");
+
+export const GraphNodesQuery = z.object({
+  q: z.string().trim().min(1, "is empty").max(100).openapi({ description: "A name, an alias or a course code.", example: "CPSC 3700" }),
+  type: z.enum(["Course", "Instructor", "Department", "Program", "Topic"]).optional(),
+  limit: pageSize(20, 50),
+});
+export const GraphNodeList = z
+  .object({ items: z.array(z.object({ id: z.string(), type: z.string(), key: z.string(), name: z.string(), props: z.record(z.unknown()), edges: z.number().int() })) })
+  .openapi("GraphNodeList");
+
+export const NodeIdParams = z.object({ id: z.string().regex(/^\d{1,18}$/, "is not a node id").openapi({ example: "42" }) });
+export const NeighborsQuery = z.object({ depth: z.coerce.number().int().min(1).max(3).default(1).openapi({ description: "Hops from the node: 1 to 3 (default 1)." }) });

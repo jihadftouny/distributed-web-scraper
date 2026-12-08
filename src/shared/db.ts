@@ -202,6 +202,98 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
     id: "008_versions_site_url",
     sql: `CREATE INDEX versions_site_url_idx ON versions (site, url);`,
   },
+  {
+    // Phase 2, Part C, Track 1 (ADR-020, ADR-025; graph/ontology.md): the
+    // knowledge graph in plain Postgres tables, the brief's layout.
+    // - kg_node: one entity; (type, key) is its identity (the ontology's
+    //   "same entity when" rules give the key, e.g. 'yale:CPSC3700').
+    // - kg_alias: every name the entity was found under, the original forms.
+    // - kg_edge: one relation; the same edge found on many chunks is one row
+    //   with many pieces of evidence.
+    // - kg_evidence: the provenance of each node and edge: the chunk, the
+    //   document version, the source URL and the supporting text. A page's new
+    //   version deletes its old evidence; an edge left with none is deleted.
+    // - kg_extractions: the extraction cache (the brief: unchanged content is
+    //   never extracted twice), by text hash, model and prompt version.
+    // - kg_rejections: every node or edge the validator refused, with why.
+    // - kg_merges: the identity rules that joined two keys (Yale's "Formerly"
+    //   numbers, the add-a-0 rule, titles removed from a name), certain or
+    //   loose; the loose ones are the hand check's sample.
+    id: "009_graph",
+    sql: `
+      CREATE TABLE kg_node (
+        id      BIGSERIAL PRIMARY KEY,
+        type    TEXT  NOT NULL CHECK (type IN ('Course', 'Instructor', 'Department', 'Program', 'Topic')),
+        key     TEXT  NOT NULL,
+        name    TEXT  NOT NULL,
+        props   JSONB NOT NULL DEFAULT '{}',
+        UNIQUE (type, key)
+      );
+      CREATE TABLE kg_alias (
+        node_id BIGINT NOT NULL REFERENCES kg_node (id) ON DELETE CASCADE,
+        alias   TEXT   NOT NULL,
+        PRIMARY KEY (node_id, alias)
+      );
+      CREATE INDEX kg_alias_lower_idx ON kg_alias (lower(alias));
+      CREATE TABLE kg_edge (
+        id      BIGSERIAL PRIMARY KEY,
+        type    TEXT   NOT NULL CHECK (type IN ('REQUIRES', 'CROSS_LISTED_AS', 'TEACHES', 'BELONGS_TO', 'MEMBER_OF', 'COVERS', 'PROGRAM_REQUIRES', 'OFFERED_BY')),
+        src_id  BIGINT NOT NULL REFERENCES kg_node (id) ON DELETE CASCADE,
+        dst_id  BIGINT NOT NULL REFERENCES kg_node (id) ON DELETE CASCADE,
+        props   JSONB  NOT NULL DEFAULT '{}',
+        UNIQUE (type, src_id, dst_id, props)
+      );
+      CREATE INDEX kg_edge_src_idx ON kg_edge (src_id, type);
+      CREATE INDEX kg_edge_dst_idx ON kg_edge (dst_id, type);
+      CREATE TABLE kg_evidence (
+        id               BIGSERIAL PRIMARY KEY,
+        node_id          BIGINT REFERENCES kg_node (id) ON DELETE CASCADE,
+        edge_id          BIGINT REFERENCES kg_edge (id) ON DELETE CASCADE,
+        site             TEXT   NOT NULL,
+        document_key     TEXT   NOT NULL,
+        document_version INTEGER NOT NULL,
+        version_id       BIGINT NOT NULL REFERENCES versions (id) ON DELETE CASCADE,
+        chunk_id         BIGINT NOT NULL REFERENCES chunks (id) ON DELETE CASCADE,
+        source_url       TEXT   NOT NULL,
+        span             TEXT   NOT NULL,
+        method           TEXT   NOT NULL CHECK (method IN ('selector', 'llm')),
+        CHECK ((node_id IS NULL) <> (edge_id IS NULL))
+      );
+      CREATE INDEX kg_evidence_node_idx ON kg_evidence (node_id);
+      CREATE INDEX kg_evidence_edge_idx ON kg_evidence (edge_id);
+      CREATE INDEX kg_evidence_chunk_idx ON kg_evidence (chunk_id);
+      CREATE INDEX kg_evidence_document_idx ON kg_evidence (site, document_key, document_version);
+      CREATE TABLE kg_extractions (
+        content_hash   TEXT        NOT NULL,
+        model          TEXT        NOT NULL,
+        prompt_version INTEGER     NOT NULL,
+        result         JSONB       NOT NULL,  -- the validated nodes and edges
+        rejected       INTEGER     NOT NULL,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (content_hash, model, prompt_version)
+      );
+      CREATE TABLE kg_rejections (
+        id           BIGSERIAL   PRIMARY KEY,
+        chunk_id     BIGINT      NOT NULL REFERENCES chunks (id) ON DELETE CASCADE,
+        content_hash TEXT        NOT NULL,
+        model        TEXT        NOT NULL,
+        item         JSONB       NOT NULL,
+        reason       TEXT        NOT NULL,
+        at           TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE kg_merges (
+        id        BIGSERIAL   PRIMARY KEY,
+        type      TEXT        NOT NULL,
+        from_key  TEXT        NOT NULL,
+        to_key    TEXT        NOT NULL,
+        rule      TEXT        NOT NULL,  -- 'formerly', 'add-a-0', 'title-removed'
+        certain   BOOLEAN     NOT NULL,
+        detail    TEXT        NOT NULL,  -- the text that justified it
+        at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (type, from_key, to_key)
+      );
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */
