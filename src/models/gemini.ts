@@ -83,7 +83,8 @@ export function generateContentBody(request: ChatRequest, model: string): Record
     contents: [{ role: "user", parts: [{ text: request.prompt }] }],
     generationConfig: {
       temperature: 0,
-      ...(request.json ? { responseMimeType: "application/json" } : {}),
+      ...(request.json || request.schema ? { responseMimeType: "application/json" } : {}),
+      ...(request.schema ? { responseSchema: request.schema } : {}),
       ...(request.lowestThinking ? { thinkingConfig: { thinkingLevel: lowestThinkingLevel(model) } } : {}),
     },
   };

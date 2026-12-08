@@ -18,8 +18,11 @@ const log = createLogger("graph-reask");
  *   - only a text whose stored extraction (kg_extractions) for this model and
  *     prompt holds no facts AND whose rejection for that model says the reply
  *     was not JSON; any other text is refused before a call is made;
- *   - at most once: kg_reasks has one row per text, model and prompt (a text
- *     that fails again stays a failure and is never asked a third time);
+ *   - at most once with the response schema (ADR-028; every request carries it
+ *     since Dec 8, 2026): kg_reasks has one row per text, model, prompt and
+ *     schema, so the 14 texts asked once before the schema existed could be
+ *     asked once more with it (a text with the schema
+ *     that fails again stays a failure and is never asked again);
  *   - the same request as every other path (extractRequest), the same
  *     saveExtraction (validation, rejections, the cache) in one transaction
  *     with the old cache row's removal and the kg_reasks record, then the
@@ -64,7 +67,7 @@ export async function jsonFailures(pool: Pool, model: string, promptVersion: num
        JOIN versions v ON v.id = c.version_id
       WHERE k.model = $1 AND k.prompt_version = $2 AND jsonb_array_length(k.result) = 0 AND ${CURRENT_VERSION_SQL}
         AND ($5 = 'all' OR EXISTS (SELECT 1 FROM kg_batch_items i JOIN kg_batch_jobs j ON j.id = i.job_id WHERE i.content_hash = k.content_hash AND j.model = k.model AND j.prompt_version = k.prompt_version AND i.json_failure))
-        AND NOT EXISTS (SELECT 1 FROM kg_reasks q WHERE q.content_hash = k.content_hash AND q.model = k.model AND q.prompt_version = k.prompt_version)
+        AND NOT EXISTS (SELECT 1 FROM kg_reasks q WHERE q.content_hash = k.content_hash AND q.model = k.model AND q.prompt_version = k.prompt_version AND q.response_schema)
       ORDER BY k.content_hash, r.id, c.id`,
     [model, promptVersion, NOT_JSON, GRAPH_SETTING, from],
   );
@@ -102,8 +105,8 @@ export async function reaskJsonFailure(pool: Pool, chat: ChatModel, failure: Jso
     await client.query("DELETE FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [contentHash, chat.model, promptVersion]);
     const out = await saveExtraction(client, { ctx: loaded.ctx, contentHash, model: chat.model, promptVersion, text, usage, purpose: "extract-reask" });
     await client.query(
-      `INSERT INTO kg_reasks (content_hash, model, prompt_version, chunk_id, old_reason, old_reply, new_json_ok, new_facts, new_rejected, new_reasons, input_tokens, output_tokens, cost_usd)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      `INSERT INTO kg_reasks (content_hash, model, prompt_version, chunk_id, old_reason, old_reply, new_json_ok, new_facts, new_rejected, new_reasons, input_tokens, output_tokens, cost_usd, response_schema)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true)`,
       [contentHash, chat.model, promptVersion, chunkId, failure.oldReason, failure.oldReply, jsonOk, out.facts.length, out.rejected, JSON.stringify(check.rejected.map((r) => r.reason)), usage.inputTokens, usage.outputTokens, usage.costUsd],
     );
     return out;

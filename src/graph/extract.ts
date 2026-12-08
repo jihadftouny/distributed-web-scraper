@@ -27,6 +27,8 @@ export interface Rejection {
 export interface Validated {
   facts: Fact[];
   rejected: Rejection[];
+  /** Set when the reply was JSON only after the bare-key repair: how many keys it quoted. */
+  repairedKeys?: number;
 }
 
 /** Types only Phase 1's fields fill (graph/facts.ts), never the model. */
@@ -47,19 +49,88 @@ const EdgeItem = z.object({ type: z.string(), from: z.string().trim().min(1), to
 
 const squash = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 
-/** The reply's JSON, read leniently (a fenced block is fine), or null. */
-function parseJson(raw: string): unknown {
+/**
+ * The keys an extraction reply uses (the prompt's node and edge shapes, and
+ * EXTRACT_SCHEMA below). The repair quotes only these.
+ */
+const REPLY_KEYS = ["nodes", "edges", "type", "code", "title", "name", "kind", "span", "from", "to"] as const;
+
+/**
+ * The bare-key repair (ADR-028; Jihad, Dec 8: "definitely we can add the
+ * key"): a reply that isn't JSON only because a known key lost its quotes
+ * (`span:` or `span":` for `"span":`, the Batch run's 62 of 65 failures)
+ * gets them back. Only at the start of a line: a JSON string can't hold a raw
+ * line break, so a line's start is never inside a value. Pure; returns the
+ * fixed text and how many keys it quoted.
+ */
+export function repairBareKeys(raw: string): { text: string; fixed: number } {
+  let fixed = 0;
+  const keys = REPLY_KEYS.join("|");
+  const bare = new RegExp(`^(\\s*)("?)(${keys})("?)(\\s*):`, "gm");
+  const text = raw.replace(bare, (whole: string, indent: string, open: string, key: string, close: string, gap: string) => {
+    if (open === '"' && close === '"') return whole;
+    fixed++;
+    return `${indent}"${key}"${gap}:`;
+  });
+  return { text, fixed };
+}
+
+/**
+ * The extraction reply's shape, sent with every extraction request as
+ * Gemini's responseSchema (ADR-028), so Google constrains the reply to valid
+ * JSON of this shape. Shape only: the type names stay plain strings (no
+ * enum), so a type outside the ontology is still refused and logged here,
+ * never silently mapped onto a real one by the model.
+ */
+const STRING = { type: "STRING" };
+export const EXTRACT_SCHEMA: Record<string, unknown> = {
+  type: "OBJECT",
+  required: ["nodes", "edges"],
+  propertyOrdering: ["nodes", "edges"],
+  properties: {
+    nodes: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        required: ["type", "span"],
+        propertyOrdering: ["type", "code", "title", "name", "kind", "span"],
+        properties: { type: STRING, code: STRING, title: STRING, name: STRING, kind: STRING, span: STRING },
+      },
+    },
+    edges: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        required: ["type", "from", "to", "span"],
+        propertyOrdering: ["type", "from", "to", "kind", "span"],
+        properties: { type: STRING, from: STRING, to: STRING, kind: STRING, span: STRING },
+      },
+    },
+  },
+};
+
+const unfence =(raw: string) => raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, "");
+
+/** The reply's JSON, read leniently (a fenced block is fine; known bare keys are quoted when that alone makes it JSON), or null. */
+function parseJson(raw: string): { value: unknown; repairedKeys: number } {
   try {
-    return JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    return { value: JSON.parse(unfence(raw)), repairedKeys: 0 };
   } catch {
-    return null;
+    const { text, fixed } = repairBareKeys(unfence(raw));
+    if (fixed === 0) return { value: null, repairedKeys: 0 };
+    try {
+      return { value: JSON.parse(text), repairedKeys: fixed };
+    } catch {
+      return { value: null, repairedKeys: 0 };
+    }
   }
 }
 
 export function validateExtraction(raw: string, ctx: { site: string; text: string }): Validated {
   const facts: Fact[] = [];
   const rejected: Rejection[] = [];
-  const reply = Reply.safeParse(parseJson(raw));
+  const parsed = parseJson(raw);
+  const reply = Reply.safeParse(parsed.value);
   if (!reply.success) return { facts, rejected: [{ item: raw.slice(0, 500), reason: "the reply is not a JSON object with nodes and edges" }] };
   const text = squash(ctx.text);
   const inChunk = (span: string) => text.includes(squash(span));
@@ -142,7 +213,7 @@ export function validateExtraction(raw: string, ctx: { site: string; text: strin
     }
     facts.push({ kind: "edge", type, from, to, props, span: e.span, method: "llm" });
   }
-  return { facts, rejected };
+  return { facts, rejected, ...(parsed.repairedKeys > 0 ? { repairedKeys: parsed.repairedKeys } : {}) };
 }
 
 /** A declared node as a reference, or the reason it can't be one. */

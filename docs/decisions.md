@@ -1211,15 +1211,104 @@ The cost tests, two lines each:
   texts, and the price difference is a few cents.
 - **Repair the JSON instead of asking again** (quote a bare key). Not applied:
   the first choice was to ask again, since most of the slips did not repeat.
-  It stays proposed for the 14 that failed the same way twice.
+  It stays proposed for the 14 that failed the same way twice. (Built the
+  same evening, with the response schema: ADR-028.)
 
 ## Consequences
 
 - The graph covers the whole catalog: after the re-ask 14,171 nodes and
   31,310 edges.
+- (Superseded the same evening by ADR-028, which wins: the 14 were asked
+  once more with the response schema and all 14 came back valid.)
 - 14 texts (13 Yale, 1 AUB) still have no LLM facts. In the 12 whose second
   failure was logged with its spot, the model wrote the same unquoted `span:`
   key both times, on the same Topic node in 11 of them, so a third try would likely repeat
   it. They keep their selector facts.
 - `kg_rejections` keeps the old JSON-failure rows as history; `kg_reasks`
   links each one to its re-ask.
+
+---
+
+# ADR-028: Valid JSON for extraction: a response schema, and a bare-key repair
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+1% of the full graph's batch replies (65 of 6,457) were not valid JSON, so
+those texts lost all their LLM facts. Asked again (ADR-027), 51 came back
+valid and 14 failed the same way twice. Jihad, Dec 8: "can you see why this
+happened? we don't want this to happen again."
+
+Why: the extraction request asked for JSON only by its type
+(`responseMimeType: "application/json"`) and described the shape in the
+prompt. Nothing on Google's side forced valid JSON, so the model wrote it
+word by word like any text and sometimes dropped a key's quotes (`span:` for
+`"span":`), almost always on the first Topic node, then copied its own
+mistake. At temperature 0 the same input gives the same reply: in 11 of the
+14 the second reply was identical to the first up to the slip. The chunks
+themselves were ordinary.
+
+## Decision
+
+1. **Every extraction request carries a response schema** (Gemini's
+   `responseSchema`, `EXTRACT_SCHEMA` in `src/graph/extract.ts`), on every
+   path: the queued job, the Batch API and the re-ask. Google's structured
+   output page: the schema is compiled into "a state machine that constrains
+   token generation", giving "syntactically correct JSON". The schema fixes
+   the shape only (nodes and edges, their keys); the type names stay free
+   strings, so a type outside the ontology is still refused and logged by
+   our validator rather than silently mapped onto a real one.
+2. **A bare-key repair as a safety net** (Jihad: "definitely we can add the
+   key"): a reply that is not JSON only because a known key lost its quotes
+   at the start of a line gets them back, then goes through the normal
+   validation (spans still checked word for word). The repair is logged,
+   and counted in the cache (`kg_extractions.repaired_keys`).
+3. **The cache says which replies came back under the schema**
+   (`kg_extractions.response_schema`, migration 012). Prompt version 1 and
+   the cache key are unchanged: the schema changes how the reply is written,
+   not what is asked, and the checks below show the same facts.
+4. **The re-ask, once with the schema:** a stored JSON failure may be asked
+   once more with the schema even if it was re-asked before without it
+   (`kg_reasks` is unique per text, model, prompt and schema). Future JSON
+   failures, if any, go through the same command.
+
+The checks before it became the default:
+- the 14 that failed twice: **14 of 14 valid** with the schema (twice: a
+  diagnostic run, then the real re-ask, 144 facts, 0 rejections, $0.0212);
+- the 30-chunk sample: 218 facts against 237 and 224 for the two same-day
+  runs without it, 19 of 30 chunks identical, 0 bad JSON; the one large drop
+  (AUB chunk 1159, 13 to 3) gave 13 again on a rerun; Yale's Italian
+  Studies major summary (chunk 4424) gave 1 fact against 10 on both runs
+  and on its rerun (the program, without the subjects listed under it);
+- the 13 heaviest requirement-list chunks, in batch: **686 PROGRAM_REQUIRES**
+  against 695 in the cache and 682 and 566 in the two batch runs without the
+  schema; 1,274 facts against 1,283; 0 bad JSON.
+
+## Alternatives considered (and why rejected)
+
+- **Ask again until it works.** At temperature 0 the same input repeats the
+  same slip; a third ask would cost money for the same reply.
+- **The repair alone.** It fixes this slip, but not the other shapes seen (a
+  reply wrapped in an array, nodes keyed by type); the schema prevents them
+  all.
+- **The schema alone.** Kept the repair as well: it costs nothing and covers
+  any provider or path that sends no schema.
+- **Type names as an enum in the schema.** Stricter, but the model would be
+  forced to pick a real type for something that isn't one, and the
+  validator could no longer see and log the invented ones.
+- **A new prompt version for the schema** (a new cache key). It would mark
+  all 6,789 stored texts as not extracted, for a change that leaves the
+  facts level.
+- **A higher temperature.** Varied replies, but less repeatable extraction,
+  and it does not make JSON valid.
+
+## Consequences
+
+- All 65 batch failures are now valid: the full graph has 14,186 nodes and
+  31,373 edges.
+- 7 older JSON failures from the morning's synchronous subset run are still
+  stored as failures; `npm run graph -- reask-json-failures --from all`
+  would ask them once with the schema (about $0.01).
+- The report names this as a failure found, explained and fixed.

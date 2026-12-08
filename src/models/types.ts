@@ -49,6 +49,12 @@ export interface ChatRequest {
    * GEMINI_EXTRACT_THINKING=lowest (models/index.ts).
    */
   lowestThinking?: boolean;
+  /**
+   * The reply's shape, sent to the provider so it constrains the reply to
+   * valid JSON of that shape (Gemini: generationConfig.responseSchema, an
+   * OpenAPI-style schema object). Used by graph extraction (ADR-028).
+   */
+  schema?: Record<string, unknown>;
 }
 
 export interface ChatModel {

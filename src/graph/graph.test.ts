@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { validateExtraction } from "./extract.js";
+import { EXTRACT_SCHEMA, repairBareKeys, validateExtraction } from "./extract.js";
+import { generateContentBody } from "../models/gemini.js";
 import { type ChunkContext, formerCodes, instructorsOf, selectorFacts, termOf } from "./facts.js";
 import { courseKey, displayCode, instructorKey, instructorName } from "./ontology.js";
 import { buildCatalog, resolveCourse } from "./resolve.js";
@@ -182,5 +183,40 @@ describe("extraction request: the prompt version (GEMINI_EXTRACT_PROMPT)", () =>
     expect(EXTRACT_SYSTEM_V3).toContain('"choose N from"');
     expect(EXTRACT_SYSTEM_V2).not.toContain("8. Requirement lists");
     expect(EXTRACT_SYSTEM_V3.endsWith(EXTRACT_SYSTEM_V2.slice(EXTRACT_SYSTEM_V2.indexOf("Reply with one JSON object")))).toBe(true);
+  });
+});
+
+describe("valid JSON for extraction (ADR-028): the response schema and the bare-key repair", () => {
+  const ctx = yale("CPSC 3700a, Artificial Intelligence", "CPSC 3700", "Artificial Intelligence", "Prerequisite: CPSC 2230. Topics include search and planning.");
+
+  it("every extraction request carries the schema, and the Gemini body sends it as responseSchema with the JSON type", () => {
+    for (const r of [extractRequest(ctx), extractRequest(ctx, "lowest"), extractRequest(ctx, "default", 2)]) expect(r.schema).toBe(EXTRACT_SCHEMA);
+    const body = generateContentBody(extractRequest(ctx), "gemini-3.5-flash-lite") as { generationConfig: Record<string, unknown> };
+    expect(body.generationConfig).toMatchObject({ temperature: 0, responseMimeType: "application/json", responseSchema: EXTRACT_SCHEMA });
+    // Requests with no schema (answers, the judge) are sent as before.
+    expect(generateContentBody({ system: "s", prompt: "p", json: true }, "gemini-3.5-flash-lite")).not.toHaveProperty("generationConfig.responseSchema");
+  });
+
+  it("the schema fixes the shape only: type names are free strings, so the validator still refuses one outside the ontology", () => {
+    expect(JSON.stringify(EXTRACT_SCHEMA)).not.toContain("enum");
+  });
+
+  it("quotes a known key that lost its quotes at a line start, and nothing else", () => {
+    const raw = '{\n  "nodes": [\n    {\n      "type": "Topic",\n      "name": "search",\n      span: "search"\n    },\n    {\n      "type": "Topic",\n      "name": "planning",\n      span": "planning"\n    }\n  ],\n  "edges": []\n}';
+    const { text, fixed } = repairBareKeys(raw);
+    expect(fixed).toBe(2);
+    expect(JSON.parse(text)).toMatchObject({ nodes: [{ span: "search" }, { span: "planning" }] });
+    // Inside a value, and an unknown key: untouched.
+    expect(repairBareKeys('{\n  "span": "Prerequisite: span: CPSC 2230",\n  extra: 1\n}')).toMatchObject({ fixed: 0 });
+  });
+
+  it("a reply that is JSON only after the repair is validated as usual and says how many keys it quoted; good JSON is untouched", () => {
+    const raw = '{\n  "nodes": [\n    {\n      "type": "Topic",\n      "name": "search",\n      span: "Topics include search and planning."\n    }\n  ],\n  "edges": []\n}';
+    const v = validateExtraction(raw, ctx);
+    expect(v).toMatchObject({ repairedKeys: 1, rejected: [] });
+    expect(v.facts).toHaveLength(1);
+    expect(validateExtraction(JSON.stringify({ nodes: [], edges: [] }), ctx)).not.toHaveProperty("repairedKeys");
+    // Still broken after the repair (nodes keyed by type): refused as before.
+    expect(validateExtraction('{\n  "nodes": [\n    {"type": "Topic"}\n  ],\n  Program: {}\n}', ctx).rejected[0]!.reason).toBe("the reply is not a JSON object with nodes and edges");
   });
 });

@@ -127,4 +127,15 @@ describe.runIf(available)("re-asking a stored JSON failure", () => {
     expect((await reaskJsonFailure(pool, chat, failure!, 1)).outcome).toBe("refused");
     expect(chat.requests).toHaveLength(1);
   });
+
+  it("from Dec 8 every extraction asks with the response schema, and a pretty-printed bare-key reply is repaired, stored and counted (ADR-028)", async () => {
+    const t = await save("RQ 480", "Prerequisite: RQ 470. It covers graphs.");
+    const chat = new FakeChat((r) => JSON.stringify(JSON.parse(good(r)), null, 2).replace('"span":', "span:"), CHAT);
+    const r = await extractChunk(pool, chat, t.chunkId, catalog);
+    expect(chat.requests[0]!.schema).toBeDefined();
+    expect(r.llmFacts).toBe(2);
+    const row = await pool.query("SELECT response_schema, repaired_keys, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2", [t.hash, CHAT]);
+    expect(row.rows).toEqual([{ response_schema: true, repaired_keys: 1, rejected: 0 }]);
+    expect(await requiresEvidence(t.chunkId)).toBe(1);
+  });
 });

@@ -372,6 +372,22 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       );
     `,
   },
+  {
+    // Valid JSON for extraction (ADR-028, Dec 8, 2026): from now on every
+    // extraction request carries a response schema, and a reply that is JSON
+    // only after the bare-key repair is kept and counted. The cache says which
+    // of its rows came back under the schema and which were repaired; a
+    // re-ask is allowed once without the schema and once with it (the 14
+    // texts that failed twice without it).
+    id: "012_extract_schema",
+    sql: `
+      ALTER TABLE kg_extractions ADD COLUMN response_schema BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE kg_extractions ADD COLUMN repaired_keys INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE kg_reasks ADD COLUMN response_schema BOOLEAN NOT NULL DEFAULT false;
+      ALTER TABLE kg_reasks DROP CONSTRAINT kg_reasks_content_hash_model_prompt_version_key;
+      ALTER TABLE kg_reasks ADD CONSTRAINT kg_reasks_once UNIQUE (content_hash, model, prompt_version, response_schema);
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */

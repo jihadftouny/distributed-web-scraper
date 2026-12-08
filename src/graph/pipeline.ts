@@ -5,7 +5,7 @@ import { CURRENT_VERSION_SQL } from "../rag/current.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
-import { validateExtraction } from "./extract.js";
+import { EXTRACT_SCHEMA, validateExtraction } from "./extract.js";
 import { type ChunkContext, type Fact, selectorFacts } from "./facts.js";
 import { EXTRACT_PROMPT_VERSION, type ExtractPromptVersion, extractPrompt, extractSystem } from "./prompts.js";
 import { type CourseCatalog, loadCatalog } from "./resolve.js";
@@ -32,9 +32,14 @@ export const GRAPH_SETTING = 1;
 /** default: the model's own thinking (nothing sent); lowest: the lowest level it allows (GEMINI_EXTRACT_THINKING). */
 export type ExtractThinking = "default" | "lowest";
 
-/** The extraction request for a chunk, with the prompt version's system text; the thinking setting is carried only when it is "lowest". */
+/**
+ * The extraction request for a chunk, with the prompt version's system text
+ * and the reply's schema (ADR-028: Google then constrains the reply to valid
+ * JSON; since Dec 8, 2026, on every path: the queued job, the Batch API and
+ * the re-ask). The thinking setting is carried only when it is "lowest".
+ */
 export function extractRequest(ctx: ChunkContext, thinking: ExtractThinking = "default", promptVersion: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): ChatRequest {
-  return { system: extractSystem(promptVersion), prompt: extractPrompt(ctx), json: true, ...(thinking === "lowest" ? { lowestThinking: true } : {}) };
+  return { system: extractSystem(promptVersion), prompt: extractPrompt(ctx), json: true, schema: EXTRACT_SCHEMA, ...(thinking === "lowest" ? { lowestThinking: true } : {}) };
 }
 
 export interface ExtractResult {
@@ -108,25 +113,29 @@ export type Db = Pick<Pool, "query">;
  * the synchronous job and the Batch API's results both come through here
  * (graph/batch.ts), so a text is stored the same way whichever path answered.
  * The caller runs it inside a transaction, so a crash leaves all or nothing.
+ * Every reply stored from Dec 8, 2026 on was asked with the response schema
+ * (extractRequest, ADR-028), so its cache row says so; a reply that was JSON
+ * only after the bare-key repair is kept, counted (repaired_keys) and logged.
  */
 export async function saveExtraction(
   db: Db,
   input: { ctx: ChunkContext; contentHash: string; model: string; promptVersion: ExtractPromptVersion; text: string; usage: ModelUsage; purpose: string; thinking?: ExtractThinking },
-): Promise<{ facts: Fact[]; rejected: number }> {
+): Promise<{ facts: Fact[]; rejected: number; repairedKeys: number }> {
   const { ctx, contentHash, model, promptVersion, text, usage } = input;
   await recordUsage(db, input.purpose, usage);
-  const { facts, rejected } = validateExtraction(text, ctx);
+  const { facts, rejected, repairedKeys = 0 } = validateExtraction(text, ctx);
+  if (repairedKeys > 0) log.warn("extraction reply repaired: known keys had lost their quotes", { chunkId: ctx.chunkId, model, repairedKeys, facts: facts.length });
   for (const r of rejected) {
     log.warn("extraction item rejected", { chunkId: ctx.chunkId, reason: r.reason, item: JSON.stringify(r.item).slice(0, 300) });
     await db.query("INSERT INTO kg_rejections (chunk_id, content_hash, model, item, reason) VALUES ($1, $2, $3, $4, $5)", [ctx.chunkId, contentHash, model, JSON.stringify(r.item ?? null), r.reason]);
   }
   await db.query(
-    `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected) VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected, response_schema, repaired_keys) VALUES ($1, $2, $3, $4, $5, true, $6)
      ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
-    [contentHash, model, promptVersion, JSON.stringify(facts), rejected.length],
+    [contentHash, model, promptVersion, JSON.stringify(facts), rejected.length, repairedKeys],
   );
-  log.info("extraction call", { chunkId: ctx.chunkId, model, promptVersion, purpose: input.purpose, thinking: input.thinking ?? "default", inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
-  return { facts, rejected: rejected.length };
+  log.info("extraction call", { chunkId: ctx.chunkId, model, promptVersion, purpose: input.purpose, thinking: input.thinking ?? "default", schema: true, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, repairedKeys, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+  return { facts, rejected: rejected.length, repairedKeys };
 }
 
 /** Runs fn inside one transaction on its own client. */
