@@ -1,6 +1,6 @@
 import { estimateTokens } from "../rag/chunk.js";
 import { postJson } from "./http.js";
-import { costUsd } from "./pricing.js";
+import { costUsd, type PriceMode } from "./pricing.js";
 import { EMBEDDING_DIMENSIONS, ModelCallError, type ChatModel, type ChatRequest, type EmbeddingModel, type FetchFn, type ModelUsage } from "./types.js";
 
 /**
@@ -8,7 +8,7 @@ import { EMBEDDING_DIMENSIONS, ModelCallError, type ChatModel, type ChatRequest,
  * Gemini 3.5 Flash-Lite for answers. Plain REST calls; the key goes in the
  * x-goog-api-key header.
  */
-const BASE = "https://generativelanguage.googleapis.com/v1beta";
+export const BASE = "https://generativelanguage.googleapis.com/v1beta";
 /** Texts per batch request (the API's limit is 100). */
 const BATCH = 100;
 
@@ -72,6 +72,62 @@ export function lowestThinkingLevel(model: string): "MINIMAL" | "LOW" {
   return NO_MINIMAL.has(model) || model.startsWith("gemini-4-") ? "LOW" : "MINIMAL";
 }
 
+/**
+ * The generateContent request body for a chat request. The synchronous call
+ * sends it as is; the Batch API sends the same object as each line's
+ * "request" (models/geminiBatch.ts), so both paths ask exactly the same thing.
+ */
+export function generateContentBody(request: ChatRequest, model: string): Record<string, unknown> {
+  return {
+    systemInstruction: { parts: [{ text: request.system }] },
+    contents: [{ role: "user", parts: [{ text: request.prompt }] }],
+    generationConfig: {
+      temperature: 0,
+      ...(request.json ? { responseMimeType: "application/json" } : {}),
+      ...(request.lowestThinking ? { thinkingConfig: { thinkingLevel: lowestThinkingLevel(model) } } : {}),
+    },
+  };
+}
+
+/** A GenerateContentResponse, as far as this code reads it. */
+export interface GenerateContentResponse {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+}
+
+/**
+ * The text and the usage of one GenerateContentResponse (shared by the
+ * synchronous call and the Batch API's result lines). Thinking is billed as
+ * output (Google's pricing page). mode "batch" prices it at the Batch API's
+ * half price. No text: a ModelCallError.
+ */
+export function readGenerateContentResponse(answer: GenerateContentResponse, request: ChatRequest, model: string, durationMs: number, mode: PriceMode = "standard"): { text: string; usage: ModelUsage } {
+  const parts = answer.candidates?.[0]?.content?.parts ?? [];
+  const text = parts
+    .filter((p) => !p.thought)
+    .map((p) => p.text ?? "")
+    .join("");
+  if (text === "") throw new ModelCallError(`Gemini returned no text (finish reason ${answer.candidates?.[0]?.finishReason ?? "none"})`, { status: 502 });
+  const meta = answer.usageMetadata ?? {};
+  const inputTokens = meta.promptTokenCount ?? estimateTokens(request.system + request.prompt);
+  const outputTokens = (meta.candidatesTokenCount ?? estimateTokens(text)) + (meta.thoughtsTokenCount ?? 0);
+  return {
+    text,
+    usage: {
+      provider: "gemini",
+      model,
+      kind: "generate",
+      items: 1,
+      inputTokens,
+      outputTokens,
+      thoughtTokens: meta.thoughtsTokenCount ?? 0,
+      estimated: meta.promptTokenCount === undefined,
+      costUsd: costUsd(model, inputTokens, outputTokens, mode),
+      durationMs,
+    },
+  };
+}
+
 export class GeminiChat implements ChatModel {
   readonly provider = "gemini";
 
@@ -84,41 +140,7 @@ export class GeminiChat implements ChatModel {
 
   async generate(request: ChatRequest): Promise<{ text: string; usage: ModelUsage }> {
     const startedAt = Date.now();
-    const body = {
-      systemInstruction: { parts: [{ text: request.system }] },
-      contents: [{ role: "user", parts: [{ text: request.prompt }] }],
-      generationConfig: {
-        temperature: 0,
-        ...(request.json ? { responseMimeType: "application/json" } : {}),
-        ...(request.lowestThinking ? { thinkingConfig: { thinkingLevel: lowestThinkingLevel(this.model) } } : {}),
-      },
-    };
-    const answer = (await postJson(this.fetchFn, `${BASE}/models/${this.model}:generateContent`, { "x-goog-api-key": this.apiKey }, body, this.timeoutMs)) as {
-      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-      usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
-    };
-    const parts = answer.candidates?.[0]?.content?.parts ?? [];
-    const text = parts
-      .filter((p) => !p.thought)
-      .map((p) => p.text ?? "")
-      .join("");
-    if (text === "") throw new ModelCallError("Gemini returned no text", { status: 502 });
-    const meta = answer.usageMetadata ?? {};
-    const inputTokens = meta.promptTokenCount ?? estimateTokens(request.system + request.prompt);
-    // Thinking is billed as output (Google's pricing page).
-    const outputTokens = (meta.candidatesTokenCount ?? estimateTokens(text)) + (meta.thoughtsTokenCount ?? 0);
-    return {
-      text,
-      usage: {
-        provider: this.provider,
-        model: this.model,
-        kind: "generate",
-        items: 1,
-        inputTokens,
-        outputTokens,
-        thoughtTokens: meta.thoughtsTokenCount ?? 0,
-        estimated: meta.promptTokenCount === undefined,
-        costUsd: costUsd(this.model, inputTokens, outputTokens), durationMs: Date.now() - startedAt },
-    };
+    const answer = (await postJson(this.fetchFn, `${BASE}/models/${this.model}:generateContent`, { "x-goog-api-key": this.apiKey }, generateContentBody(request, this.model), this.timeoutMs)) as GenerateContentResponse;
+    return readGenerateContentResponse(answer, request, this.model, Date.now() - startedAt);
   }
 }

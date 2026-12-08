@@ -16,6 +16,10 @@
  * gemini-3.1-flash-lite, same page and day: $0.25 input (text) and $1.50
  * output (thinking included); Batch $0.125 and $0.75.
  * The report quotes the page again on the day of the final run (ADR-024).
+ *
+ * Batch API (aistudio.google.com/docs/batch-api and /docs/pricing, read Dec 8,
+ * 2026): "50% of the standard interactive cost for the equivalent model"; for
+ * gemini-3.5-flash-lite that is $0.15 input and $1.25 output.
  */
 export const PRICES_PER_MILLION: Readonly<Record<string, { input: number; output: number }>> = {
   "gemini-embedding-001": { input: 0.15, output: 0 },
@@ -28,9 +32,16 @@ export const PRICES_PER_MILLION: Readonly<Record<string, { input: number; output
   "deepseek-chat": { input: 0.28, output: 0.42 },
 };
 
+/** The Batch API's price, as a share of the standard one (read Dec 8, 2026: 50% off). */
+export const BATCH_PRICE_FACTOR = 0.5;
+
+/** standard: a synchronous call; batch: a request answered by the Batch API (half the price). */
+export type PriceMode = "standard" | "batch";
+
 /** The cost of one call; 0 for a model with no price listed (the fake). */
-export function costUsd(model: string, inputTokens: number, outputTokens: number): number {
+export function costUsd(model: string, inputTokens: number, outputTokens: number, mode: PriceMode = "standard"): number {
   const price = PRICES_PER_MILLION[model];
   if (!price) return 0;
-  return (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
+  const standard = (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
+  return mode === "batch" ? standard * BATCH_PRICE_FACTOR : standard;
 }

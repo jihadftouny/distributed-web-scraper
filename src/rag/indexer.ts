@@ -34,7 +34,7 @@ export interface IndexResult {
 }
 
 /** Saves one call's usage for the cost report. */
-export async function recordUsage(pool: Pool, purpose: string, usage: ModelUsage): Promise<void> {
+export async function recordUsage(pool: Pick<Pool, "query">, purpose: string, usage: ModelUsage): Promise<void> {
   await pool.query(
     `INSERT INTO model_calls (purpose, provider, model, kind, items, input_tokens, output_tokens, tokens_estimated, cost_usd, duration_ms)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,

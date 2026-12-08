@@ -1,9 +1,10 @@
 import { z } from "zod";
 
 import { createLogger } from "../shared/logger.js";
-import { FakeChat, FakeEmbeddings } from "./fake.js";
+import { FakeBatch, FakeChat, FakeEmbeddings } from "./fake.js";
 import { GeminiChat, GeminiEmbeddings } from "./gemini.js";
-import type { ChatModel, EmbeddingModel, FetchFn } from "./types.js";
+import { GeminiBatch } from "./geminiBatch.js";
+import type { BatchChatModel, ChatModel, EmbeddingModel, FetchFn } from "./types.js";
 
 const log = createLogger("models");
 
@@ -104,6 +105,17 @@ export function createExtractModel(settings: ModelSettings, fetchFn: FetchFn = f
   if (settings.MODEL_PROVIDER === "fake" || !settings.GEMINI_EXTRACT_MODEL || settings.GEMINI_EXTRACT_MODEL === settings.GEMINI_CHAT_MODEL) return createChatModel(settings, fetchFn);
   const model = new GeminiChat(geminiKey(settings), settings.GEMINI_EXTRACT_MODEL, fetchFn);
   log.info("extract model", { provider: model.provider, model: model.model });
+  return model;
+}
+
+/**
+ * The graph extractor through the Batch API (Dec 8, 2026): the same model
+ * extraction uses (extractModelName), half the price, answered later. The
+ * fake provider gives a fake batch that answers at once (tests).
+ */
+export function createExtractBatchModel(settings: ModelSettings): BatchChatModel {
+  const model = settings.MODEL_PROVIDER === "fake" ? new FakeBatch() : new GeminiBatch(geminiKey(settings), extractModelName(settings));
+  log.info("extract batch model", { provider: model.provider, model: model.model });
   return model;
 }
 

@@ -294,6 +294,57 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       );
     `,
   },
+  {
+    // Graph extraction through Gemini's Batch API (Dec 8, 2026; graph/batch.ts).
+    // The job ids live here, so a crash or a dropped connection loses nothing:
+    // a job is looked up again by its display name before it is ever created
+    // twice, and each request (one distinct text, keyed by its content hash) is
+    // applied once: its state moves from pending in the same transaction that
+    // stores its facts. 'compare' items (the pilot) keep their facts here only,
+    // for the comparison with the synchronous cache, and never reach the graph.
+    id: "010_kg_batch",
+    sql: `
+      CREATE TABLE kg_batch_jobs (
+        id               BIGSERIAL   PRIMARY KEY,
+        display_name     TEXT        NOT NULL UNIQUE,
+        model            TEXT        NOT NULL,
+        prompt_version   INTEGER     NOT NULL,
+        state            TEXT        NOT NULL CHECK (state IN ('building', 'uploaded', 'submitted', 'succeeded', 'failed', 'cancelled', 'expired', 'ingested')),
+        file_name        TEXT,
+        batch_name       TEXT        UNIQUE,
+        responses_file   TEXT,
+        results_path     TEXT,
+        requests         INTEGER     NOT NULL,
+        est_input_tokens BIGINT      NOT NULL,
+        projected_usd    NUMERIC     NOT NULL,
+        provider_state   TEXT,
+        stats            JSONB,
+        error            TEXT,
+        created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE TABLE kg_batch_items (
+        job_id           BIGINT      NOT NULL REFERENCES kg_batch_jobs (id) ON DELETE CASCADE,
+        key              TEXT        NOT NULL,  -- the text's content hash
+        content_hash     TEXT        NOT NULL,
+        chunk_id         BIGINT      NOT NULL REFERENCES chunks (id) ON DELETE CASCADE,  -- one chunk with this text (its context)
+        mode             TEXT        NOT NULL CHECK (mode IN ('ingest', 'compare')),
+        est_input_tokens INTEGER     NOT NULL,
+        state            TEXT        NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'ingested', 'compared', 'failed')),
+        result           JSONB,      -- compare items: the validated facts
+        rejected         INTEGER,
+        reasons          JSONB,      -- compare items: why each item was refused
+        json_failure     BOOLEAN,
+        input_tokens     INTEGER,
+        output_tokens    INTEGER,
+        cost_usd         NUMERIC,
+        error            TEXT,
+        done_at          TIMESTAMPTZ,
+        PRIMARY KEY (job_id, key)
+      );
+      CREATE INDEX kg_batch_items_hash_idx ON kg_batch_items (content_hash);
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */

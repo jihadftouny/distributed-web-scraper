@@ -1,9 +1,9 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { Redis } from "ioredis";
 
-import { createExtractModel, extractModelName, modelSettings } from "../models/index.js";
+import { createExtractBatchModel, createExtractModel, extractModelName, modelSettings } from "../models/index.js";
 import { PRICES_PER_MILLION } from "../models/pricing.js";
 import { createModelQueue, enqueueExtractJobs, type ModelJobData } from "../queue/modelQueue.js";
 import { CURRENT_VERSION_SQL, INDEXED_SITES } from "../rag/current.js";
@@ -12,6 +12,8 @@ import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
 import { codesIn } from "../graph/retrieve.js";
 import { extractRequest, type ExtractThinking, GRAPH_SETTING, loadChunkContext } from "../graph/pipeline.js";
+import { type BatchText, type ItemMode, type JobRow, pollJob, splitIntoJobs, submitJob, takenHashes, writeCachedChunks } from "../graph/batch.js";
+import type { Fact } from "../graph/facts.js";
 import { validateExtraction } from "../graph/extract.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Queue } from "bullmq";
@@ -42,6 +44,23 @@ import type { Queue } from "bullmq";
  *       --chunks: these chunk ids instead of the sample (one per distinct
  *       text), for the heavy requirement listings of the prompt v3 test.
  *       Each row also counts PROGRAM_REQUIRES edges (and the elective ones).
+ *
+ * The Batch API (Dec 8, 2026; graph/batch.ts): the same extraction at half
+ * the price, answered later. Runs in this process, never on the model queue.
+ *   npm run graph -- batch-plan [--count-sample 100]       the work left, its real tokens (countTokens), the jobs and the cost; sends nothing
+ *   npm run graph -- batch-submit --label L (--chunks 1,2 | --all) [--max-job-tokens 2500000] [--max-enqueued 7000000] [--max-usd 13.5] [--rate 0.001795]
+ *       records and submits the jobs (L-1, L-2...). --chunks: texts already
+ *       cached are sent as 'compare' items (the pilot: compared, never stored
+ *       in the graph), the others as 'ingest'. Refuses when the batch spend so
+ *       far + the jobs in flight + these would pass --max-usd, or when the
+ *       tokens in flight would pass --max-enqueued. The cap is the smaller of
+ *       --max-usd and what the Google project's cap leaves (--project-cap 20,
+ *       minus all spend in model_calls and --unrecorded-usd, minus --margin 1.5
+ *       kept for the evals).
+ *   npm run graph -- batch-poll [--interval-min 10] [--once]   polls, downloads, applies the answers; resumable
+ *   npm run graph -- batch-write [--concurrency 4]   writes every cached, not yet written chunk into the graph
+ *   npm run graph -- batch-compare --label L --out <file>   compare items against the synchronous cache
+ *   npm run graph -- batch-status
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -153,7 +172,7 @@ async function stats(pool: Pool): Promise<void> {
   console.log("evidence", await q("SELECT method, count(*), count(DISTINCT chunk_id) AS chunks FROM kg_evidence GROUP BY 1"));
   console.log("rejections", await q("SELECT regexp_replace(reason, '\"[^\"]*\"', '\"…\"', 'g') AS reason, count(*) FROM kg_rejections GROUP BY 1 ORDER BY 2 DESC LIMIT 15"));
   console.log("merges", await q("SELECT type, rule, certain, count(*) FROM kg_merges GROUP BY 1, 2, 3 ORDER BY 1, 2"));
-  console.log("cost", await q("SELECT purpose, model, count(*) AS calls, sum(cost_usd) AS usd FROM model_calls WHERE purpose IN ('extract', 'ask-graph', 'judge') GROUP BY 1, 2"));
+  console.log("cost", await q("SELECT purpose, model, count(*) AS calls, sum(cost_usd) AS usd FROM model_calls WHERE purpose IN ('extract', 'extract-batch', 'extract-batch-pilot', 'ask-graph', 'judge') GROUP BY 1, 2"));
 }
 
 /** Every merge with the nodes' names and one supporting sentence: loose ones first (the hand check), then certain ones. */
@@ -242,6 +261,249 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
   });
 }
 
+
+// ---- The Batch API (graph/batch.ts) ----
+
+const BATCH_DIR = "logs/batch";
+const CALIBRATION = `${BATCH_DIR}/calibration.json`;
+/** The Tier 1 limit for Flash-Lite models, read Dec 8, 2026 (aistudio.google.com/docs/rate-limits): 10,000,000 batch enqueued tokens. */
+const ENQUEUED_TOKEN_LIMIT = 10_000_000;
+
+interface Calibration {
+  model: string;
+  promptVersion: number;
+  /** Real input tokens = overhead + perToken x chunks.token_count (least squares on the sample). */
+  overhead: number;
+  perToken: number;
+  sample: number;
+  at: string;
+}
+
+function loadCalibration(): Calibration | null {
+  return existsSync(CALIBRATION) ? (JSON.parse(readFileSync(CALIBRATION, "utf8")) as Calibration) : null;
+}
+
+const estTokens = (cal: Calibration | null, tokenCount: number) => Math.round(cal ? cal.overhead + cal.perToken * tokenCount : 700 + tokenCount);
+
+/** One chunk per distinct text among these, with no cached extraction and in no live job. */
+async function textsLeft(pool: Pool, chunks: Chunk[], model: string, promptVersion: number): Promise<Chunk[]> {
+  const taken = await takenHashes(pool, model, promptVersion);
+  return [...new Map(chunks.filter((c) => !taken.has(c.content_hash)).map((c) => [c.content_hash, c])).values()];
+}
+
+async function batchPlan(pool: Pool, all: Chunk[], countSample: number, maxJobTokens: number): Promise<void> {
+  const settings = modelSettings();
+  const batch = createExtractBatchModel(settings);
+  const promptVersion = settings.GEMINI_EXTRACT_PROMPT;
+  const left = await textsLeft(pool, all, batch.model, promptVersion);
+  log.info("batch plan: texts left", { model: batch.model, promptVersion, currentChunks: all.length, distinctTextsLeft: left.length, estTokenCount: left.reduce((n, c) => n + c.token_count, 0) });
+  // Calibrate: the model's own count on an even sample, against our 4-characters estimate.
+  const sorted = [...left].sort((a, b) => a.token_count - b.token_count);
+  const picked = Array.from({ length: Math.min(countSample, sorted.length) }, (_, i) => sorted[Math.floor((i * sorted.length) / Math.min(countSample, sorted.length))]!);
+  const points: { x: number; y: number }[] = [];
+  for (const c of picked) {
+    const loaded = await loadChunkContext(pool, c.id);
+    if (!loaded) continue;
+    const y = await batch.countTokens(extractRequest(loaded.ctx, settings.GEMINI_EXTRACT_THINKING, promptVersion));
+    points.push({ x: c.token_count, y });
+  }
+  const n = points.length;
+  const mx = points.reduce((a, p) => a + p.x, 0) / n;
+  const my = points.reduce((a, p) => a + p.y, 0) / n;
+  const perToken = points.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / points.reduce((a, p) => a + (p.x - mx) ** 2, 0);
+  const overhead = my - perToken * mx;
+  const worst = Math.max(...points.map((p) => Math.abs(p.y - (overhead + perToken * p.x)) / p.y));
+  const cal: Calibration = { model: batch.model, promptVersion, overhead: Math.round(overhead), perToken: Number(perToken.toFixed(4)), sample: n, at: new Date().toISOString() };
+  mkdirSync(BATCH_DIR, { recursive: true });
+  writeFileSync(CALIBRATION, JSON.stringify(cal, null, 2));
+  log.info("batch plan: token calibration (countTokens)", { ...cal, meanReal: Math.round(my), meanEstimate: Math.round(mx), worstFitError: `${(worst * 100).toFixed(1)}%` });
+  // The request file's size, built for real (not sent).
+  let bytes = 0;
+  for (const c of left) {
+    const loaded = await loadChunkContext(pool, c.id);
+    if (loaded) bytes += Buffer.byteLength(batch.requestFile([{ key: c.content_hash, request: extractRequest(loaded.ctx, settings.GEMINI_EXTRACT_THINKING, promptVersion) }]));
+  }
+  const texts: BatchText[] = left.map((c) => ({ contentHash: c.content_hash, chunkId: c.id, estInputTokens: estTokens(cal, c.token_count) }));
+  const total = texts.reduce((a, t) => a + t.estInputTokens, 0);
+  const jobs = splitIntoJobs(texts, maxJobTokens);
+  log.info("batch plan", {
+    texts: texts.length,
+    realInputTokens: total,
+    enqueuedTokenLimit: ENQUEUED_TOKEN_LIMIT,
+    shareOfLimit: `${((100 * total) / ENQUEUED_TOKEN_LIMIT).toFixed(1)}%`,
+    requestFileMB: (bytes / 1e6).toFixed(1),
+    fileLimitGB: 2,
+    maxJobTokens,
+    jobs: jobs.map((j) => `${j.length} texts / ${j.reduce((a, t) => a + t.estInputTokens, 0)} tokens`).join("; "),
+  });
+}
+
+async function liveJobs(pool: Pool): Promise<JobRow[]> {
+  return (await pool.query<JobRow>("SELECT * FROM kg_batch_jobs WHERE state IN ('building', 'uploaded', 'submitted', 'succeeded') ORDER BY id")).rows;
+}
+
+async function batchSpent(pool: Pool): Promise<number> {
+  const { rows } = await pool.query<{ usd: string | null }>("SELECT sum(cost_usd) AS usd FROM model_calls WHERE purpose IN ('extract-batch', 'extract-batch-pilot')");
+  return Number(rows[0]!.usd ?? 0);
+}
+
+/** Every model call ever recorded, plus spend known to be missing from model_calls (--unrecorded-usd): the project's spend as far as we know it. */
+async function projectSpent(pool: Pool, unrecordedUsd: number): Promise<number> {
+  const { rows } = await pool.query<{ usd: string | null }>("SELECT sum(cost_usd) AS usd FROM model_calls");
+  return Number(rows[0]!.usd ?? 0) + unrecordedUsd;
+}
+
+async function batchSubmit(
+  pool: Pool,
+  all: Chunk[],
+  o: { label: string; chunks?: string[]; all: boolean; maxJobTokens: number; maxEnqueued: number; maxUsd: number; rate: number; maxJobs: number; projectCap: number; margin: number; unrecordedUsd: number },
+): Promise<void> {
+  const settings = modelSettings();
+  const batch = createExtractBatchModel(settings);
+  const promptVersion = settings.GEMINI_EXTRACT_PROMPT;
+  const cal = loadCalibration();
+  if (!cal || cal.model !== batch.model || cal.promptVersion !== promptVersion) log.warn("no token calibration for this model and prompt: estimating 700 + token_count a text (run batch-plan first)");
+  let picked: (BatchText & { mode: ItemMode })[];
+  if (o.chunks) {
+    const byId = new Map(all.map((c) => [c.id, c]));
+    const taken = await takenHashes(pool, batch.model, promptVersion);
+    const { rows: cachedRows } = await pool.query<{ h: string }>("SELECT content_hash AS h FROM kg_extractions WHERE model = $1 AND prompt_version = $2", [batch.model, promptVersion]);
+    const cached = new Set(cachedRows.map((r) => r.h));
+    const seen = new Set<string>();
+    picked = [];
+    for (const id of o.chunks) {
+      const c = byId.get(id);
+      if (!c) throw new Error(`chunk ${id} is not a current setting-1 chunk`);
+      if (seen.has(c.content_hash)) continue;
+      seen.add(c.content_hash);
+      const mode: ItemMode = cached.has(c.content_hash) ? "compare" : "ingest";
+      if (mode === "ingest" && taken.has(c.content_hash)) throw new Error(`chunk ${id}'s text is already in a live batch job`);
+      picked.push({ contentHash: c.content_hash, chunkId: c.id, estInputTokens: estTokens(cal, c.token_count), mode });
+    }
+  } else if (o.all) {
+    picked = (await textsLeft(pool, all, batch.model, promptVersion)).map((c) => ({ contentHash: c.content_hash, chunkId: c.id, estInputTokens: estTokens(cal, c.token_count), mode: "ingest" as const }));
+  } else throw new Error("batch-submit needs --chunks or --all");
+  const groups = splitIntoJobs(picked, o.maxJobTokens).slice(0, o.maxJobs) as (BatchText & { mode: ItemMode })[][];
+  const spentSoFar = await batchSpent(pool);
+  // The Google project's spend cap (Jihad, Dec 8: $20): what is left of it after everything spent so far
+  // and a margin for the evals must also cover the batch. A batch can run past a project cap (Google's
+  // billing page: billing lags about 10 minutes), so this check before sending is the real guard.
+  const project = await projectSpent(pool, o.unrecordedUsd);
+  const headroom = o.projectCap - project - o.margin;
+  const maxUsd = Math.min(o.maxUsd, spentSoFar + headroom);
+  log.info("batch submit: spending gate", { batchCapUsd: o.maxUsd, projectCapUsd: o.projectCap, projectSpentUsd: project.toFixed(4), evalMarginUsd: o.margin, headroomUsd: headroom.toFixed(4), batchSpentUsd: spentSoFar.toFixed(4), effectiveBatchCapUsd: maxUsd.toFixed(4) });
+  const live = await liveJobs(pool);
+  let inflightUsd = live.reduce((a, j) => a + Number(j.projected_usd), 0);
+  let inflightTokens = live.reduce((a, j) => a + Number(j.est_input_tokens), 0);
+  log.info("batch submit: plan", { label: o.label, model: batch.model, promptVersion, texts: picked.length, compare: picked.filter((p) => p.mode === "compare").length, jobs: groups.length, spentSoFarUsd: spentSoFar.toFixed(4), inflightUsd: inflightUsd.toFixed(4), inflightTokens, maxUsd: o.maxUsd, maxEnqueued: o.maxEnqueued, ratePerText: o.rate });
+  for (const [i, group] of groups.entries()) {
+    const displayName = groups.length === 1 && o.chunks ? o.label : `${o.label}-${i + 1}`;
+    const projected = group.length * o.rate;
+    const tokens = group.reduce((a, t) => a + t.estInputTokens, 0);
+    const existing = (await pool.query<JobRow>("SELECT * FROM kg_batch_jobs WHERE display_name = $1", [displayName])).rows[0];
+    if (!existing && spentSoFar + inflightUsd + projected > maxUsd) {
+      log.warn("batch submit stopped at the spending cap: job not sent", { displayName, spentSoFarUsd: spentSoFar.toFixed(4), inflightUsd: inflightUsd.toFixed(4), projectedUsd: projected.toFixed(4), maxUsd: maxUsd.toFixed(4), gapUsd: (spentSoFar + inflightUsd + projected - maxUsd).toFixed(4) });
+      break;
+    }
+    if (!existing && inflightTokens + tokens > o.maxEnqueued) {
+      log.warn("batch submit stopped at the enqueued-token cap: job not sent (send it after the jobs in flight finish)", { displayName, inflightTokens, tokens, maxEnqueued: o.maxEnqueued });
+      break;
+    }
+    const job = await submitJob(pool, batch, { displayName, texts: group, promptVersion, thinking: settings.GEMINI_EXTRACT_THINKING, projectedUsd: projected, dir: BATCH_DIR });
+    if (!existing) {
+      inflightUsd += projected;
+      inflightTokens += tokens;
+    }
+    log.info("batch submit: job sent", { displayName, jobId: job.id, state: job.state, name: job.batch_name, texts: group.length, tokens, projectedUsd: projected.toFixed(4) });
+  }
+}
+
+async function batchPoll(pool: Pool, intervalMin: number, once: boolean, timeoutMs: number): Promise<void> {
+  const settings = modelSettings();
+  const batch = createExtractBatchModel(settings);
+  const startedAt = Date.now();
+  for (;;) {
+    const jobs = await liveJobs(pool);
+    if (jobs.length === 0) {
+      log.info("batch poll: no live jobs");
+      return;
+    }
+    for (const job of jobs) {
+      try {
+        const r = await pollJob(pool, batch, job, settings.GEMINI_EXTRACT_THINKING, BATCH_DIR);
+        log.info("batch poll: job", { job: job.display_name, state: r.state, ...(r.summary ? { ingested: r.summary.ingested, compared: r.summary.compared, failed: r.summary.failed, missing: r.summary.missing, costUsd: r.summary.costUsd.toFixed(4) } : {}) });
+      } catch (error) {
+        // A dropped connection or a server error: keep going, the next round tries again.
+        log.error("batch poll: round failed for a job (will try again)", { job: job.display_name, error, stack: error instanceof Error ? error.stack : undefined });
+      }
+    }
+    log.info("batch poll: spend so far", { batchUsd: (await batchSpent(pool)).toFixed(4), s: Math.round((Date.now() - startedAt) / 1000) });
+    if (once) return;
+    if (Date.now() - startedAt > timeoutMs) throw new Error(`batch poll gave up after ${timeoutMs / 60000} min; the jobs keep running at Google, poll again`);
+    await new Promise((r) => setTimeout(r, intervalMin * 60_000));
+  }
+}
+
+async function batchStatus(pool: Pool): Promise<void> {
+  console.log(
+    (
+      await pool.query(
+        `SELECT j.id, j.display_name, j.state, j.provider_state, j.batch_name, j.requests, j.est_input_tokens, round(j.projected_usd, 4) AS projected_usd,
+                count(*) FILTER (WHERE i.state = 'pending') AS pending, count(*) FILTER (WHERE i.state IN ('ingested', 'compared')) AS done,
+                count(*) FILTER (WHERE i.state = 'failed') AS failed, round(sum(i.cost_usd), 4) AS cost_usd
+           FROM kg_batch_jobs j LEFT JOIN kg_batch_items i ON i.job_id = j.id GROUP BY j.id ORDER BY j.id`,
+      )
+    ).rows,
+  );
+  console.log("batch spend", (await batchSpent(pool)).toFixed(4));
+}
+
+/** The pilot's comparison: each compare item against the synchronous cache of the same text. */
+async function batchCompare(pool: Pool, label: string, out: string): Promise<void> {
+  const { rows } = await pool.query<{ chunk_id: string; site: string; result: Fact[]; rejected: number; reasons: string[]; json_failure: boolean; input_tokens: number; output_tokens: number; cost_usd: string; sync: Fact[]; sync_rejected: number }>(
+    `SELECT i.chunk_id, v.site, i.result, i.rejected, i.reasons, i.json_failure, i.input_tokens, i.output_tokens, i.cost_usd, k.result AS sync, k.rejected AS sync_rejected
+       FROM kg_batch_items i JOIN kg_batch_jobs j ON j.id = i.job_id
+       JOIN chunks c ON c.id = i.chunk_id JOIN versions v ON v.id = c.version_id
+       LEFT JOIN kg_extractions k ON k.content_hash = i.content_hash AND k.model = j.model AND k.prompt_version = j.prompt_version
+      WHERE j.display_name = $1 AND i.mode = 'compare' AND i.state = 'compared' ORDER BY i.chunk_id::bigint`,
+    [label],
+  );
+  const pr = (facts: Fact[]) => facts.filter((f) => f.kind === "edge" && f.type === "PROGRAM_REQUIRES").length;
+  const llm = (facts: Fact[]) => facts.length;
+  const lines = rows.map((r) => ({
+    chunkId: r.chunk_id,
+    site: r.site,
+    batchFacts: llm(r.result),
+    syncFacts: llm(r.sync ?? []),
+    batchProgramRequires: pr(r.result),
+    syncProgramRequires: pr(r.sync ?? []),
+    batchRejected: r.rejected,
+    syncRejected: r.sync_rejected,
+    jsonFailure: r.json_failure,
+    reasons: r.reasons,
+    inputTokens: r.input_tokens,
+    outputTokens: r.output_tokens,
+    costUsd: Number(r.cost_usd),
+  }));
+  writeFileSync(out, JSON.stringify(lines, null, 2));
+  const s = (k: keyof (typeof lines)[number]) => lines.reduce((a, l) => a + Number(l[k]), 0);
+  log.info("batch compare", {
+    label,
+    out,
+    items: lines.length,
+    batchFacts: s("batchFacts"),
+    syncFacts: s("syncFacts"),
+    batchProgramRequires: s("batchProgramRequires"),
+    syncProgramRequires: s("syncProgramRequires"),
+    batchRejected: s("batchRejected"),
+    syncRejected: s("syncRejected"),
+    jsonFailures: lines.filter((l) => l.jsonFailure).length,
+    costUsd: s("costUsd").toFixed(4),
+    avgInputTokens: Math.round(s("inputTokens") / Math.max(1, lines.length)),
+    avgOutputTokens: Math.round(s("outputTokens") / Math.max(1, lines.length)),
+  });
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -256,6 +518,22 @@ async function main(): Promise<void> {
       "max-usd": { type: "string", default: "0.15" },
       thinking: { type: "string", default: "lowest" },
       chunks: { type: "string" },
+      label: { type: "string" },
+      all: { type: "boolean", default: false },
+      once: { type: "boolean", default: false },
+      "count-sample": { type: "string", default: "100" },
+      "max-job-tokens": { type: "string", default: "2500000" },
+      "max-enqueued": { type: "string", default: "7000000" },
+      // The pilot's subset rate: $0.00359 a text at the normal price (today's eval subset), halved.
+      rate: { type: "string", default: "0.001795" },
+      "max-jobs": { type: "string", default: "100" },
+      "interval-min": { type: "string", default: "10" },
+      concurrency: { type: "string", default: "4" },
+      // The Google project's spend cap (Jihad, Dec 8: $20) and the margin kept for the evals.
+      "project-cap": { type: "string", default: "20" },
+      margin: { type: "string", default: "1.5" },
+      // Spend not in model_calls (Dec 8: 17 judge calls on another session's worker, $0.0143).
+      "unrecorded-usd": { type: "string", default: "0.0143" },
     },
   });
   const command = positionals[0] ?? "stats";
@@ -273,8 +551,35 @@ async function main(): Promise<void> {
   try {
     if (command === "stats") return await stats(pool);
     if (command === "merges") return await merges(pool, values.out);
+    if (command === "batch-status") return await batchStatus(pool);
+    if (command === "batch-poll") return await batchPoll(pool, Number(values["interval-min"]), values.once, timeoutMs);
+    if (command === "batch-write") {
+      await writeCachedChunks(pool, chatModel, promptVersion, Number(values.concurrency), values.limit ? Number(values.limit) : undefined);
+      return;
+    }
+    if (command === "batch-compare") {
+      if (!values.label) throw new Error("batch-compare needs --label");
+      return await batchCompare(pool, values.label, values.out);
+    }
 
     const all = values.subset === "eval" ? await evalSubset(pool, sites) : await currentChunks(pool, sites);
+    if (command === "batch-plan") return await batchPlan(pool, all, Number(values["count-sample"]), Number(values["max-job-tokens"]));
+    if (command === "batch-submit") {
+      if (!values.label) throw new Error("batch-submit needs --label");
+      return await batchSubmit(pool, all, {
+        label: values.label,
+        ...(values.chunks ? { chunks: values.chunks.split(",").map((x) => x.trim()) } : {}),
+        all: values.all,
+        maxJobTokens: Number(values["max-job-tokens"]),
+        maxEnqueued: Number(values["max-enqueued"]),
+        maxUsd: Number(values["max-usd"]),
+        rate: Number(values.rate),
+        maxJobs: Number(values["max-jobs"]),
+        projectCap: Number(values["project-cap"]),
+        margin: Number(values.margin),
+        unrecordedUsd: Number(values["unrecorded-usd"]),
+      });
+    }
     if (command === "thinking-test") {
       if (values.thinking !== "lowest" && values.thinking !== "default") throw new Error(`--thinking is lowest or default, not "${values.thinking}"`);
       const ids = values.chunks?.split(",").map((s) => s.trim());
@@ -321,7 +626,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test)`);
+    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status)`);
   } finally {
     await queue.close();
     connection.disconnect();

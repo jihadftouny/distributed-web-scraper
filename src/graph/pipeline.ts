@@ -1,4 +1,6 @@
-import type { ChatModel, ChatRequest } from "../models/types.js";
+import type pg from "pg";
+
+import type { ChatModel, ChatRequest, ModelUsage } from "../models/types.js";
 import { CURRENT_VERSION_SQL } from "../rag/current.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Pool } from "../shared/db.js";
@@ -96,6 +98,53 @@ export async function loadChunkContext(pool: Pool, chunkId: string): Promise<{ c
   };
 }
 
+/** A database handle: the pool, or one client inside a transaction. */
+export type Db = Pick<Pool, "query">;
+
+/**
+ * Stores one extraction reply for a text: the call's cost (model_calls), the
+ * validated facts (the cache, kg_extractions), every refused item
+ * (kg_rejections, also logged). The ONE place a reply becomes stored facts:
+ * the synchronous job and the Batch API's results both come through here
+ * (graph/batch.ts), so a text is stored the same way whichever path answered.
+ * The caller runs it inside a transaction, so a crash leaves all or nothing.
+ */
+export async function saveExtraction(
+  db: Db,
+  input: { ctx: ChunkContext; contentHash: string; model: string; promptVersion: ExtractPromptVersion; text: string; usage: ModelUsage; purpose: string; thinking?: ExtractThinking },
+): Promise<{ facts: Fact[]; rejected: number }> {
+  const { ctx, contentHash, model, promptVersion, text, usage } = input;
+  await recordUsage(db, input.purpose, usage);
+  const { facts, rejected } = validateExtraction(text, ctx);
+  for (const r of rejected) {
+    log.warn("extraction item rejected", { chunkId: ctx.chunkId, reason: r.reason, item: JSON.stringify(r.item).slice(0, 300) });
+    await db.query("INSERT INTO kg_rejections (chunk_id, content_hash, model, item, reason) VALUES ($1, $2, $3, $4, $5)", [ctx.chunkId, contentHash, model, JSON.stringify(r.item ?? null), r.reason]);
+  }
+  await db.query(
+    `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
+    [contentHash, model, promptVersion, JSON.stringify(facts), rejected.length],
+  );
+  log.info("extraction call", { chunkId: ctx.chunkId, model, promptVersion, purpose: input.purpose, thinking: input.thinking ?? "default", inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+  return { facts, rejected: rejected.length };
+}
+
+/** Runs fn inside one transaction on its own client. */
+export async function inTransaction<T>(pool: Pool, fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** The LLM's facts for this text: cached, or one validated call. */
 async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string, thinking: ExtractThinking, promptVersion: ExtractPromptVersion): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
   const hit = await pool.query<{ result: Fact[]; rejected: number }>("SELECT result, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [
@@ -108,19 +157,8 @@ async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentH
     return { facts: hit.rows[0].result, rejected: 0, cached: true, costUsd: 0 };
   }
   const { text, usage } = await chat.generate(extractRequest(ctx, thinking, promptVersion));
-  await recordUsage(pool, "extract", usage);
-  const { facts, rejected } = validateExtraction(text, ctx);
-  for (const r of rejected) {
-    log.warn("extraction item rejected", { chunkId: ctx.chunkId, reason: r.reason, item: JSON.stringify(r.item).slice(0, 300) });
-    await pool.query("INSERT INTO kg_rejections (chunk_id, content_hash, model, item, reason) VALUES ($1, $2, $3, $4, $5)", [ctx.chunkId, contentHash, chat.model, JSON.stringify(r.item ?? null), r.reason]);
-  }
-  await pool.query(
-    `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected) VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
-    [contentHash, chat.model, promptVersion, JSON.stringify(facts), rejected.length],
-  );
-  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, promptVersion, thinking, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
-  return { facts, rejected: rejected.length, cached: false, costUsd: usage.costUsd };
+  const saved = await inTransaction(pool, (client) => saveExtraction(client, { ctx, contentHash, model: chat.model, promptVersion, text, usage, purpose: "extract", thinking }));
+  return { ...saved, cached: false, costUsd: usage.costUsd };
 }
 
 export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog, thinking: ExtractThinking = "default", promptVersion: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): Promise<ExtractResult> {
