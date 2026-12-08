@@ -14,7 +14,11 @@ const log = createLogger("models");
  *   EMBEDDING_PROVIDER      gemini (default) or fake: the embedding model
  *   GEMINI_API_KEY          required when a provider is gemini (never logged)
  *   GEMINI_EMBEDDING_MODEL  default gemini-embedding-001
- *   GEMINI_CHAT_MODEL       default gemini-3.5-flash-lite
+ *   GEMINI_CHAT_MODEL       default gemini-3.5-flash-lite (answers and graph extraction)
+ *   JUDGE_PROVIDER          gemini (default) or fake: the LLM judge of the evaluation
+ *   GEMINI_JUDGE_MODEL      default gemini-3.8-flash: a different model from the
+ *                           one that answers (ADR-026, point 4: "two different
+ *                           minds think better than one")
  *
  * No automatic fallback between providers (ADR-024): a failed call is retried
  * by the queue, then dead-lettered. Switching the embedding provider means
@@ -33,6 +37,8 @@ const settingsSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
   GEMINI_CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+  JUDGE_PROVIDER: z.enum(PROVIDERS).default("gemini"),
+  GEMINI_JUDGE_MODEL: z.string().min(1).default("gemini-3.8-flash"),
 });
 
 export type ModelSettings = z.infer<typeof settingsSchema>;
@@ -64,5 +70,19 @@ export function createEmbeddingModel(settings: ModelSettings, fetchFn: FetchFn =
 export function createChatModel(settings: ModelSettings, fetchFn: FetchFn = fetch): ChatModel {
   const model = settings.MODEL_PROVIDER === "fake" ? new FakeChat() : new GeminiChat(geminiKey(settings), settings.GEMINI_CHAT_MODEL, fetchFn);
   log.info("chat model", { provider: model.provider, model: model.model });
+  return model;
+}
+
+/**
+ * The judge (ADR-026, point 4): a chat model like the others, behind the same
+ * interface, but its own setting, so it is never the model it grades. A
+ * judge set to the answering model is refused: the decision was two models.
+ */
+export function createJudgeModel(settings: ModelSettings, fetchFn: FetchFn = fetch): ChatModel {
+  if (settings.JUDGE_PROVIDER === "gemini" && settings.MODEL_PROVIDER === "gemini" && settings.GEMINI_JUDGE_MODEL === settings.GEMINI_CHAT_MODEL) {
+    throw new Error(`the judge must be a different model from the one that answers (both are ${settings.GEMINI_CHAT_MODEL}; ADR-026)`);
+  }
+  const model = settings.JUDGE_PROVIDER === "fake" ? new FakeChat(undefined, "fake-judge") : new GeminiChat(geminiKey(settings), settings.GEMINI_JUDGE_MODEL, fetchFn);
+  log.info("judge model", { provider: model.provider, model: model.model });
   return model;
 }

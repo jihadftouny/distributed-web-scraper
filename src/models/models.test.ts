@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FakeChat, FakeEmbeddings, fakeVector } from "./fake.js";
 import { GeminiChat, GeminiEmbeddings } from "./gemini.js";
-import { createChatModel, createEmbeddingModel, modelSettings, modelsConfigured } from "./index.js";
+import { createChatModel, createEmbeddingModel, createJudgeModel, modelSettings, modelsConfigured } from "./index.js";
 import { costUsd } from "./pricing.js";
 import { EMBEDDING_DIMENSIONS, ModelCallError, type FetchFn } from "./types.js";
 
@@ -108,5 +108,21 @@ describe("pricing and the fake", () => {
     const dot = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
     const q = fakeVector("machine learning prerequisites");
     expect(dot(q, fakeVector("Machine learning requires linear algebra; prerequisites listed."))).toBeGreaterThan(dot(q, fakeVector("Medieval poetry in translation")));
+  });
+});
+
+describe("the judge (ADR-026, point 4)", () => {
+  it("is Gemini 3.8 Flash by default, a different model from the one that answers", () => {
+    const settings = modelSettings({ GEMINI_API_KEY: KEY });
+    expect(settings.GEMINI_JUDGE_MODEL).toBe("gemini-3.8-flash");
+    const judge = createJudgeModel(settings);
+    expect(judge).toBeInstanceOf(GeminiChat);
+    expect(judge.model).toBe("gemini-3.8-flash");
+    expect(judge.model).not.toBe(createChatModel(settings).model);
+  });
+
+  it("refuses to judge with the model it grades, and runs fake without a key", () => {
+    expect(() => createJudgeModel(modelSettings({ GEMINI_API_KEY: KEY, GEMINI_JUDGE_MODEL: "gemini-3.5-flash-lite" }))).toThrow(/different model/);
+    expect(createJudgeModel(modelSettings({ JUDGE_PROVIDER: "fake" }))).toBeInstanceOf(FakeChat);
   });
 });

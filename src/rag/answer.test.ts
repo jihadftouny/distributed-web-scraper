@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { checkAnswer, missingSites, REFUSAL, withEverySite } from "./answer.js";
+import { checkAnswer, missingSites, questionScope, REFUSAL, withEverySite } from "./answer.js";
 import type { PromptSource } from "./prompts.js";
 import { dropSameText, orQuery, reciprocalRankFusion, type RetrievedChunk } from "./retrieve.js";
 
@@ -71,5 +71,19 @@ describe("retrieval helpers", () => {
     expect(fused.map((f) => f.id)).toEqual(["b", "a", "c"]);
     expect(fused[0]!.score).toBeCloseTo(1 / 62 + 1 / 61, 10);
     expect(fused[0]!.ranks).toEqual([2, 1]);
+  });
+});
+
+describe("questionScope (ADR-026: which universities a question is searched in)", () => {
+  const sites = ["aub", "stanford", "yale"];
+  it("a question naming one university searches that one only", () => {
+    expect(questionScope("Which AUB programs require a course in data structures?", undefined, sites)).toMatchObject({ site: "aub", sites: ["aub"] });
+  });
+  it("a question naming two gives each of them a place, and no other", () => {
+    expect(questionScope("What data science courses do Yale and Stanford offer?", undefined, sites)).toMatchObject({ sites: ["stanford", "yale"] });
+  });
+  it("no university named: every site; a site filter given: that site", () => {
+    expect(questionScope("What are the prerequisites for CPSC 3700?", undefined, sites)).toMatchObject({ sites });
+    expect(questionScope("Which AUB programs need CMPS 201?", "yale", sites)).toMatchObject({ site: "yale" });
   });
 });

@@ -7,6 +7,7 @@ import { createLogger } from "../shared/logger.js";
 import type { ChunkSetting } from "./chunk.js";
 import { CURRENT_VERSION_SQL } from "./current.js";
 import { recordUsage, toVectorLiteral } from "./indexer.js";
+import { phraseTerms } from "./scope.js";
 
 const log = createLogger("retrieve");
 
@@ -110,13 +111,23 @@ async function vectorList(client: pg.PoolClient, model: string, vector: number[]
 async function keywordList(client: pg.PoolClient, question: string, site: string | null, setting: ChunkSetting): Promise<Row[]> {
   const query = orQuery(question);
   if (query === "") return [];
+  // ADR-026.3: the question's multi-word terms (rag/scope.ts) as phrases.
+  // Chunks holding a phrase rank first, the best phrase match first; the
+  // rest follow by the OR query, as before. No term: the OR order alone.
+  const phrases = phraseTerms(question);
   const { rows } = await client.query<Row>(
-    `${SELECT}, to_tsquery($4::regconfig, $1) AS q
+    `${SELECT}, to_tsquery($4::regconfig, $1) AS q,
+            (SELECT string_agg('(' || pq::text || ')', ' | ')::tsquery AS ph
+               FROM unnest($5::text[]) AS p, phraseto_tsquery($4::regconfig, p) AS pq
+              WHERE pq::text <> '') AS phrases
       WHERE c.search_vector @@ q AND ${FILTERS}
-      ORDER BY ts_rank(c.search_vector, q) DESC, c.id
+      ORDER BY (phrases.ph IS NOT NULL AND c.search_vector @@ phrases.ph) DESC,
+               CASE WHEN phrases.ph IS NULL THEN 0 ELSE ts_rank(c.search_vector, phrases.ph) END DESC,
+               ts_rank(c.search_vector, q) DESC, c.id
       LIMIT ${CANDIDATES}`,
-    [query, setting, site, SEARCH_CONFIG],
+    [query, setting, site, SEARCH_CONFIG, phrases],
   );
+  if (phrases.length > 0) log.debug("keyword search with phrases", { phrases: phrases.join(" ; "), hits: rows.length });
   return rows;
 }
 

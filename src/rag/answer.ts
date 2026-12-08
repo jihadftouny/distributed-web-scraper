@@ -6,6 +6,7 @@ import { recordUsage } from "./indexer.js";
 import { ANSWER_SYSTEM, answerPrompt, type PromptSource } from "./prompts.js";
 import { INDEXED_SITES } from "./current.js";
 import { embedQuestion, type RetrievedChunk, searchWithVector } from "./retrieve.js";
+import { namedSites } from "./scope.js";
 
 const log = createLogger("answer");
 
@@ -118,19 +119,42 @@ export function checkAnswer(raw: string, sources: PromptSource[], chunkIds: stri
   return { answer: text, refused: false, citations, removedCitations: [...removed] };
 }
 
-export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat: ChatModel, params: AskParams): Promise<Answer> {
-  const startedAt = Date.now();
+/**
+ * Which sites a question is searched in (pure; ADR-026, points 2 and 3):
+ * a site filter given by the caller wins; otherwise a question that names
+ * exactly one university is searched in that one only; a question naming
+ * two or more gets a guaranteed place for each of them; one naming none,
+ * a place for every indexed site.
+ */
+export function questionScope(question: string, site: string | undefined, sites: readonly string[] = INDEXED_SITES): { site?: string; sites: readonly string[]; reason: string } {
+  if (site) return { site, sites: [site], reason: "site filter given" };
+  const named = namedSites(question).filter((s) => sites.includes(s));
+  if (named.length === 1) return { site: named[0], sites: named, reason: "the question names one university" };
+  if (named.length > 1) return { sites: named, reason: "the question names several universities" };
+  return { sites, reason: "no university named" };
+}
+
+/** Hybrid retrieval for a question, scoped by questionScope() and with every covered site given a place. */
+export async function retrieveForQuestion(pool: Pool, embedder: EmbeddingModel, params: AskParams): Promise<{ chunks: RetrievedChunk[]; site?: string; vector: number[] }> {
   const embedStarted = Date.now();
   const vector = await embedQuestion(pool, embedder, params.question);
   const embedMs = Date.now() - embedStarted;
-  const top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: params.site, setting: params.setting, k: params.k }, embedMs);
+  const scope = questionScope(params.question, params.site, params.sites);
+  if (!params.site) log.info("question scope", { site: scope.site ?? "all", sites: scope.sites.join(","), reason: scope.reason });
+  const top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: scope.site, setting: params.setting, k: params.k }, embedMs);
   let chunks = top;
-  if (!params.site) {
-    const missing = missingSites(top, params.sites);
+  if (!scope.site) {
+    const missing = missingSites(top, scope.sites);
     const perSite = await Promise.all(missing.map((site) => searchWithVector(pool, embedder.model, vector, { question: params.question, site, setting: params.setting, k: PER_SITE })));
     chunks = withEverySite(top, perSite);
     if (missing.length > 0) log.info("sites searched on their own", { missing: missing.join(","), added: chunks.length - top.length });
   }
+  return { chunks, site: scope.site, vector };
+}
+
+export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat: ChatModel, params: AskParams): Promise<Answer> {
+  const startedAt = Date.now();
+  const { chunks } = await retrieveForQuestion(pool, embedder, params);
   const sources: PromptSource[] = chunks.map((c, i) => ({ n: i + 1, url: c.url, title: c.title, text: c.text }));
   let costUsd = 0;
   let checked: ReturnType<typeof checkAnswer>;
