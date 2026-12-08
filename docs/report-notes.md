@@ -369,5 +369,40 @@ Facts for the report's Part C sections. The calls made to keep the build moving 
   - rejections: **fail**. 25 in each run against 1 to 4, and repeatable, so a habit of the model, not noise. They fall on AUB program-requirement tables, the thinnest part of the graph already (failure case 3 candidate: GraphRAG refused q05 and q22, both AUB, q22 a program's requirements). AUB's LLM facts drop from 56 to 45 (20%).
 - ✅ **So stage 2 was not run** (the subset graph in a separate schema, the GraphRAG eval on it, and the three hand questions). Its tables and answers are not in these notes because they don't exist.
 - ✅ **Projected cost of the full graph (6,789 distinct texts) with 3.1 Flash-Lite**, at the measured $0.00084 a chunk: **about $5.70 at normal prices and $2.85 with the Batch API** (sample rate). At the eval subset's heavier rate (course pages ran about 2.4 times the sample) it would be about $13.70 normal and $6.85 batch. Against 3.5 Flash-Lite at the same rates ($9.53 and $4.78 at the sample rate): 3.1 saves about 40%, and its output is about 10% shorter, so the measured saving is a little better than the price list alone.
-- 🟡 **Not tried, for Jihad's call:** the missing spans could likely be fixed in the prompt (state that every edge needs its own span, even inside a table row). That changes the prompt version, so 3.5's cache would no longer match, and it needs its own sample test before stage 2.
+- ✅ **Tried the same day** (Jihad's call): the missing spans could likely be fixed in the prompt (state that every edge needs its own span, even inside a table row). Results in the next section.
 - ✅ Spend: **$0.0504** (60 extraction calls, `model_calls` purpose `extract-thinking-test`), plus one refused 2.5 call ($0) and three one-word probe calls (a fraction of a cent, not in `model_calls`), against the $0.50 cap.
+
+**The prompt fix for 3.1 Flash-Lite: prompt version 2 (Dec 8, Jihad's call; no default changed).** Cap for the whole test, both stages: $0.50, tracked in `model_calls`.
+- ✅ **Prompt version 2** (`src/graph/prompts.ts`, `EXTRACT_SYSTEM_V2`): version 1 with rule 4 rewritten. Every node and every edge carries its own span, copied character for character from the chunk, never left out, paraphrased or cut with "..."; inside a table the row is the supporting sentence (its text as written, the `|` marks included, or the unbroken part that names the course when the row runs past 30 words); several edges from one row repeat its span. Nothing else changed. Version 1 stays as it was.
+- ✅ **The setting:** `GEMINI_EXTRACT_PROMPT` = `1` (default, the prompt today's graph was built with) or `2`. It reaches the workers' extraction jobs and `npm run graph` (thinking-test, estimate, extract); the cache is keyed by model and prompt version, so the two versions' extractions never mix. Every "extraction call" log line and the thinking test's output carry `promptVersion`. Unit tests: version 1 unless 2 is asked for, a bad value refused, version 2 keeps the ontology and rules 5 to 7. `npm run verify` green (302 unit, 91 integration, 30 smoke, 35 e2e).
+- ✅ **Stage 1: the same 30 chunks** (`GEMINI_EXTRACT_PROMPT=2 [GEMINI_EXTRACT_MODEL=gemini-3.1-flash-lite] npm run graph -- thinking-test --sample 30 --thinking default`), nothing written to the graph or the cache. 3.1 twice, 3.5 once, to see whether the new prompt also changes 3.5. Logs: `logs/prompt-v2-31-run1-2026-12-08.json`, `logs/prompt-v2-31-run2-2026-12-08.json`, `logs/prompt-v2-35-2026-12-08.json`.
+
+  | Run | Prompt | Model | Per chunk | Tokens in / out per chunk | LLM facts (AUB / Yale / Stanford) | AUB Agriculture table (chunk 450) | Rejected items | Bad JSON |
+  |---|---|---|---|---|---|---|---|---|
+  | Control (earlier today) | v1 | 3.5 Flash-Lite | $0.00140 | 905 / 453 | 237 (56 / 176 / 5) | 39 | 4 (span not in chunk, all chunk 4356) | 0 |
+  | Cheap, runs 1 and 2 (earlier today) | v1 | 3.1 Flash-Lite | $0.00084 | 905 / 410 | 228 and 226 (45 / 176 and 174 / 7) | 20 | 25 each (24 edges with no span, AUB chunks 450 and 1) | 0 |
+  | **Prompt fix, run 1** | **v2** | 3.1 Flash-Lite | $0.00104 | 1,029 / 523 | **230 (56 / 167 / 7)** | **39** | **6** (span not in chunk, all chunk 4356) | 0 |
+  | **Prompt fix, run 2** | **v2** | 3.1 Flash-Lite | $0.00103 | 1,029 / 518 | **228 (56 / 165 / 7)** | **39** | **6** (same) | 0 |
+  | **New prompt on 3.5** | **v2** | 3.5 Flash-Lite | $0.00184 | 1,029 / 611 | **247 (63 / 175 / 9)** | 39 | **0** | 0 |
+
+- ✅ **What the fix did on 3.1:** the 24 edges with no span are gone in both runs. AUB's Agriculture table comes back to 39 facts (from 20), level with 3.5, and AUB's total to 56, level with 3.5's control. The 6 rejections left are all on one Yale chunk (4356), spans not found word for word, the same chunk where 3.5 on version 1 lost 4 the same way. Yale gives about 5% fewer facts than with version 1 (166 against 175); not inspected.
+- ✅ **What the new prompt does to 3.5 (one run):** a little better, and a third dearer. 247 facts (inside version 1's range of 222 to 260 across three runs), AUB 63 (56 in all three version-1 runs; the 7 extra are on AUB chunk 1159, 21 facts against 13, not hand-checked), 0 rejections (1 to 4 on version 1), 0 bad JSON; but $0.00184 a chunk against $0.00140 (+31%: 124 more prompt tokens and 158 more output tokens, the spans it now writes out).
+- ✅ **The price of the fix on 3.1:** $0.00084 to $0.00104 a chunk (+24%), for the same two reasons. 3.1 on version 2 is still 26% cheaper than 3.5 on version 1, and 44% cheaper than 3.5 on version 2.
+- ✅ **The gate** (3.1 on version 2 within about 15% of 3.5 on facts overall and on AUB, rejections at most about 2 times 3.5's, at most 1 bad JSON reply): **pass**.
+  - facts overall: 228 to 230, 3 to 4% under 3.5's version-1 control (237) and 7 to 8% under 3.5 on version 2 (247): pass;
+  - AUB: 56, level with 3.5 on version 1 (56) and 11% under 3.5 on version 2 (63): pass;
+  - rejections: 6 in each run, 1.5 times the worst version-1 run of 3.5 (4) and all on the chunk where 3.5 also stumbles; against 3.5 on version 2 (0) no ratio can be taken. Borderline pass, said plainly;
+  - bad JSON: 0 in 60 calls: pass.
+- ✅ **Stage 2 was not run: the cap stops it, not the gate.** Stage 1 spent **$0.1174** (90 calls, `model_calls` ids above 5592, purpose `extract-thinking-test`), which leaves $0.38 of the $0.50. Stage 2's first step, extracting the eval subset again (292 distinct texts) with 3.1 on version 2, projects to **about $0.60 to $0.75** on its own: the subset's measured 3.5 run used about 296,000 tokens in and 384,000 out (course pages hold long requirement lists, about 2.4 times the sample's average), and 3.1 on version 2 sends 124 more tokens in per call and writes 0.9 to 1.15 times 3.5's output. The GraphRAG eval on it (30 answers, 30 judge calls) adds about $0.06. So the separate graph, its eval and the three hand questions are not in these notes because they don't exist. The earlier estimate of $0.20 to $0.35 priced the subset at the sample's average.
+- 🟡 **For Jihad's call:** stage 2 needs about **$0.75 to $0.85 more** (a cap of about $1.00 for stage 2 alone, to leave room for a heavier run). Everything it needs is built: the setting, the prompt version, and a separate graph can be a schema of its own (`kg_*` tables copied, the worker, the API and `npm run graph` pointed at it by `search_path`, on a Redis database of their own so the running worker never takes its jobs).
+- ✅ **Projected cost of the full graph (6,789 distinct texts of setting 1)**, at the sample's average and, in brackets, at the eval subset's heavier rate (2.4 times):
+
+  | Extractor | Normal | Batch API (50% off) |
+  |---|---|---|
+  | 3.5 Flash-Lite, prompt v1 (today's default) | $9.53 ($22.90) | $4.78 ($11.45) |
+  | 3.5 Flash-Lite, prompt v2 | $12.49 ($30.00) | $6.25 ($15.00) |
+  | 3.1 Flash-Lite, prompt v1 (rejected: missing spans) | $5.70 ($13.70) | $2.85 ($6.85) |
+  | **3.1 Flash-Lite, prompt v2** | **$7.05 ($16.90)** | **$3.53 ($8.45)** |
+
+  Batch mode is not built (its own decision, above).
+

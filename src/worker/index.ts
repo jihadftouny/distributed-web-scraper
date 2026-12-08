@@ -192,6 +192,7 @@ const modelWorker = new Worker<ModelJobData>(
       extractChat: () => (extractChat ??= createExtractModel(models)),
       queueExtraction: graphOnIndex ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
       extractThinking: models.GEMINI_EXTRACT_THINKING,
+      extractPrompt: models.GEMINI_EXTRACT_PROMPT,
     }),
   {
     connection: modelWorkerConnection,
@@ -204,7 +205,7 @@ const modelWorker = new Worker<ModelJobData>(
   },
 );
 modelWorker.on("ready", () =>
-  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, chatModel: models.GEMINI_CHAT_MODEL, extractModel: models.GEMINI_EXTRACT_MODEL ?? models.GEMINI_CHAT_MODEL, indexOnCrawl: indexingOn, graphOnIndex }),
+  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, chatModel: models.GEMINI_CHAT_MODEL, extractModel: models.GEMINI_EXTRACT_MODEL ?? models.GEMINI_CHAT_MODEL, extractPrompt: models.GEMINI_EXTRACT_PROMPT, indexOnCrawl: indexingOn, graphOnIndex }),
 );
 modelWorker.on("error", (error) => log.error("model worker error", { error }));
 

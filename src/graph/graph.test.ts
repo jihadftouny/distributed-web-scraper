@@ -6,7 +6,7 @@ import { courseKey, displayCode, instructorKey, instructorName } from "./ontolog
 import { buildCatalog, resolveCourse } from "./resolve.js";
 import { codesIn } from "./retrieve.js";
 import { extractRequest } from "./pipeline.js";
-import { EXTRACT_SYSTEM } from "./prompts.js";
+import { EXTRACT_SYSTEM, EXTRACT_SYSTEM_V2, extractSystem } from "./prompts.js";
 
 describe("identity rules (graph/ontology.md)", () => {
   it("one form per course code: spaces and Yale's term letters removed, an upper-case suffix kept", () => {
@@ -157,5 +157,22 @@ describe("extraction request: the thinking setting (GEMINI_EXTRACT_THINKING)", (
     expect(extractRequest(ctx)).not.toHaveProperty("lowestThinking");
     expect(extractRequest(ctx, "default")).not.toHaveProperty("lowestThinking");
     expect(extractRequest(ctx, "lowest")).toMatchObject({ system: EXTRACT_SYSTEM, json: true, lowestThinking: true });
+  });
+});
+
+describe("extraction request: the prompt version (GEMINI_EXTRACT_PROMPT)", () => {
+  const ctx = yale("CPSC 3700a, Artificial Intelligence", "CPSC 3700", "Artificial Intelligence", "Prerequisite: CPSC 2230.");
+  it("sends version 1 unless version 2 is asked for", () => {
+    expect(extractRequest(ctx).system).toBe(EXTRACT_SYSTEM);
+    expect(extractRequest(ctx, "default", 1).system).toBe(EXTRACT_SYSTEM);
+    expect(extractRequest(ctx, "default", 2).system).toBe(EXTRACT_SYSTEM_V2);
+    expect(extractSystem()).toBe(EXTRACT_SYSTEM);
+  });
+  it("version 2 is version 1 with the span rule for every edge and table rows (and nothing else lost)", () => {
+    expect(EXTRACT_SYSTEM_V2).not.toBe(EXTRACT_SYSTEM);
+    expect(EXTRACT_SYSTEM_V2).toContain("EVERY edge has its own");
+    expect(EXTRACT_SYSTEM_V2).toContain("the row is the supporting sentence");
+    expect(EXTRACT_SYSTEM_V2).not.toContain("4. \"span\" is copied word for word");
+    for (const kept of ["PROGRAM_REQUIRES: Program -> Course", "5. The chunk's own course", "7. Nothing to extract"]) expect(EXTRACT_SYSTEM_V2).toContain(kept);
   });
 });

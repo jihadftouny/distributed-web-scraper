@@ -34,6 +34,12 @@ describe("settings", () => {
     expect(() => modelSettings({ GEMINI_EXTRACT_THINKING: "off" })).toThrow(/GEMINI_EXTRACT_THINKING/);
   });
 
+  it("extracts with prompt version 1 unless GEMINI_EXTRACT_PROMPT=2", () => {
+    expect(modelSettings({}).GEMINI_EXTRACT_PROMPT).toBe(1);
+    expect(modelSettings({ GEMINI_EXTRACT_PROMPT: "2" }).GEMINI_EXTRACT_PROMPT).toBe(2);
+    expect(() => modelSettings({ GEMINI_EXTRACT_PROMPT: "3" })).toThrow(/GEMINI_EXTRACT_PROMPT/);
+  });
+
   it("extracts with the chat model unless GEMINI_EXTRACT_MODEL names another (answers and the judge unchanged)", () => {
     expect(modelSettings({}).GEMINI_EXTRACT_MODEL).toBeUndefined();
     expect(extractModelName(modelSettings({}))).toBe("gemini-3.5-flash-lite");

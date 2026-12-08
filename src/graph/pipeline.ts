@@ -5,7 +5,7 @@ import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
 import { validateExtraction } from "./extract.js";
 import { type ChunkContext, type Fact, selectorFacts } from "./facts.js";
-import { EXTRACT_PROMPT_VERSION, EXTRACT_SYSTEM, extractPrompt } from "./prompts.js";
+import { EXTRACT_PROMPT_VERSION, type ExtractPromptVersion, extractPrompt, extractSystem } from "./prompts.js";
 import { type CourseCatalog, loadCatalog } from "./resolve.js";
 import { writeChunkFacts, type WriteResult } from "./store.js";
 
@@ -30,9 +30,9 @@ export const GRAPH_SETTING = 1;
 /** default: the model's own thinking (nothing sent); lowest: the lowest level it allows (GEMINI_EXTRACT_THINKING). */
 export type ExtractThinking = "default" | "lowest";
 
-/** The extraction request for a chunk; the thinking setting is carried only when it is "lowest". */
-export function extractRequest(ctx: ChunkContext, thinking: ExtractThinking = "default"): ChatRequest {
-  return { system: EXTRACT_SYSTEM, prompt: extractPrompt(ctx), json: true, ...(thinking === "lowest" ? { lowestThinking: true } : {}) };
+/** The extraction request for a chunk, with the prompt version's system text; the thinking setting is carried only when it is "lowest". */
+export function extractRequest(ctx: ChunkContext, thinking: ExtractThinking = "default", promptVersion: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): ChatRequest {
+  return { system: extractSystem(promptVersion), prompt: extractPrompt(ctx), json: true, ...(thinking === "lowest" ? { lowestThinking: true } : {}) };
 }
 
 export interface ExtractResult {
@@ -97,17 +97,17 @@ export async function loadChunkContext(pool: Pool, chunkId: string): Promise<{ c
 }
 
 /** The LLM's facts for this text: cached, or one validated call. */
-async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string, thinking: ExtractThinking): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
+async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string, thinking: ExtractThinking, promptVersion: ExtractPromptVersion): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
   const hit = await pool.query<{ result: Fact[]; rejected: number }>("SELECT result, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [
     contentHash,
     chat.model,
-    EXTRACT_PROMPT_VERSION,
+    promptVersion,
   ]);
   if (hit.rows[0]) {
     log.debug("extraction cache hit", { chunkId: ctx.chunkId, facts: hit.rows[0].result.length });
     return { facts: hit.rows[0].result, rejected: 0, cached: true, costUsd: 0 };
   }
-  const { text, usage } = await chat.generate(extractRequest(ctx, thinking));
+  const { text, usage } = await chat.generate(extractRequest(ctx, thinking, promptVersion));
   await recordUsage(pool, "extract", usage);
   const { facts, rejected } = validateExtraction(text, ctx);
   for (const r of rejected) {
@@ -117,13 +117,13 @@ async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentH
   await pool.query(
     `INSERT INTO kg_extractions (content_hash, model, prompt_version, result, rejected) VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
-    [contentHash, chat.model, EXTRACT_PROMPT_VERSION, JSON.stringify(facts), rejected.length],
+    [contentHash, chat.model, promptVersion, JSON.stringify(facts), rejected.length],
   );
-  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, thinking, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, promptVersion, thinking, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
   return { facts, rejected: rejected.length, cached: false, costUsd: usage.costUsd };
 }
 
-export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog, thinking: ExtractThinking = "default"): Promise<ExtractResult> {
+export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog, thinking: ExtractThinking = "default", promptVersion: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): Promise<ExtractResult> {
   const startedAt = Date.now();
   const loaded = await loadChunkContext(pool, chunkId);
   if (!loaded || !loaded.current || loaded.setting !== GRAPH_SETTING) {
@@ -132,7 +132,7 @@ export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string,
   }
   const { ctx, contentHash } = loaded;
   const fromSelectors = selectorFacts(ctx);
-  const fromModel = await llmFacts(pool, chat, ctx, contentHash, thinking);
+  const fromModel = await llmFacts(pool, chat, ctx, contentHash, thinking, promptVersion);
   const write = await writeChunkFacts(pool, ctx, [...fromSelectors, ...fromModel.facts], catalog ?? (await loadCatalog(pool)));
   const result: ExtractResult = {
     chunkId,

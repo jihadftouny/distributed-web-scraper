@@ -14,7 +14,6 @@ import { codesIn } from "../graph/retrieve.js";
 import { extractRequest, type ExtractThinking, GRAPH_SETTING, loadChunkContext } from "../graph/pipeline.js";
 import { validateExtraction } from "../graph/extract.js";
 import { recordUsage } from "../rag/indexer.js";
-import { EXTRACT_PROMPT_VERSION } from "../graph/prompts.js";
 import type { Queue } from "bullmq";
 
 /**
@@ -38,6 +37,8 @@ import type { Queue } from "bullmq";
  *       Uses the extractor's model (GEMINI_EXTRACT_MODEL when set): the cheap
  *       model test of Dec 8 runs the same sample through it. The "before"
  *       columns compare with that model's own cached extraction, if any.
+ *       Uses the prompt version GEMINI_EXTRACT_PROMPT picks (1 by default),
+ *       like estimate and extract (the cache is per prompt version too).
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -118,11 +119,11 @@ async function spent(pool: Pool, since: Date): Promise<{ calls: number; cost: nu
 }
 
 /** Distinct texts among these chunks with no cached extraction for the model yet. */
-async function uncached(pool: Pool, chunks: Chunk[], model: string): Promise<{ texts: number; tokens: number }> {
+async function uncached(pool: Pool, chunks: Chunk[], model: string, promptVersion: number): Promise<{ texts: number; tokens: number }> {
   const hashes = new Map(chunks.map((c) => [c.content_hash, c.token_count]));
   const { rows } = await pool.query<{ content_hash: string }>("SELECT content_hash FROM kg_extractions WHERE model = $1 AND prompt_version = $2 AND content_hash = ANY($3::text[])", [
     model,
-    EXTRACT_PROMPT_VERSION,
+    promptVersion,
     [...hashes.keys()],
   ]);
   const have = new Set(rows.map((r) => r.content_hash));
@@ -171,7 +172,9 @@ async function merges(pool: Pool, out: string): Promise<void> {
 
 /** The thinking test (see the header): the sample with the lowest thinking, against the cached run. */
 async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: number, thinking: ExtractThinking): Promise<void> {
-  const chat = createExtractModel(modelSettings());
+  const settings = modelSettings();
+  const promptVersion = settings.GEMINI_EXTRACT_PROMPT;
+  const chat = createExtractModel(settings);
   const rows: Record<string, unknown>[] = [];
   let spentUsd = 0;
   for (const c of picked) {
@@ -183,10 +186,10 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
     if (!loaded) continue;
     const before = await pool.query<{ facts: number; rejected: number }>(
       "SELECT jsonb_array_length(result) AS facts, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3",
-      [c.content_hash, chat.model, EXTRACT_PROMPT_VERSION],
+      [c.content_hash, chat.model, promptVersion],
     );
     const beforeReasons = await pool.query<{ reason: string }>("SELECT reason FROM kg_rejections WHERE content_hash = $1 AND model = $2 ORDER BY id", [c.content_hash, chat.model]);
-    const { text, usage } = await chat.generate(extractRequest(loaded.ctx, thinking));
+    const { text, usage } = await chat.generate(extractRequest(loaded.ctx, thinking, promptVersion));
     await recordUsage(pool, "extract-thinking-test", usage);
     spentUsd += usage.costUsd;
     const { facts, rejected } = validateExtraction(text, loaded.ctx);
@@ -195,6 +198,7 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
       site: c.site,
       thinking,
       model: chat.model,
+      promptVersion,
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       thoughtTokens: usage.thoughtTokens ?? 0,
@@ -216,6 +220,7 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
     out,
     thinking,
     model: chat.model,
+    promptVersion,
     calls: rows.length,
     costUsd: spentUsd.toFixed(4),
     avgInputTokens: Math.round(sum("inputTokens") / rows.length),
@@ -254,6 +259,7 @@ async function main(): Promise<void> {
   const sites = values.sites.split(",").map((s) => s.trim());
   // The extractor's model (GEMINI_EXTRACT_MODEL, else the chat model): the cache and the prices are per model.
   const chatModel = extractModelName(modelSettings());
+  const promptVersion = modelSettings().GEMINI_EXTRACT_PROMPT;
   const timeoutMs = Number(values["timeout-min"]) * 60_000;
   try {
     if (command === "stats") return await stats(pool);
@@ -265,7 +271,7 @@ async function main(): Promise<void> {
       return await thinkingTest(pool, sample(all, Number(values.sample)), values.out, Number(values["max-usd"]), values.thinking);
     }
     if (command === "estimate") {
-      const before = await uncached(pool, all, chatModel);
+      const before = await uncached(pool, all, chatModel, promptVersion);
       const picked = sample(all, Number(values.sample));
       const since = new Date();
       log.info("estimate: extracting a sample for real", { sample: picked.length, sites: sites.join(","), chunks: all.length, distinctTextsToExtract: before.texts, tokens: before.tokens });
@@ -273,7 +279,7 @@ async function main(): Promise<void> {
       await waitForQueue(queue, "sample", timeoutMs);
       const used = await spent(pool, since);
       const perCall = used.calls > 0 ? used.cost / used.calls : 0;
-      const left = await uncached(pool, all, chatModel);
+      const left = await uncached(pool, all, chatModel, promptVersion);
       const estimate = perCall * left.texts;
       const price = PRICES_PER_MILLION[chatModel];
       log.info("extraction estimate", {
@@ -292,10 +298,10 @@ async function main(): Promise<void> {
     }
     if (command === "extract") {
       const chosen = values.limit ? all.slice(0, Number(values.limit)) : all;
-      const before = await uncached(pool, chosen, chatModel);
+      const before = await uncached(pool, chosen, chatModel, promptVersion);
       const since = new Date();
       const added = await enqueueExtractJobs(queue, chosen.map((c) => c.id));
-      log.info("extraction queued", { jobs: added, sites: sites.join(","), subset: values.subset ?? "all", distinctTextsToExtract: before.texts });
+      log.info("extraction queued", { model: chatModel, promptVersion, jobs: added, sites: sites.join(","), subset: values.subset ?? "all", distinctTextsToExtract: before.texts });
       if (values.wait) {
         await waitForQueue(queue, "extract", timeoutMs);
         const used = await spent(pool, since);

@@ -7,6 +7,7 @@ import type { ModelJobData } from "../queue/modelQueue.js";
 import { judgeAnswer, type Judgement } from "../eval/judge.js";
 import { answerWithGraph } from "../graph/answer.js";
 import { chunksOfVersion, extractChunk, GRAPH_SETTING, type ExtractResult, type ExtractThinking } from "../graph/pipeline.js";
+import type { ExtractPromptVersion } from "../graph/prompts.js";
 import { answerQuestion, type Answer } from "../rag/answer.js";
 import { indexVersion, recordUsage, type IndexResult } from "../rag/indexer.js";
 import { hybridSearch, type RetrievedChunk } from "../rag/retrieve.js";
@@ -43,6 +44,8 @@ export interface ModelJobDeps {
   queueExtraction?: (chunkIds: string[]) => Promise<number>;
   /** Graph extraction's thinking setting (GEMINI_EXTRACT_THINKING); default when not set. */
   extractThinking?: ExtractThinking;
+  /** Graph extraction's prompt version (GEMINI_EXTRACT_PROMPT); version 1 when not set. */
+  extractPrompt?: ExtractPromptVersion;
 }
 
 export type ModelJobResult = IndexResult | Answer | ExtractResult | Judgement | RetrievedChunk[];
@@ -65,7 +68,7 @@ async function run(data: ModelJobData, deps: ModelJobDeps): Promise<ModelJobResu
     case "search":
       return hybridSearch(deps.pool, deps.embedder(), { question: data.question, site: data.site, setting: data.setting, k: data.k });
     case "extract":
-      return extractChunk(deps.pool, (deps.extractChat ?? deps.chat)(), data.chunkId, undefined, deps.extractThinking);
+      return extractChunk(deps.pool, (deps.extractChat ?? deps.chat)(), data.chunkId, undefined, deps.extractThinking, deps.extractPrompt);
     case "judge": {
       if (!deps.judge) throw new Error("this worker has no judge model");
       const judgement = await judgeAnswer(deps.judge(), data);

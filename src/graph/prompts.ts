@@ -4,8 +4,17 @@
  * handbook: the fixed part can be cached by the provider).
  */
 
-/** Bumped when EXTRACT_SYSTEM changes: the extraction cache is keyed by it, so a new prompt extracts again. */
-export const EXTRACT_PROMPT_VERSION = 1;
+/**
+ * The extraction prompt's version. The cache (kg_extractions) is keyed by it,
+ * so a new version extracts again. Version 1 is the default; a version is
+ * picked by GEMINI_EXTRACT_PROMPT (models/index.ts) and never edited once it
+ * has run: a change is a new version.
+ */
+export const EXTRACT_PROMPT_VERSIONS = [1, 2] as const;
+export type ExtractPromptVersion = (typeof EXTRACT_PROMPT_VERSIONS)[number];
+
+/** The default version (today's graph was built with it). */
+export const EXTRACT_PROMPT_VERSION: ExtractPromptVersion = 1;
 
 /**
  * Extraction (the brief, Part C.2): the LLM gets the ontology's types and
@@ -41,6 +50,24 @@ Rules:
 
 Reply with one JSON object and nothing else:
 {"nodes": [...], "edges": [{"type": "REQUIRES", "from": "CPSC 3700", "to": "CPSC 2230", "kind": "required", "span": "..."}]}`;
+
+/**
+ * Version 2 (Dec 8, 2026, the cheap-extractor test): version 1 with the span
+ * rule made explicit for every edge, table rows included. gemini-3.1-flash-lite
+ * sent 24 edges with no span on two AUB requirement tables under version 1
+ * (docs/report-notes.md), which the validator rightly refuses.
+ */
+export const EXTRACT_SYSTEM_V2 = EXTRACT_SYSTEM.replace(
+  `4. "span" is copied word for word from the chunk (at most 30 words): the text that shows the fact.`,
+  `4. EVERY node and EVERY edge has its own "span": the supporting sentence, copied exactly, character for character, from the chunk (at most 30 words). Never leave "span" out, never empty, never paraphrased, never shortened with "...". An edge without its own span is thrown away.
+   - Inside a table, the row is the supporting sentence: copy the row's text exactly as written, including the "|" marks between its cells. If the row is longer than 30 words, copy the unbroken part of the row that names the course (for example the cell, or the course code with its title in brackets).
+   - Several edges from one table row or one sentence each repeat that same span.`,
+);
+
+/** The system prompt of a version. */
+export function extractSystem(version: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): string {
+  return version === 2 ? EXTRACT_SYSTEM_V2 : EXTRACT_SYSTEM;
+}
 
 /** The user message: the chunk's university, its own course if it is one, then the text (last). */
 export function extractPrompt(input: { site: string; courseCode: string | null; title: string; text: string }): string {
