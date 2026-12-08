@@ -6,7 +6,7 @@ import { courseKey, displayCode, instructorKey, instructorName } from "./ontolog
 import { buildCatalog, resolveCourse } from "./resolve.js";
 import { codesIn } from "./retrieve.js";
 import { extractRequest } from "./pipeline.js";
-import { EXTRACT_SYSTEM, EXTRACT_SYSTEM_V2, extractSystem } from "./prompts.js";
+import { EXTRACT_SYSTEM, EXTRACT_SYSTEM_V2, EXTRACT_SYSTEM_V3, extractSystem } from "./prompts.js";
 
 describe("identity rules (graph/ontology.md)", () => {
   it("one form per course code: spaces and Yale's term letters removed, an upper-case suffix kept", () => {
@@ -174,5 +174,13 @@ describe("extraction request: the prompt version (GEMINI_EXTRACT_PROMPT)", () =>
     expect(EXTRACT_SYSTEM_V2).toContain("the row is the supporting sentence");
     expect(EXTRACT_SYSTEM_V2).not.toContain("4. \"span\" is copied word for word");
     for (const kept of ["PROGRAM_REQUIRES: Program -> Course", "5. The chunk's own course", "7. Nothing to extract"]) expect(EXTRACT_SYSTEM_V2).toContain(kept);
+  });
+  it("version 3 is version 2 plus the requirement-list rule (every elective its own edge)", () => {
+    expect(extractRequest(ctx, "default", 3).system).toBe(EXTRACT_SYSTEM_V3);
+    expect(EXTRACT_SYSTEM_V3.startsWith(EXTRACT_SYSTEM_V2.slice(0, EXTRACT_SYSTEM_V2.indexOf("7. Nothing to extract")))).toBe(true);
+    expect(EXTRACT_SYSTEM_V3).toContain("8. Requirement lists: EVERY course a program lists is its own PROGRAM_REQUIRES edge");
+    expect(EXTRACT_SYSTEM_V3).toContain('"choose N from"');
+    expect(EXTRACT_SYSTEM_V2).not.toContain("8. Requirement lists");
+    expect(EXTRACT_SYSTEM_V3.endsWith(EXTRACT_SYSTEM_V2.slice(EXTRACT_SYSTEM_V2.indexOf("Reply with one JSON object")))).toBe(true);
   });
 });

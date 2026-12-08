@@ -25,7 +25,7 @@ import type { Queue } from "bullmq";
  *   npm run graph -- extract [--sites aub,yale] [--subset eval] [--limit N] [--wait]
  *   npm run graph -- stats                       nodes, edges, evidence, rejections, merges
  *   npm run graph -- merges --out <file>         the merges, loose first: the hand check's sample
- *   npm run graph -- thinking-test --sample 30 --out <file> [--thinking lowest|default] [--max-usd 0.15]
+ *   npm run graph -- thinking-test --sample 30 --out <file> [--thinking lowest|default] [--max-usd 0.15] [--chunks 725,2154]
  *       a measurement, not part of the graph: the estimate's sample extracted
  *       again with the lowest thinking level (or, --thinking default, the
  *       model's own default: the control run), compared with the cached
@@ -39,6 +39,9 @@ import type { Queue } from "bullmq";
  *       columns compare with that model's own cached extraction, if any.
  *       Uses the prompt version GEMINI_EXTRACT_PROMPT picks (1 by default),
  *       like estimate and extract (the cache is per prompt version too).
+ *       --chunks: these chunk ids instead of the sample (one per distinct
+ *       text), for the heavy requirement listings of the prompt v3 test.
+ *       Each row also counts PROGRAM_REQUIRES edges (and the elective ones).
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -193,6 +196,7 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
     await recordUsage(pool, "extract-thinking-test", usage);
     spentUsd += usage.costUsd;
     const { facts, rejected } = validateExtraction(text, loaded.ctx);
+    const programRequires = facts.filter((f) => f.kind === "edge" && f.type === "PROGRAM_REQUIRES");
     const row = {
       chunkId: c.id,
       site: c.site,
@@ -204,6 +208,8 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
       thoughtTokens: usage.thoughtTokens ?? 0,
       costUsd: usage.costUsd,
       facts: facts.length,
+      programRequires: programRequires.length,
+      programRequiresElective: programRequires.filter((f) => f.kind === "edge" && f.props.kind === "elective").length,
       rejected: rejected.length,
       jsonFailure: rejected.some((r) => r.reason.startsWith("the reply is not a JSON")),
       reasons: rejected.map((r) => r.reason),
@@ -227,6 +233,8 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
     avgOutputTokens: Math.round(sum("outputTokens") / rows.length),
     avgThoughtTokens: Math.round(sum("thoughtTokens") / rows.length),
     facts: sum("facts"),
+    programRequires: sum("programRequires"),
+    programRequiresElective: sum("programRequiresElective"),
     beforeFacts: sum("beforeFacts"),
     rejected: sum("rejected"),
     beforeRejected: sum("beforeRejected"),
@@ -247,6 +255,7 @@ async function main(): Promise<void> {
       "timeout-min": { type: "string", default: "120" },
       "max-usd": { type: "string", default: "0.15" },
       thinking: { type: "string", default: "lowest" },
+      chunks: { type: "string" },
     },
   });
   const command = positionals[0] ?? "stats";
@@ -268,7 +277,10 @@ async function main(): Promise<void> {
     const all = values.subset === "eval" ? await evalSubset(pool, sites) : await currentChunks(pool, sites);
     if (command === "thinking-test") {
       if (values.thinking !== "lowest" && values.thinking !== "default") throw new Error(`--thinking is lowest or default, not "${values.thinking}"`);
-      return await thinkingTest(pool, sample(all, Number(values.sample)), values.out, Number(values["max-usd"]), values.thinking);
+      const ids = values.chunks?.split(",").map((s) => s.trim());
+      const picked = ids ? [...new Map(all.filter((c) => ids.includes(c.id)).map((c) => [c.content_hash, c])).values()] : sample(all, Number(values.sample));
+      if (ids) log.info("thinking test on chosen chunks", { asked: ids.length, distinctTexts: picked.length, ids: picked.map((c) => c.id).join(",") });
+      return await thinkingTest(pool, picked, values.out, Number(values["max-usd"]), values.thinking);
     }
     if (command === "estimate") {
       const before = await uncached(pool, all, chatModel, promptVersion);

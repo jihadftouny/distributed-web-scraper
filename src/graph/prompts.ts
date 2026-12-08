@@ -10,7 +10,7 @@
  * picked by GEMINI_EXTRACT_PROMPT (models/index.ts) and never edited once it
  * has run: a change is a new version.
  */
-export const EXTRACT_PROMPT_VERSIONS = [1, 2] as const;
+export const EXTRACT_PROMPT_VERSIONS = [1, 2, 3] as const;
 export type ExtractPromptVersion = (typeof EXTRACT_PROMPT_VERSIONS)[number];
 
 /** The default version (today's graph was built with it). */
@@ -64,9 +64,21 @@ export const EXTRACT_SYSTEM_V2 = EXTRACT_SYSTEM.replace(
    - Several edges from one table row or one sentence each repeat that same span.`,
 );
 
+/**
+ * Version 3 (Dec 8, 2026, the cheap-extractor test, option F): version 2 plus
+ * one rule on requirement lists. With version 2, gemini-3.1-flash-lite kept a
+ * program's required courses and dropped its elective lists on dense listing
+ * pages (AUB's minors page: 82 PROGRAM_REQUIRES edges to 3; docs/report-notes.md).
+ */
+export const EXTRACT_SYSTEM_V3 = EXTRACT_SYSTEM_V2.replace(
+  `7. Nothing to extract: return {"nodes": [], "edges": []}.`,
+  `7. Nothing to extract: return {"nodes": [], "edges": []}.
+8. Requirement lists: EVERY course a program lists is its own PROGRAM_REQUIRES edge, never only the first few and never only the required ones. That includes every elective option, every course in a "choose N from", "one of" or "select from" list, and every course in a list of approved electives: each one with "kind": "elective" and its own "span" (the row or list item text that names it). Courses every student must take are "kind": "required". A long list makes many edges: list them all.`,
+);
+
 /** The system prompt of a version. */
 export function extractSystem(version: ExtractPromptVersion = EXTRACT_PROMPT_VERSION): string {
-  return version === 2 ? EXTRACT_SYSTEM_V2 : EXTRACT_SYSTEM;
+  return version === 3 ? EXTRACT_SYSTEM_V3 : version === 2 ? EXTRACT_SYSTEM_V2 : EXTRACT_SYSTEM;
 }
 
 /** The user message: the chunk's university, its own course if it is one, then the text (last). */

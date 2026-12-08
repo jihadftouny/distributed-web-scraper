@@ -26,8 +26,10 @@ const log = createLogger("models");
  *                           measurement, Dec 8, 2026; not a decision)
  *   GEMINI_EXTRACT_PROMPT   1 (default: the prompt today's graph was built
  *                           with) or 2: every node and edge must carry its own
- *                           supporting sentence, a table row's text for a row
- *                           (graph/prompts.ts; a test, Dec 8, 2026, not a decision)
+ *                           supporting sentence, a table row's text for a row;
+ *                           or 3: version 2 plus every elective in a requirement
+ *                           list as its own edge (graph/prompts.ts; tests,
+ *                           Dec 8, 2026, not decisions)
  *   JUDGE_PROVIDER          gemini (default) or fake: the LLM judge of the evaluation
  *   GEMINI_JUDGE_MODEL      default gemini-3.8-flash: a different model from the
  *                           one that answers (ADR-026, point 4: "two different
@@ -52,7 +54,7 @@ const settingsSchema = z.object({
   GEMINI_CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
   GEMINI_EXTRACT_MODEL: z.string().trim().min(1).optional(),
   GEMINI_EXTRACT_THINKING: z.enum(["default", "lowest"]).default("default"),
-  GEMINI_EXTRACT_PROMPT: z.enum(["1", "2"]).default("1").transform((v) => Number(v) as 1 | 2),
+  GEMINI_EXTRACT_PROMPT: z.enum(["1", "2", "3"]).default("1").transform((v) => Number(v) as 1 | 2 | 3),
   JUDGE_PROVIDER: z.enum(PROVIDERS).default("gemini"),
   GEMINI_JUDGE_MODEL: z.string().min(1).default("gemini-3.8-flash"),
 });
