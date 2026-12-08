@@ -406,3 +406,74 @@ Facts for the report's Part C sections. The calls made to keep the build moving 
 
   Batch mode is not built (its own decision, above).
 
+**Stage 2: 3.1 Flash-Lite with prompt v2 on the eval subset, in a separate graph (Dec 8, Jihad's go; no default changed).** Cap $2.00, plus one optional round of $1.00, tracked in `model_calls`. Answers stay on `gemini-3.5-flash-lite`, the judge on `gemini-3.8-flash`, setting 1, k = 8, the same 30 questions.
+- ✅ **The separate graph, as built:** a schema `kg31` holding migration 009's own DDL (run with `search_path = kg31, public`, so the tables, checks, cascades and sequences are identical), plus a view `kg31.schema_migrations` over `public.schema_migrations`. The view matters: `runMigrations` does `CREATE TABLE IF NOT EXISTS schema_migrations`, which without it would make an empty table in `kg31` and replay every migration there, hiding the real `chunks`. The worker, the API and `npm run graph` reach it with `DATABASE_URL=...scraper?options=-c%20search_path%3Dkg31%2Cpublic` and `REDIS_URL=redis://localhost:6379/1` (their own queue, so the default worker never takes its jobs); `chunks`, `versions` and `model_calls` still resolve to `public`. No code changed. Today's graph was checked before and after: 1,768 nodes, 3,126 edges, 16,475 evidence rows, 322 extractions, 412 rejections, 28 merges, unchanged. `kg31` is kept for the report (`DROP SCHEMA kg31 CASCADE` removes it). Port 3001 is taken on this laptop by another program, so the `kg31` API ran on 3011.
+- ✅ **Extraction:** `npm run graph -- extract --subset eval --wait` with `GEMINI_EXTRACT_MODEL=gemini-3.1-flash-lite GEMINI_EXTRACT_PROMPT=2`: 336 jobs, 294 distinct texts, 294 calls, **$0.5815**, 334,327 tokens in and 331,920 out, 7.5 minutes, 0 failed jobs. Today's graph: 292 calls, $1.0491, 296,053 in and 384,104 out, 7 minutes. So **45% cheaper per text** ($0.00198 against $0.00359). Note the output: on the 30-chunk sample v2 made 3.1 write more than 3.5 on v1; on the subset it writes 14% less. The graph sizes below say why.
+
+**The eval (GraphRAG, `npm run eval -- --mode graph`).** Today's graph run twice with the same code (11:33 UTC, and 12:53 as the noise run); the new graph twice (12:58, and 13:24 as the optional round, run to tell noise from a real difference because the first run sat just under today's spread).
+
+  | Category | Today 11:33 | Today 12:53 | **3.1 + v2, 12:58** | **3.1 + v2, 13:24** |
+  |---|---|---|---|---|
+  | single_fact (10) | 75% | 65% | 70% | 70% |
+  | multi_source (6) | 67% | 75% | 67% | 58% |
+  | multi_hop (8) | 75% | 88% | 75% | 75% |
+  | listing (2) | 100% | 100% | 100% | 100% |
+  | unanswerable (4, refused) | 100% | 100% | 100% | 100% |
+  | **all 30** | **78%** (78.3) | **80%** (80.0) | **77%** (76.7) | **75%** (75.0) |
+  | Recall@5 | 100% | 100% | 100% | 100% |
+  | Answerable questions refused | 2 (q05, q22) | 2 (q05, q07) | 3 (q05, q10, q22) | 3 (q05, q10, q22) |
+
+- ✅ **Noise:** on the same graph and code, overall moved 1.7 points (78.3 to 80.0) and multi-hop 13 points (75% to 88%, one question). The top-5 sources were identical in both of today's runs (and in the pre-fix 11:29 run) for every question checked: retrieval is deterministic, the flips come from the answering model and the judge. **Means: today 79.2%, the new graph 75.8%, a gap of 3.3 points, about one question in 30, twice the same-graph spread.** Small, but it points one way.
+- ✅ **Every question whose grade changed** (today 11:33 / 12:53 / new 12:58 / 13:24):
+  - q07, the capstone: right / wrong / right / right. Today's 12:53 refused; noise on today's side.
+  - q08, CPSC 2230's topics: partly / partly / **right / right**. Today: "programming in C, data structures, sorting and searching..." without the list of structures; new: "data structures (arrays, stacks, queues, lists, trees, heaps, graphs)...". A real gain, repeated.
+  - q10, Yale's director of undergraduate studies: right / right / **wrong / wrong**. Today: "The director of undergraduate studies for Computer Science is Theodore Kim [7]"; new: refused both times. A real loss, explained below.
+  - q14, the first course at Yale and AUB's first term: right / right / right / partly (13:24 left out MATH 201). Noise.
+  - q15, AUB's AI and Data Science focus area and CPSC 3700: partly / right / partly / partly. Both graphs give CMPS 244, 261, 262; the judge wants the 3-course rule and the special topics option. Noise.
+  - q22, data science minor courses in the focus area: wrong (refused) / right ("CMPS 244, CMPS 261 and CMPS 262") / wrong / wrong. A coin flip on today's graph, refused twice on the new one; the same question answered right on the new graph by hand (below), so noise on both sides.
+- ✅ **Why q10 breaks (a real graph effect):** asked by hand on both, the new graph returns 18 facts against 12, most of them new `Computer Science PROGRAM_REQUIRES ...` and `BELONGS_TO Department of Computer Science` facts. Their evidence chunks take the first source slots, and the Advising chunk that names Theodore Kim, source 1 on today's graph, drops out. The same mechanism as failure case 3 (facts crowding out the chunk that holds the answer), now on Yale. Richer facts can cost a single-fact answer.
+- ✅ Eval cost: $0.087 to $0.089 a run (30 answers, 30 judge calls), the same on both graphs. Results: `eval/results/graph-s1-202612081253.json`, `-1258.json`, `-1324.json`.
+
+**Three questions by hand (`POST /ask`, GraphRAG, setting 1, k = 8, both graphs).**
+- **1. "What do I need before Yale's CPSC 4770, Large Language Models, and what do those courses require in turn?"** (a chain not in the eval set)
+  - Today (43 facts): "CPSC 4770 requires either Introduction to Machine Learning (CPSC 3810, CPSC 5810, S&DS 2650, S&DS 3650, or S&DS 6650) or Artificial Intelligence (CPSC 3700 or CPSC 5700) [1]. In turn: CPSC 3700 requires CPSC 2020 or MATH 2440, and CPSC 2230 [2]. CPSC 3810 requires CPSC 2230, CPSC 2020, MATH 1120, MATH 1150, MATH 1200, MATH 2250, CPSC 3700, and CPSC 570 [3]. (MATH 2250 itself requires MATH 1150 [6].) S&DS 2650 requires two of S&DS 2300, 2380, 2400, 2410, and 2420 [4]. S&DS 3650 requires S&DS 2650, S&DS 2420, MATH 2220, and CPSC 2000 [5]. (CPSC 2000 requires CPSC 100 or CPSC 112 [7].)" Citations: [1] [2] [3] [7] catalog.yale.edu/ycps/courses/cpsc/, [4] [5] /courses/s_ds/, [6] /courses/math/.
+  - New (42 facts): "CPSC 4770 requires either Introduction to Machine Learning (CPSC 3810, CPSC 5810, S&DS 2650, or S&DS 3650/6650) or Artificial Intelligence (CPSC 3700/5700) [1]. In turn: CPSC 3700 requires CPSC 2020 or MATH 2440, and CPSC 2230 [2]. CPSC 3810 requires courses in data structures and object-oriented programming, foundational mathematical tools such as discrete math and linear algebra, calculus, and artificial intelligence [3]. S&DS 2650 requires two of S&DS 230, 2380, 2400, 2410, and 2420, plus previous programming experience [4]. S&DS 3650 requires probability and statistics at the level of S&DS 2420, linear algebra through MATH 2220, and computational skills at the level of S&DS 2650 or CPSC 2000 [5]." Citations: [1] [2] [3] /courses/cpsc/, [4] [5] /courses/s_ds/.
+  - Verdict: **mixed.** Today's goes one hop further (MATH 2250, CPSC 2000) but turns CPSC 3810's "e.g." examples into a hard list of eight courses that must all be taken, which is wrong; the new one quotes the requirement faithfully but stops at the second level.
+- **2. "What are the prerequisites of Yale's CPSC 3810, Introduction to Machine Learning, and of Stanford's CHEMENG 177, and how do they compare?"**
+  - Today (40 facts): "CPSC 3810 requires courses in data structures, mathematical tools, calculus, linear algebra, and artificial intelligence [1]. Specifically, its prerequisites include CPSC 2230, CPSC 2020, MATH 1120, MATH 1150, MATH 1200, MATH 2250, CPSC 3700, and CPSC 570 [1]. The provided sources do not contain prerequisite information for Stanford's CHEMENG 177, so a comparison cannot be made." Citation: [1] /courses/cpsc/.
+  - New (38 facts): "CPSC 3810 requires courses in data structures and object-oriented programming (e.g. CPSC 223a or equivalent) [1], foundational mathematical tools such as discrete math and linear algebra (e.g. CPSC 202) [1], calculus (e.g. MATH 112, 115, 120) [1], linear algebra (e.g. MATH 225) [1], and artificial intelligence (e.g. CPSC 370/570) [1]. Stanford's CHEMENG 177 has no undergraduate prerequisites ("UG Reqs: None") [9]. The facts and sources do not provide a further comparison." Citations: [1] /courses/cpsc/, [9] explorecourses.stanford.edu (CHEMENG, Winter).
+  - Verdict: **new better.** It answers the Stanford half and keeps the "e.g." wording; today's misses Stanford and repeats the hard list.
+- **3. AUB q22, "Which courses of AUB's minor in data science also count toward the BS's Artificial Intelligence and Data Science focus area?"**
+  - Today (33 facts): refused, "The sources I found don't contain the answer to this question."
+  - New (32 facts): "CMPS 244, CMPS 261, and CMPS 262 [2, 3]", citing aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx twice.
+  - Verdict: **new better this time**, but the eval shows q22 is a coin flip on both graphs (today 1 right in 2 runs, new 0 in 2), so this one answer proves little.
+
+**Graph size, on the same chunks.** Today's graph also holds the morning estimate's sample (18 chunks outside the subset), so the counts below take only the evidence from the 336 subset chunks, in both graphs.
+
+  | | Today (3.5, prompt v1) | 3.1, prompt v2 | Change |
+  |---|---|---|---|
+  | Courses / Programs / Topics / Instructors / Departments | 825 / 120 / 542 / 86 / 45 | 613 / 98 / 568 / 86 / 41 | courses -26%, programs -18% |
+  | PROGRAM_REQUIRES | 1,529 (AUB 958, Yale 1,409 counted by chunk) | 939 (AUB 489, Yale 1,134) | **-39%** |
+  | REQUIRES / COVERS | 242 / 675 | 262 / 729 | +8% / +8% |
+  | BELONGS_TO, TEACHES, MEMBER_OF, CROSS_LISTED_AS (Phase 1 fields) | 200, 131, 93, 49 | 200, 131, 93, 49 | same (no model) |
+  | OFFERED_BY | 48 | 35 | -27% |
+  | LLM evidence rows | 13,987 | 11,394 | -19% |
+  | Rejected items | 409 | 147 | -64% |
+  | Bad JSON replies | 8 | 0 | |
+  | Merges (all add-a-0, loose) | 28 | 25 | |
+
+- ✅ **Rejections:** today's 409 are mostly spans not found word for word (245), requirement ends that weren't course codes (128) and titles left empty (28). The new graph's 147: 65 spans not found, 16 spans over 400 characters (prompt v2's "the row is the span" on long rows), 54 requirements from a program that isn't on the chunk's program list ("Department of Chemistry" 27, "Department of Electrical and Computer Engineering" 20, a few others), 12 not course codes. Prompt v2 did fix the bare-number ends ("3650", "2230") that were 128 of today's.
+- ✅ **Where the requirement edges went:** on dense listing chunks, 3.1 keeps the required courses and drops the elective lists. AUB's minors page (fas-main.aspx), chunk 725: today 82 PROGRAM_REQUIRES edges, new 3. Today has "Minor in Biology: CHEM 201, 201L/210, 211, 212, 215, 228" and the four other science minors line by line, and the 18 electives of the civil society minor; the new graph keeps only PSPA 222 and PSPA 272 (the two required) and one cognitive science line. The same pattern on chunks 726 to 733 of that page and on Yale's applied mathematics page (82 to 8). The 30-chunk sample of stage 1 had no chunk like these, which is why it looked level (AUB 56 and 56). REQUIRES (course prerequisites, the multi-hop questions) is not hurt: 262 against 242.
+
+**Spend.** **$0.8633** in all: $0.8490 in `model_calls` (ids 5683 to 6245: extraction $0.5815 in 294 calls; answers $0.1911 in 98 calls, that is 90 eval, 6 hand and 2 for the q10 check; judge $0.0760 in 73 calls; embeddings $0.0003) plus **$0.0143 for 17 judge calls not in `model_calls`**. Those 17 were taken by a worker another session started at 11:30 UTC (`npm run dev:worker:models`, still running, left alone), which also listens on Redis DB 0 and runs code from before the judge's cost was recorded; their cost is in the result file (`graph-s1-202612081253.json`, judge $0.0308 for 30). Its answers match the 11:33 run's code (the same facts and the same top-5 sources on every question). Main round about $0.77 of the $2.00 cap; the optional round (the second eval of the new graph, $0.089, and the q10 check, $0.004) about $0.094 of its $1.00. A first eval attempt on port 3001 failed at login (another program holds that port) and asked nothing.
+
+**Projected cost of the full graph (6,789 distinct texts of setting 1), from the subset's real cost** (the subset is course-heavy, like the full catalog, so this rate is the better guide; the sample-rate figures in the table above are the floor):
+
+  | Extractor | Per text (subset, measured) | Normal | Batch API (50% off) |
+  |---|---|---|---|
+  | 3.5 Flash-Lite, prompt v1 (today's graph) | $0.00359 | **$24.40** | **$12.20** |
+  | 3.1 Flash-Lite, prompt v2 | $0.00198 | **$13.40** | **$6.70** |
+
+  Part of the 3.1 saving is output it didn't write (the dropped elective lists), so it is not all a like-for-like saving.
+
+- ✅ **Verdict: 3.1 + prompt v2 is close, but not as good as today's graph for this project, and not for the reason the eval alone would show.** On the 30 questions it is within about one question (75.8% against 79.2% mean, Recall@5 100% on both, multi-hop 75% on both), with one repeatable loss (q10) and one repeatable gain (q08). The bigger cost is in the graph itself: 39% fewer program requirement edges and 26% fewer course nodes on the same chunks, because it drops elective lists from dense requirement listings. Program requirements are the part of the graph AUB depends on (it has no course descriptions) and that the "what does this minor require" questions need; the eval has only q22 and q24 there, so it under-measures the loss. Course prerequisites (REQUIRES) and the hand answers' wording are as good or better. For the full graph that is $6.70 against $12.20 in batch: the saving is real but buys a thinner requirements graph. 🟡 For Jihad's call. An option not tried: a prompt line telling the model to list every elective as its own edge (kind elective), then the same subset test.
