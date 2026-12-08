@@ -31,6 +31,8 @@ export interface ModelJobDeps {
   /** Made on first use: a worker without a key still crawls, and its model jobs fail with the reason. */
   embedder: () => EmbeddingModel;
   chat: () => ChatModel;
+  /** Graph extraction's model (GEMINI_EXTRACT_MODEL); the chat model when not set. */
+  extractChat?: () => ChatModel;
   /** The LLM judge (eval/judge.ts): its own model (ADR-026). Only judge jobs make it. */
   judge?: () => ChatModel;
   /**
@@ -63,7 +65,7 @@ async function run(data: ModelJobData, deps: ModelJobDeps): Promise<ModelJobResu
     case "search":
       return hybridSearch(deps.pool, deps.embedder(), { question: data.question, site: data.site, setting: data.setting, k: data.k });
     case "extract":
-      return extractChunk(deps.pool, deps.chat(), data.chunkId, undefined, deps.extractThinking);
+      return extractChunk(deps.pool, (deps.extractChat ?? deps.chat)(), data.chunkId, undefined, deps.extractThinking);
     case "judge": {
       if (!deps.judge) throw new Error("this worker has no judge model");
       const judgement = await judgeAnswer(deps.judge(), data);

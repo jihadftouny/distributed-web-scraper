@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 import { Redis } from "ioredis";
 
-import { createChatModel, modelSettings } from "../models/index.js";
+import { createExtractModel, extractModelName, modelSettings } from "../models/index.js";
 import { PRICES_PER_MILLION } from "../models/pricing.js";
 import { createModelQueue, enqueueExtractJobs, type ModelJobData } from "../queue/modelQueue.js";
 import { CURRENT_VERSION_SQL, INDEXED_SITES } from "../rag/current.js";
@@ -35,6 +35,9 @@ import type { Queue } from "bullmq";
  *       call is a queued job"), so nothing is written to the graph or the
  *       cache; each call is still recorded in model_calls, purpose
  *       'extract-thinking-test'. Stops before a call once --max-usd is spent.
+ *       Uses the extractor's model (GEMINI_EXTRACT_MODEL when set): the cheap
+ *       model test of Dec 8 runs the same sample through it. The "before"
+ *       columns compare with that model's own cached extraction, if any.
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -168,7 +171,7 @@ async function merges(pool: Pool, out: string): Promise<void> {
 
 /** The thinking test (see the header): the sample with the lowest thinking, against the cached run. */
 async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: number, thinking: ExtractThinking): Promise<void> {
-  const chat = createChatModel(modelSettings());
+  const chat = createExtractModel(modelSettings());
   const rows: Record<string, unknown>[] = [];
   let spentUsd = 0;
   for (const c of picked) {
@@ -191,6 +194,7 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
       chunkId: c.id,
       site: c.site,
       thinking,
+      model: chat.model,
       inputTokens: usage.inputTokens,
       outputTokens: usage.outputTokens,
       thoughtTokens: usage.thoughtTokens ?? 0,
@@ -211,6 +215,7 @@ async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: nu
   log.info("thinking test done", {
     out,
     thinking,
+    model: chat.model,
     calls: rows.length,
     costUsd: spentUsd.toFixed(4),
     avgInputTokens: Math.round(sum("inputTokens") / rows.length),
@@ -247,7 +252,8 @@ async function main(): Promise<void> {
   const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
   const queue = createModelQueue(connection);
   const sites = values.sites.split(",").map((s) => s.trim());
-  const chatModel = modelSettings().GEMINI_CHAT_MODEL;
+  // The extractor's model (GEMINI_EXTRACT_MODEL, else the chat model): the cache and the prices are per model.
+  const chatModel = extractModelName(modelSettings());
   const timeoutMs = Number(values["timeout-min"]) * 60_000;
   try {
     if (command === "stats") return await stats(pool);

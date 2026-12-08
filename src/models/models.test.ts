@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FakeChat, FakeEmbeddings, fakeVector } from "./fake.js";
 import { GeminiChat, GeminiEmbeddings } from "./gemini.js";
-import { createChatModel, createEmbeddingModel, createJudgeModel, modelSettings, modelsConfigured } from "./index.js";
+import { createChatModel, createEmbeddingModel, createExtractModel, createJudgeModel, extractModelName, modelSettings, modelsConfigured } from "./index.js";
 import { costUsd } from "./pricing.js";
 import { EMBEDDING_DIMENSIONS, ModelCallError, type FetchFn } from "./types.js";
 
@@ -32,6 +32,19 @@ describe("settings", () => {
     expect(modelSettings({}).GEMINI_EXTRACT_THINKING).toBe("default");
     expect(modelSettings({ GEMINI_EXTRACT_THINKING: "lowest" }).GEMINI_EXTRACT_THINKING).toBe("lowest");
     expect(() => modelSettings({ GEMINI_EXTRACT_THINKING: "off" })).toThrow(/GEMINI_EXTRACT_THINKING/);
+  });
+
+  it("extracts with the chat model unless GEMINI_EXTRACT_MODEL names another (answers and the judge unchanged)", () => {
+    expect(modelSettings({}).GEMINI_EXTRACT_MODEL).toBeUndefined();
+    expect(extractModelName(modelSettings({}))).toBe("gemini-3.5-flash-lite");
+    expect(createExtractModel(modelSettings({ GEMINI_API_KEY: KEY })).model).toBe("gemini-3.5-flash-lite");
+    const cheap = modelSettings({ GEMINI_API_KEY: KEY, GEMINI_EXTRACT_MODEL: "gemini-2.5-flash-lite" });
+    expect(extractModelName(cheap)).toBe("gemini-2.5-flash-lite");
+    expect(createExtractModel(cheap).model).toBe("gemini-2.5-flash-lite");
+    expect(createChatModel(cheap).model).toBe("gemini-3.5-flash-lite");
+    expect(createJudgeModel(cheap).model).toBe("gemini-3.8-flash");
+    expect(costUsd("gemini-2.5-flash-lite", 1_000_000, 1_000_000)).toBeCloseTo(0.5, 6);
+    expect(costUsd("gemini-3.1-flash-lite", 1_000_000, 1_000_000)).toBeCloseTo(1.75, 6);
   });
 
   it("needs a key for Gemini, and says which variable without showing any value", () => {

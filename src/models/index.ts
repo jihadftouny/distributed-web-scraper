@@ -15,6 +15,11 @@ const log = createLogger("models");
  *   GEMINI_API_KEY          required when a provider is gemini (never logged)
  *   GEMINI_EMBEDDING_MODEL  default gemini-embedding-001
  *   GEMINI_CHAT_MODEL       default gemini-3.5-flash-lite (answers and graph extraction)
+ *   GEMINI_EXTRACT_MODEL    not set (default): graph extraction uses
+ *                           GEMINI_CHAT_MODEL, today's behaviour. Set: graph
+ *                           extraction alone uses this model (answers and the
+ *                           judge don't change). A cost test, Dec 8, 2026
+ *                           (gemini-3.1-flash-lite; 2.5 is refused to new keys); not a decision
  *   GEMINI_EXTRACT_THINKING default (nothing sent: the model's own default) or
  *                           lowest: graph extraction calls ask for the lowest
  *                           thinking level the model allows (a cost
@@ -41,6 +46,7 @@ const settingsSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
   GEMINI_CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+  GEMINI_EXTRACT_MODEL: z.string().trim().min(1).optional(),
   GEMINI_EXTRACT_THINKING: z.enum(["default", "lowest"]).default("default"),
   JUDGE_PROVIDER: z.enum(PROVIDERS).default("gemini"),
   GEMINI_JUDGE_MODEL: z.string().min(1).default("gemini-3.8-flash"),
@@ -75,6 +81,22 @@ export function createEmbeddingModel(settings: ModelSettings, fetchFn: FetchFn =
 export function createChatModel(settings: ModelSettings, fetchFn: FetchFn = fetch): ChatModel {
   const model = settings.MODEL_PROVIDER === "fake" ? new FakeChat() : new GeminiChat(geminiKey(settings), settings.GEMINI_CHAT_MODEL, fetchFn);
   log.info("chat model", { provider: model.provider, model: model.model });
+  return model;
+}
+
+/** The model name graph extraction uses: GEMINI_EXTRACT_MODEL when set, else the chat model. */
+export function extractModelName(settings: ModelSettings): string {
+  return settings.GEMINI_EXTRACT_MODEL ?? settings.GEMINI_CHAT_MODEL;
+}
+
+/**
+ * The graph extractor (Part C): the chat model unless GEMINI_EXTRACT_MODEL
+ * names another one. Same provider and interface; only the model differs.
+ */
+export function createExtractModel(settings: ModelSettings, fetchFn: FetchFn = fetch): ChatModel {
+  if (settings.MODEL_PROVIDER === "fake" || !settings.GEMINI_EXTRACT_MODEL || settings.GEMINI_EXTRACT_MODEL === settings.GEMINI_CHAT_MODEL) return createChatModel(settings, fetchFn);
+  const model = new GeminiChat(geminiKey(settings), settings.GEMINI_EXTRACT_MODEL, fetchFn);
+  log.info("extract model", { provider: model.provider, model: model.model });
   return model;
 }
 

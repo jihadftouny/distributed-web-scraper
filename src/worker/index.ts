@@ -12,7 +12,7 @@ import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo
 import { RedisFrontier } from "../queue/redisFrontier.js";
 import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
-import { createChatModel, createEmbeddingModel, createJudgeModel, modelSettings, modelsConfigured } from "../models/index.js";
+import { createChatModel, createEmbeddingModel, createExtractModel, createJudgeModel, modelSettings, modelsConfigured } from "../models/index.js";
 import type { ChatModel, EmbeddingModel } from "../models/types.js";
 import { createModelQueue, enqueueExtractJobs, enqueueIndexJobs, MODEL_QUEUE, type ModelJobData } from "../queue/modelQueue.js";
 import { INDEXED_SITES } from "../rag/current.js";
@@ -164,6 +164,7 @@ const modelQueue = createModelQueue(modelQueueConnection);
 let embedder: EmbeddingModel | undefined;
 let chat: ChatModel | undefined;
 let judge: ChatModel | undefined;
+let extractChat: ChatModel | undefined;
 /**
  * Graph extraction after indexing (Part C's updates: a page's new version
  * is re-extracted). On by default; GRAPH_ON_INDEX=false turns it off (a
@@ -188,6 +189,7 @@ const modelWorker = new Worker<ModelJobData>(
       embedder: () => (embedder ??= createEmbeddingModel(models)),
       chat: () => (chat ??= createChatModel(models)),
       judge: () => (judge ??= createJudgeModel(models)),
+      extractChat: () => (extractChat ??= createExtractModel(models)),
       queueExtraction: graphOnIndex ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
       extractThinking: models.GEMINI_EXTRACT_THINKING,
     }),
@@ -202,7 +204,7 @@ const modelWorker = new Worker<ModelJobData>(
   },
 );
 modelWorker.on("ready", () =>
-  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, indexOnCrawl: indexingOn, graphOnIndex }),
+  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, chatModel: models.GEMINI_CHAT_MODEL, extractModel: models.GEMINI_EXTRACT_MODEL ?? models.GEMINI_CHAT_MODEL, indexOnCrawl: indexingOn, graphOnIndex }),
 );
 modelWorker.on("error", (error) => log.error("model worker error", { error }));
 

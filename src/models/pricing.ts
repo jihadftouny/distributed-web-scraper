@@ -8,12 +8,21 @@
  * gemini-3.8-flash (the judge, ADR-026), read on the same page on Dec 8,
  * 2026: $0.75 input and $3.75 output through Dec 31, 2026 (an introductory
  * price; $1.50 and $7.50 from Jan 1, 2027).
+ * gemini-2.5-flash-lite (the cheaper extractor under test, Dec 8, 2026),
+ * read on https://aistudio.google.com/docs/pricing on Dec 8, 2026: $0.10
+ * input (text) and $0.40 output (thinking included); Batch $0.05 and $0.20.
+ * Listed by the key's models list, but its calls are refused (HTTP 404, "no
+ * longer available to new users", Dec 8). So the test used
+ * gemini-3.1-flash-lite, same page and day: $0.25 input (text) and $1.50
+ * output (thinking included); Batch $0.125 and $0.75.
  * The report quotes the page again on the day of the final run (ADR-024).
  */
 export const PRICES_PER_MILLION: Readonly<Record<string, { input: number; output: number }>> = {
   "gemini-embedding-001": { input: 0.15, output: 0 },
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
   "gemini-3.8-flash": { input: 0.75, output: 3.75 },
+  "gemini-2.5-flash-lite": { input: 0.1, output: 0.4 },
+  "gemini-3.1-flash-lite": { input: 0.25, output: 1.5 },
   "text-embedding-3-small": { input: 0.02, output: 0 },
   "gpt-4.1-mini": { input: 0.4, output: 1.6 },
   "deepseek-chat": { input: 0.28, output: 0.42 },
