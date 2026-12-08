@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 
 import { Redis } from "ioredis";
 
-import { modelSettings } from "../models/index.js";
+import { createChatModel, modelSettings } from "../models/index.js";
 import { PRICES_PER_MILLION } from "../models/pricing.js";
 import { createModelQueue, enqueueExtractJobs, type ModelJobData } from "../queue/modelQueue.js";
 import { CURRENT_VERSION_SQL, INDEXED_SITES } from "../rag/current.js";
@@ -11,7 +11,9 @@ import { loadConfig } from "../shared/config.js";
 import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
 import { codesIn } from "../graph/retrieve.js";
-import { GRAPH_SETTING } from "../graph/pipeline.js";
+import { extractRequest, type ExtractThinking, GRAPH_SETTING, loadChunkContext } from "../graph/pipeline.js";
+import { validateExtraction } from "../graph/extract.js";
+import { recordUsage } from "../rag/indexer.js";
 import { EXTRACT_PROMPT_VERSION } from "../graph/prompts.js";
 import type { Queue } from "bullmq";
 
@@ -24,6 +26,15 @@ import type { Queue } from "bullmq";
  *   npm run graph -- extract [--sites aub,yale] [--subset eval] [--limit N] [--wait]
  *   npm run graph -- stats                       nodes, edges, evidence, rejections, merges
  *   npm run graph -- merges --out <file>         the merges, loose first: the hand check's sample
+ *   npm run graph -- thinking-test --sample 30 --out <file> [--thinking lowest|default] [--max-usd 0.15]
+ *       a measurement, not part of the graph: the estimate's sample extracted
+ *       again with the lowest thinking level (or, --thinking default, the
+ *       model's own default: the control run), compared with the cached
+ *       extraction of the same texts (facts, rejections, JSON failures).
+ *       Calls the model in this process (the one exception to "every model
+ *       call is a queued job"), so nothing is written to the graph or the
+ *       cache; each call is still recorded in model_calls, purpose
+ *       'extract-thinking-test'. Stops before a call once --max-usd is spent.
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -155,6 +166,64 @@ async function merges(pool: Pool, out: string): Promise<void> {
   log.info("merges written", { out, merges: rows.length, loose: rows.filter((r) => !r.certain).length });
 }
 
+/** The thinking test (see the header): the sample with the lowest thinking, against the cached run. */
+async function thinkingTest(pool: Pool, picked: Chunk[], out: string, maxUsd: number, thinking: ExtractThinking): Promise<void> {
+  const chat = createChatModel(modelSettings());
+  const rows: Record<string, unknown>[] = [];
+  let spentUsd = 0;
+  for (const c of picked) {
+    if (spentUsd >= maxUsd) {
+      log.warn("thinking test stopped at the spending cap", { spentUsd: spentUsd.toFixed(4), maxUsd });
+      break;
+    }
+    const loaded = await loadChunkContext(pool, c.id);
+    if (!loaded) continue;
+    const before = await pool.query<{ facts: number; rejected: number }>(
+      "SELECT jsonb_array_length(result) AS facts, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3",
+      [c.content_hash, chat.model, EXTRACT_PROMPT_VERSION],
+    );
+    const beforeReasons = await pool.query<{ reason: string }>("SELECT reason FROM kg_rejections WHERE content_hash = $1 AND model = $2 ORDER BY id", [c.content_hash, chat.model]);
+    const { text, usage } = await chat.generate(extractRequest(loaded.ctx, thinking));
+    await recordUsage(pool, "extract-thinking-test", usage);
+    spentUsd += usage.costUsd;
+    const { facts, rejected } = validateExtraction(text, loaded.ctx);
+    const row = {
+      chunkId: c.id,
+      site: c.site,
+      thinking,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      thoughtTokens: usage.thoughtTokens ?? 0,
+      costUsd: usage.costUsd,
+      facts: facts.length,
+      rejected: rejected.length,
+      jsonFailure: rejected.some((r) => r.reason.startsWith("the reply is not a JSON")),
+      reasons: rejected.map((r) => r.reason),
+      beforeFacts: before.rows[0]?.facts ?? null,
+      beforeRejected: before.rows[0]?.rejected ?? null,
+      beforeReasons: beforeReasons.rows.map((r) => r.reason),
+    };
+    log.info("thinking test call", { ...row, reasons: undefined, beforeReasons: undefined, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+    rows.push(row);
+  }
+  writeFileSync(out, JSON.stringify(rows, null, 2));
+  const sum = (k: string) => rows.reduce((n, r) => n + Number(r[k] ?? 0), 0);
+  log.info("thinking test done", {
+    out,
+    thinking,
+    calls: rows.length,
+    costUsd: spentUsd.toFixed(4),
+    avgInputTokens: Math.round(sum("inputTokens") / rows.length),
+    avgOutputTokens: Math.round(sum("outputTokens") / rows.length),
+    avgThoughtTokens: Math.round(sum("thoughtTokens") / rows.length),
+    facts: sum("facts"),
+    beforeFacts: sum("beforeFacts"),
+    rejected: sum("rejected"),
+    beforeRejected: sum("beforeRejected"),
+    jsonFailures: rows.filter((r) => r.jsonFailure).length,
+  });
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -166,6 +235,8 @@ async function main(): Promise<void> {
       wait: { type: "boolean", default: false },
       out: { type: "string", default: "logs/merges.json" },
       "timeout-min": { type: "string", default: "120" },
+      "max-usd": { type: "string", default: "0.15" },
+      thinking: { type: "string", default: "lowest" },
     },
   });
   const command = positionals[0] ?? "stats";
@@ -183,6 +254,10 @@ async function main(): Promise<void> {
     if (command === "merges") return await merges(pool, values.out);
 
     const all = values.subset === "eval" ? await evalSubset(pool, sites) : await currentChunks(pool, sites);
+    if (command === "thinking-test") {
+      if (values.thinking !== "lowest" && values.thinking !== "default") throw new Error(`--thinking is lowest or default, not "${values.thinking}"`);
+      return await thinkingTest(pool, sample(all, Number(values.sample)), values.out, Number(values["max-usd"]), values.thinking);
+    }
     if (command === "estimate") {
       const before = await uncached(pool, all, chatModel);
       const picked = sample(all, Number(values.sample));
@@ -222,7 +297,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges)`);
+    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test)`);
   } finally {
     await queue.close();
     connection.disconnect();

@@ -15,6 +15,10 @@ const log = createLogger("models");
  *   GEMINI_API_KEY          required when a provider is gemini (never logged)
  *   GEMINI_EMBEDDING_MODEL  default gemini-embedding-001
  *   GEMINI_CHAT_MODEL       default gemini-3.5-flash-lite (answers and graph extraction)
+ *   GEMINI_EXTRACT_THINKING default (nothing sent: the model's own default) or
+ *                           lowest: graph extraction calls ask for the lowest
+ *                           thinking level the model allows (a cost
+ *                           measurement, Dec 8, 2026; not a decision)
  *   JUDGE_PROVIDER          gemini (default) or fake: the LLM judge of the evaluation
  *   GEMINI_JUDGE_MODEL      default gemini-3.8-flash: a different model from the
  *                           one that answers (ADR-026, point 4: "two different
@@ -37,6 +41,7 @@ const settingsSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-001"),
   GEMINI_CHAT_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+  GEMINI_EXTRACT_THINKING: z.enum(["default", "lowest"]).default("default"),
   JUDGE_PROVIDER: z.enum(PROVIDERS).default("gemini"),
   GEMINI_JUDGE_MODEL: z.string().min(1).default("gemini-3.8-flash"),
 });

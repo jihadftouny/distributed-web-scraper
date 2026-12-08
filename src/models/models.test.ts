@@ -28,6 +28,12 @@ describe("settings", () => {
     expect(modelSettings({})).toMatchObject({ MODEL_PROVIDER: "gemini", EMBEDDING_PROVIDER: "gemini", GEMINI_EMBEDDING_MODEL: "gemini-embedding-001", GEMINI_CHAT_MODEL: "gemini-3.5-flash-lite" });
   });
 
+  it("leaves extraction's thinking at the model's default unless GEMINI_EXTRACT_THINKING=lowest", () => {
+    expect(modelSettings({}).GEMINI_EXTRACT_THINKING).toBe("default");
+    expect(modelSettings({ GEMINI_EXTRACT_THINKING: "lowest" }).GEMINI_EXTRACT_THINKING).toBe("lowest");
+    expect(() => modelSettings({ GEMINI_EXTRACT_THINKING: "off" })).toThrow(/GEMINI_EXTRACT_THINKING/);
+  });
+
   it("needs a key for Gemini, and says which variable without showing any value", () => {
     expect(modelsConfigured(modelSettings({}))).toBe(false);
     expect(modelsConfigured(modelSettings({ MODEL_PROVIDER: "fake", EMBEDDING_PROVIDER: "fake" }))).toBe(true);
@@ -95,6 +101,20 @@ describe("Gemini chat", () => {
     expect(usage).toMatchObject({ inputTokens: 1000, outputTokens: 80, estimated: false });
     // $0.30 per million in, $2.50 per million out (Google's page, Dec 7): 1000 * 0.30/1e6 + 80 * 2.50/1e6.
     expect(usage.costUsd).toBeCloseTo(0.0003 + 0.0002, 10);
+    expect(usage.thoughtTokens).toBe(30);
+    // No thinking setting asked for: none is sent (the model's own default).
+    expect((calls[0]!.body.generationConfig as Record<string, unknown>).thinkingConfig).toBeUndefined();
+  });
+
+  it("sends the lowest thinking level only when the request asks for it (MINIMAL, or LOW where the model has no MINIMAL)", async () => {
+    const reply = () => ({ status: 200, body: { candidates: [{ content: { parts: [{ text: "{}" }] } }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 } } });
+    const { fn, calls } = fakeFetch(reply);
+    await new GeminiChat(KEY, "gemini-3.5-flash-lite", fn).generate({ system: "s", prompt: "p", json: true, lowestThinking: true });
+    await new GeminiChat(KEY, "gemini-3.5-flash-lite", fn).generate({ system: "s", prompt: "p", json: true, lowestThinking: false });
+    await new GeminiChat(KEY, "gemini-3.8-flash", fn).generate({ system: "s", prompt: "p", lowestThinking: true });
+    expect(calls[0]!.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: "MINIMAL" } });
+    expect((calls[1]!.body.generationConfig as Record<string, unknown>).thinkingConfig).toBeUndefined();
+    expect(calls[2]!.body.generationConfig).toMatchObject({ thinkingConfig: { thinkingLevel: "LOW" } });
   });
 });
 

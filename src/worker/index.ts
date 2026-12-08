@@ -189,6 +189,7 @@ const modelWorker = new Worker<ModelJobData>(
       chat: () => (chat ??= createChatModel(models)),
       judge: () => (judge ??= createJudgeModel(models)),
       queueExtraction: graphOnIndex ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
+      extractThinking: models.GEMINI_EXTRACT_THINKING,
     }),
   {
     connection: modelWorkerConnection,

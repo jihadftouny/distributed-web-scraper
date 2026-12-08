@@ -59,6 +59,19 @@ export class GeminiEmbeddings implements EmbeddingModel {
   }
 }
 
+/**
+ * Models whose lowest thinking level is LOW, not MINIMAL (Google's thinking
+ * page, read Dec 8, 2026: https://aistudio.google.com/docs/thinking). Every
+ * other Gemini 3 model there, gemini-3.5-flash-lite included, goes down to
+ * MINIMAL ("little to no thinking"; it is also 3.5 Flash-Lite's default).
+ */
+const NO_MINIMAL = new Set(["gemini-3.8-flash", "gemini-3.1-pro-preview", "gemini-3-pro-preview", "gemini-2.5-flash-lite"]);
+
+/** The lowest thinkingLevel the model accepts. */
+export function lowestThinkingLevel(model: string): "MINIMAL" | "LOW" {
+  return NO_MINIMAL.has(model) || model.startsWith("gemini-4-") ? "LOW" : "MINIMAL";
+}
+
 export class GeminiChat implements ChatModel {
   readonly provider = "gemini";
 
@@ -74,7 +87,11 @@ export class GeminiChat implements ChatModel {
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
       contents: [{ role: "user", parts: [{ text: request.prompt }] }],
-      generationConfig: { temperature: 0, ...(request.json ? { responseMimeType: "application/json" } : {}) },
+      generationConfig: {
+        temperature: 0,
+        ...(request.json ? { responseMimeType: "application/json" } : {}),
+        ...(request.lowestThinking ? { thinkingConfig: { thinkingLevel: lowestThinkingLevel(this.model) } } : {}),
+      },
     };
     const answer = (await postJson(this.fetchFn, `${BASE}/models/${this.model}:generateContent`, { "x-goog-api-key": this.apiKey }, body, this.timeoutMs)) as {
       candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
@@ -92,7 +109,16 @@ export class GeminiChat implements ChatModel {
     const outputTokens = (meta.candidatesTokenCount ?? estimateTokens(text)) + (meta.thoughtsTokenCount ?? 0);
     return {
       text,
-      usage: { provider: this.provider, model: this.model, kind: "generate", items: 1, inputTokens, outputTokens, estimated: meta.promptTokenCount === undefined, costUsd: costUsd(this.model, inputTokens, outputTokens), durationMs: Date.now() - startedAt },
+      usage: {
+        provider: this.provider,
+        model: this.model,
+        kind: "generate",
+        items: 1,
+        inputTokens,
+        outputTokens,
+        thoughtTokens: meta.thoughtsTokenCount ?? 0,
+        estimated: meta.promptTokenCount === undefined,
+        costUsd: costUsd(this.model, inputTokens, outputTokens), durationMs: Date.now() - startedAt },
     };
   }
 }

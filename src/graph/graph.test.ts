@@ -5,6 +5,8 @@ import { type ChunkContext, formerCodes, instructorsOf, selectorFacts, termOf } 
 import { courseKey, displayCode, instructorKey, instructorName } from "./ontology.js";
 import { buildCatalog, resolveCourse } from "./resolve.js";
 import { codesIn } from "./retrieve.js";
+import { extractRequest } from "./pipeline.js";
+import { EXTRACT_SYSTEM } from "./prompts.js";
 
 describe("identity rules (graph/ontology.md)", () => {
   it("one form per course code: spaces and Yale's term letters removed, an upper-case suffix kept", () => {
@@ -146,5 +148,14 @@ describe("Yale's renumbering (entity resolution, ADR-025)", () => {
 describe("graph retrieval helpers", () => {
   it("reads the course codes a question writes, the subject carried over", () => {
     expect(codesIn("Yale's CPSC 2230 comes after CPSC 2000 or 2010. What about MATH 244?")).toEqual(["CPSC 2230", "CPSC 2000", "CPSC 2010", "MATH 244"]);
+  });
+});
+
+describe("extraction request: the thinking setting (GEMINI_EXTRACT_THINKING)", () => {
+  const ctx = yale("CPSC 3700a, Artificial Intelligence", "CPSC 3700", "Artificial Intelligence", "Prerequisite: CPSC 2230.");
+  it("carries lowestThinking only when the setting is lowest", () => {
+    expect(extractRequest(ctx)).not.toHaveProperty("lowestThinking");
+    expect(extractRequest(ctx, "default")).not.toHaveProperty("lowestThinking");
+    expect(extractRequest(ctx, "lowest")).toMatchObject({ system: EXTRACT_SYSTEM, json: true, lowestThinking: true });
   });
 });

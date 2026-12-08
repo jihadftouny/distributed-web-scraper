@@ -1,4 +1,4 @@
-import type { ChatModel } from "../models/types.js";
+import type { ChatModel, ChatRequest } from "../models/types.js";
 import { CURRENT_VERSION_SQL } from "../rag/current.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Pool } from "../shared/db.js";
@@ -26,6 +26,14 @@ const log = createLogger("extract");
  */
 
 export const GRAPH_SETTING = 1;
+
+/** default: the model's own thinking (nothing sent); lowest: the lowest level it allows (GEMINI_EXTRACT_THINKING). */
+export type ExtractThinking = "default" | "lowest";
+
+/** The extraction request for a chunk; the thinking setting is carried only when it is "lowest". */
+export function extractRequest(ctx: ChunkContext, thinking: ExtractThinking = "default"): ChatRequest {
+  return { system: EXTRACT_SYSTEM, prompt: extractPrompt(ctx), json: true, ...(thinking === "lowest" ? { lowestThinking: true } : {}) };
+}
 
 export interface ExtractResult {
   chunkId: string;
@@ -89,7 +97,7 @@ export async function loadChunkContext(pool: Pool, chunkId: string): Promise<{ c
 }
 
 /** The LLM's facts for this text: cached, or one validated call. */
-async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
+async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string, thinking: ExtractThinking): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
   const hit = await pool.query<{ result: Fact[]; rejected: number }>("SELECT result, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [
     contentHash,
     chat.model,
@@ -99,7 +107,7 @@ async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentH
     log.debug("extraction cache hit", { chunkId: ctx.chunkId, facts: hit.rows[0].result.length });
     return { facts: hit.rows[0].result, rejected: 0, cached: true, costUsd: 0 };
   }
-  const { text, usage } = await chat.generate({ system: EXTRACT_SYSTEM, prompt: extractPrompt(ctx), json: true });
+  const { text, usage } = await chat.generate(extractRequest(ctx, thinking));
   await recordUsage(pool, "extract", usage);
   const { facts, rejected } = validateExtraction(text, ctx);
   for (const r of rejected) {
@@ -111,11 +119,11 @@ async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentH
      ON CONFLICT (content_hash, model, prompt_version) DO NOTHING`,
     [contentHash, chat.model, EXTRACT_PROMPT_VERSION, JSON.stringify(facts), rejected.length],
   );
-  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
+  log.info("extraction call", { chunkId: ctx.chunkId, model: chat.model, thinking, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, thoughtTokens: usage.thoughtTokens, facts: facts.length, rejected: rejected.length, costUsd: usage.costUsd.toFixed(6), ms: usage.durationMs });
   return { facts, rejected: rejected.length, cached: false, costUsd: usage.costUsd };
 }
 
-export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog): Promise<ExtractResult> {
+export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string, catalog?: CourseCatalog, thinking: ExtractThinking = "default"): Promise<ExtractResult> {
   const startedAt = Date.now();
   const loaded = await loadChunkContext(pool, chunkId);
   if (!loaded || !loaded.current || loaded.setting !== GRAPH_SETTING) {
@@ -124,7 +132,7 @@ export async function extractChunk(pool: Pool, chat: ChatModel, chunkId: string,
   }
   const { ctx, contentHash } = loaded;
   const fromSelectors = selectorFacts(ctx);
-  const fromModel = await llmFacts(pool, chat, ctx, contentHash);
+  const fromModel = await llmFacts(pool, chat, ctx, contentHash, thinking);
   const write = await writeChunkFacts(pool, ctx, [...fromSelectors, ...fromModel.facts], catalog ?? (await loadCatalog(pool)));
   const result: ExtractResult = {
     chunkId,

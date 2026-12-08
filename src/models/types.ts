@@ -19,6 +19,8 @@ export interface ModelUsage {
   outputTokens: number;
   /** True when the provider sent no token count and it was estimated (about 4 characters per token). */
   estimated: boolean;
+  /** Thinking tokens, when the provider reports them apart (already counted in outputTokens: they are billed as output). */
+  thoughtTokens?: number;
   costUsd: number;
   durationMs: number;
 }
@@ -40,6 +42,13 @@ export interface ChatRequest {
   prompt: string;
   /** Ask for a JSON object back. */
   json?: boolean;
+  /**
+   * Ask for the lowest thinking the model allows (Gemini: thinkingLevel
+   * MINIMAL, or LOW on models without MINIMAL). Not set: the model's own
+   * default, nothing is sent. Used by graph extraction when
+   * GEMINI_EXTRACT_THINKING=lowest (models/index.ts).
+   */
+  lowestThinking?: boolean;
 }
 
 export interface ChatModel {
