@@ -345,6 +345,33 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       CREATE INDEX kg_batch_items_hash_idx ON kg_batch_items (content_hash);
     `,
   },
+  {
+    // The one exception to "a stored text is never asked again" (ADR-027,
+    // Jihad, Dec 8, 2026): a text whose stored extraction is a JSON failure
+    // may be asked once more (graph/reask.ts). Each re-ask is recorded here,
+    // the old failure next to the new result; the unique key makes it once.
+    id: "011_kg_reasks",
+    sql: `
+      CREATE TABLE kg_reasks (
+        id             BIGSERIAL   PRIMARY KEY,
+        content_hash   TEXT        NOT NULL,
+        model          TEXT        NOT NULL,
+        prompt_version INTEGER     NOT NULL,
+        chunk_id       BIGINT      NOT NULL REFERENCES chunks (id) ON DELETE CASCADE,  -- the chunk asked for (its context)
+        old_reason     TEXT        NOT NULL,
+        old_reply      TEXT,       -- the start of the failed reply, as kg_rejections kept it
+        new_json_ok    BOOLEAN     NOT NULL,
+        new_facts      INTEGER     NOT NULL,
+        new_rejected   INTEGER     NOT NULL,
+        new_reasons    JSONB       NOT NULL,
+        input_tokens   INTEGER     NOT NULL,
+        output_tokens  INTEGER     NOT NULL,
+        cost_usd       NUMERIC     NOT NULL,
+        created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+        UNIQUE (content_hash, model, prompt_version)
+      );
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */

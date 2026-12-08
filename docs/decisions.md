@@ -1128,3 +1128,98 @@ ranked #40 and lower), and who grades the 30 eval answers.
 
 - The judge is still a Google model, so the 10 hand-checks are what show it
   can be trusted; their agreement rate goes in the report.
+
+---
+
+# ADR-027: The full graph (C1), built through the Batch API
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+Until Dec 8 the graph covered only the eval subset: 336 chunks, the pages the
+30 questions need. The brief's graph is of the whole catalog, and extracting
+all 6,789 distinct texts synchronously was projected at $24.40 from the
+subset's real cost, more than the Google project's $20 spend cap. Four ways
+to make it cheaper were measured the same day before anything big ran.
+
+The cost tests, two lines each:
+
+- **Thinking off:** Gemini 3.5 Flash-Lite already thinks at "minimal" by
+  default, so both settings reported 0 thinking tokens. No saving.
+- **3.1 Flash-Lite with prompts v2 and v3:** 45% cheaper a text with v2, but
+  39% fewer requirement edges on the same chunks; v3 brought the electives
+  back on simple lists, yet stayed 41% under on the densest listings. Thinner
+  requirement lists, the part AUB's questions depend on.
+- **Local Qwen through Ollama:** not tried. The download (4.5 to 7.2 GB) is a
+  real cost on a mobile data line, and the models that fit the laptop are
+  smaller than 3.1 Flash-Lite, the model that already failed the test.
+- **The Gemini Batch API:** the same model and request at half the price,
+  answered later. A 40-text pilot landed inside the synchronous path's own
+  run-to-run spread.
+
+## Decision
+
+1. **Keep the full graph.** Jihad, Dec 8: "if I keep the small one... we're
+   not covering the full information... if I put the full graph, all the
+   courses will be covered... and more possible questions." The graph is
+   for every course in the catalog, not only the 30 eval questions.
+2. **The extractor is unchanged:** Gemini 3.5 Flash-Lite, prompt version 1,
+   the model's default thinking, the settings the subset graph was built
+   with. Only the way the requests travel changed: **the Gemini Batch API**,
+   the same request body as the synchronous call, every answer through the
+   same validation, cache and graph write.
+3. **The real cost: $4.44** for the 6,457 texts left after the subset
+   ($0.00069 a text, 2.6 times under the projection; $5.54 for the whole
+   graph's extraction with the subset's synchronous run).
+4. **The eval result, said plainly:** the full graph scored 77% and 77%
+   against the subset graph's 78% and 80%; multi-hop 69% against 75% and
+   88%; Recall@5 100% on both. The gap (2.5 points on the mean) is under one
+   question in 30 and close to the subset's own same-graph spread (1.7
+   points); q24 is the one loss that repeated. He keeps the full graph for
+   its coverage, accepting that the eval does not rise with it.
+5. **The re-ask exception** (Jihad, Dec 8: re-ask the 65 texts whose batch
+   replies were invalid JSON, "unless we're gonna have the same result").
+   The rule stays that a stored text is never asked again, with one
+   exception: a text whose stored extraction is a JSON failure may be asked
+   once more, synchronously, with the same model and prompt
+   (`npm run graph -- reask-json-failures`, `src/graph/reask.ts`). The guard
+   is checked before each call, every re-ask is recorded with the old failure
+   and the new result (`kg_reasks`, migration 011) and logged, and the answer
+   goes through the same validation, cache and graph write as any other. A
+   text that fails again stays a failure and is never asked a third time.
+   Result: **51 of the 65 now valid**, $0.1355.
+
+## Alternatives considered (and why rejected)
+
+- **Keep the subset graph.** It scored slightly higher on the 30 questions,
+  but covers only the courses those questions touch: a question about any
+  other course has no graph to walk.
+- **Synchronous extraction of the whole catalog.** The same answers at twice
+  the price ($24.40 projected at the subset's rate), over the project's cap.
+- **3.1 Flash-Lite (prompts v2 or v3).** Cheaper, but loses requirement edges
+  on dense listings (above).
+- **Thinking off.** Saves nothing on this model (above).
+- **A local model (Qwen through Ollama).** Not tried (above); ADR-024 had
+  already turned local models down for weak JSON.
+- **Leave the 65 JSON failures as they are.** About 1% of the texts, but
+  each loses all of its LLM facts; the re-ask cost $0.14.
+- **Re-ask them in another batch** (half the price, about $0.07). It needs
+  their cache rows deleted, which a general tool would make too easy; a
+  narrow synchronous command with its own guard and record was safer for 65
+  texts, and the price difference is a few cents.
+- **Repair the JSON instead of asking again** (quote a bare key). Not applied:
+  the first choice was to ask again, since most of the slips did not repeat.
+  It stays proposed for the 14 that failed the same way twice.
+
+## Consequences
+
+- The graph covers the whole catalog: after the re-ask 14,171 nodes and
+  31,310 edges.
+- 14 texts (13 Yale, 1 AUB) still have no LLM facts. In the 12 whose second
+  failure was logged with its spot, the model wrote the same unquoted `span:`
+  key both times, on the same Topic node in 11 of them, so a third try would likely repeat
+  it. They keep their selector facts.
+- `kg_rejections` keeps the old JSON-failure rows as history; `kg_reasks`
+  links each one to its re-ask.

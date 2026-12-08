@@ -15,6 +15,7 @@ import { extractRequest, type ExtractThinking, GRAPH_SETTING, loadChunkContext }
 import { type BatchText, type ItemMode, type JobRow, pollJob, splitIntoJobs, submitJob, takenHashes, writeCachedChunks } from "../graph/batch.js";
 import type { Fact } from "../graph/facts.js";
 import { validateExtraction } from "../graph/extract.js";
+import { jsonFailures, type ReaskResult, reaskJsonFailure } from "../graph/reask.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Queue } from "bullmq";
 
@@ -504,6 +505,45 @@ async function batchCompare(pool: Pool, label: string, out: string): Promise<voi
   });
 }
 
+/**
+ * Asks the stored JSON failures again (ADR-027): at most --limit texts (all with --all),
+ * synchronously in this process (never on the shared model queue), the same model and
+ * prompt as the cache, stopping at --max-usd. Each re-ask is recorded in kg_reasks.
+ */
+async function reaskFailures(pool: Pool, limit: number | undefined, maxUsd: number, out: string, from: "batch" | "all"): Promise<void> {
+  const settings = modelSettings();
+  const promptVersion = settings.GEMINI_EXTRACT_PROMPT;
+  const chat = createExtractModel(settings);
+  const failures = await jsonFailures(pool, chat.model, promptVersion, from);
+  const picked = limit === undefined ? failures : failures.slice(0, limit);
+  log.info("re-ask: start", { model: chat.model, promptVersion, from, storedJsonFailures: failures.length, asking: picked.length, maxUsd });
+  const results: ReaskResult[] = [];
+  let spentUsd = 0;
+  for (const f of picked) {
+    if (spentUsd >= maxUsd) {
+      log.warn("re-ask stopped at the spending cap", { spentUsd: spentUsd.toFixed(4), maxUsd });
+      break;
+    }
+    const r = await reaskJsonFailure(pool, chat, f, promptVersion);
+    spentUsd += r.costUsd;
+    results.push(r);
+  }
+  const prior = existsSync(out) ? (JSON.parse(readFileSync(out, "utf8")) as ReaskResult[]) : [];
+  writeFileSync(out, JSON.stringify([...prior, ...results], null, 2));
+  const asked = results.filter((r) => r.outcome === "reasked");
+  log.info("re-ask: done", {
+    out,
+    asked: asked.length,
+    refused: results.length - asked.length,
+    nowValidJson: asked.filter((r) => r.jsonOk).length,
+    stillBadJson: asked.filter((r) => !r.jsonOk).length,
+    facts: asked.reduce((a, r) => a + (r.facts ?? 0), 0),
+    rejected: asked.reduce((a, r) => a + (r.rejected ?? 0), 0),
+    costUsd: spentUsd.toFixed(4),
+    left: failures.length - asked.length,
+  });
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -519,6 +559,8 @@ async function main(): Promise<void> {
       thinking: { type: "string", default: "lowest" },
       chunks: { type: "string" },
       label: { type: "string" },
+      // reask-json-failures: batch (the Batch API's failures, by default) or all.
+      from: { type: "string", default: "batch" },
       all: { type: "boolean", default: false },
       once: { type: "boolean", default: false },
       "count-sample": { type: "string", default: "100" },
@@ -552,6 +594,10 @@ async function main(): Promise<void> {
     if (command === "stats") return await stats(pool);
     if (command === "merges") return await merges(pool, values.out);
     if (command === "batch-status") return await batchStatus(pool);
+    if (command === "reask-json-failures") {
+      const out = values.out === "logs/merges.json" ? "logs/reask-json-failures.json" : values.out;
+      return await reaskFailures(pool, values.all ? undefined : Number(values.limit ?? 5), Number(values["max-usd"]), out, values.from === "all" ? "all" : "batch");
+    }
     if (command === "batch-poll") return await batchPoll(pool, Number(values["interval-min"]), values.once, timeoutMs);
     if (command === "batch-write") {
       await writeCachedChunks(pool, chatModel, promptVersion, Number(values.concurrency), values.limit ? Number(values.limit) : undefined);
@@ -626,7 +672,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status)`);
+    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status, reask-json-failures)`);
   } finally {
     await queue.close();
     connection.disconnect();
