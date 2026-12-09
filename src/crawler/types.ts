@@ -79,6 +79,21 @@ export interface CourseDocuments {
   title: string;
   /** What a course code looks like on this site; a document whose code doesn't match is rejected. */
   courseCodePattern: RegExp;
+  /**
+   * Yale (ADR-021): the code and the title share one line ("CPSC 1230a or b /
+   * PLSC 3508a, YData: ..."). The first code on it, without its term letters,
+   * is the course's; the text after the codes is its title. `courseCode` and
+   * `title` then name that same line.
+   */
+  titleLine?: boolean;
+  /**
+   * Yale (ADR-021): a course is keyed by the page and its code
+   * ("<page URL>#CPSC 1230"): a cross-listed course is listed on each of its
+   * subjects' pages, one document per page.
+   */
+  keyByPage?: boolean;
+  /** Yale: a page with no courses on it stays one page document, keyed by its URL (Phase 1's rule). */
+  pageWhenNone?: boolean;
 }
 
 /** One downloaded page, exactly as it came back. */

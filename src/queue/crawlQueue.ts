@@ -57,6 +57,8 @@ export function crawlKeys(crawlId: string) {
     /** URLs whose job finished. Sets, not counters: adding twice counts once, so a job that runs twice is still counted once. */
     done: `crawl:${crawlId}:done`,
     failed: `crawl:${crawlId}:failed`,
+    /** Documents that got a new version in this crawl (decision C3's change-rate data; queue/changeRate.ts). */
+    changed: `crawl:${crawlId}:changed`,
   };
 }
 

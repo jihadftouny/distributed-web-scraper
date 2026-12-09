@@ -141,6 +141,25 @@ npm run prove:aub-copy   # a copy of a real AUB page, crawled 3 times with a rea
 
 **A document with several real versions.** The real catalogs didn't change between our crawls, so the test site serves a copy of a real AUB page, the undergraduate admissions page with its deadlines table (`src/testserver/copies/aub-admissions.html`, saved Dec 2, 2026). It is labelled as a copy in its title and first paragraph, lives at the test site's address (`/copies/aub-admissions/<run>`, site `testsite`), and its links still point to aub.edu. `prove:aub-copy` crawls it three times through the queue and the workers and edits it on the test server between crawls (`/__replace`): one deadline changes, then a paragraph is added. Each crawl makes a new version with its blocks (the table included) and links; `npm run export` then picks it for `several-versions.json`.
 
+## Phase 2, Part A: chunks, embeddings and cited answers
+
+Needs the Postgres with pgvector (`pgvector/pgvector:pg17` in `docker-compose.yml`) and a model key in `.env` (`GEMINI_API_KEY`; or `MODEL_PROVIDER=fake` and `EMBEDDING_PROVIDER=fake` to run with no key and no cost). Every model call runs as a job on the `models` queue, taken by the workers: start them first (`docker compose up -d --build`, or one on the host with `npm run dev:worker:models`).
+
+```bash
+npm run split-courses -- --site yale       # one document per Yale course, from the stored pages (ADR-021); no re-crawl
+npm run index -- --estimate-only           # chunk everything, read the cache, price what is left: no model call
+npm run index -- --limit 10 --settings 1   # a sample: 10 versions, setting 1
+npm run index                              # every current version, both settings; stops if the estimate is over --max-cost (default $3)
+npm run ask -- "What are the prerequisites for CPSC 3700?" --site yale   # a cited answer (add --setting 2, --k 8, --json)
+```
+
+- **Chunking** (ADR-022): setting 1 cuts at 500 tokens, setting 2 at 200; a course is one chunk when it fits; tables whole as Markdown up to 1,500 tokens. Code: `src/rag/chunk.ts`.
+- **Indexing** (`src/rag/indexer.ts`): one job per version and setting. Stanford's instructors' names are removed before chunking (ADR-025). The embedding cache is the `embeddings` table, keyed by model and text hash: a text is never embedded twice.
+- **Re-indexing:** a crawl that makes a new version queues that version's index jobs; only it is re-chunked, and searches only ever read each document's latest version (`src/rag/current.ts`).
+- **Retrieval** (`src/rag/retrieve.ts`): vector search and Phase 1's keyword search over chunks, merged by reciprocal rank fusion, with an optional site filter.
+- **Answers** (`src/rag/answer.ts`, prompt in `src/rag/prompts.ts`): cited [n] with the source URL and a snippet; citations to chunks that weren't retrieved are removed; no source, no answer.
+- **Cost:** every call is a row in `model_calls`: `SELECT purpose, sum(cost_usd) FROM model_calls GROUP BY purpose;`
+
 ## The scaling benchmark (the local test site only)
 
 ```bash

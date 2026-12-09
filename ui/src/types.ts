@@ -186,3 +186,74 @@ export interface SearchResult {
   total: number;
   items: SearchHit[];
 }
+
+// ---- Phase 2: questions and the knowledge graph ----
+
+export type AskMode = "rag" | "graph";
+
+export interface Citation {
+  n: number;
+  url: string;
+  title: string;
+  snippet: string;
+  snippetVerified: boolean;
+  chunkId: string;
+}
+
+export interface SourceHit {
+  chunkId: string;
+  site: string;
+  url: string;
+  title: string;
+  version: number;
+  snippet: string;
+  vectorRank: number | null;
+  keywordRank: number | null;
+}
+
+export interface GraphNode {
+  id: string;
+  type: string;
+  key: string;
+  name: string;
+  props: Record<string, unknown>;
+  depth: number;
+}
+
+export interface GraphEdge {
+  id: string;
+  type: string;
+  src: string;
+  dst: string;
+  props: Record<string, unknown>;
+  evidence: { chunkId: string; url: string; span: string; version: number } | null;
+  sources?: { url: string; span: string }[];
+}
+
+export interface Subgraph {
+  seeds: string[];
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface AskAnswer {
+  question: string;
+  mode: AskMode;
+  answer: string;
+  refused: boolean;
+  citations: Citation[];
+  sources: SourceHit[];
+  facts?: string[];
+  subgraph?: Subgraph;
+  costUsd: number;
+  durationMs: number;
+}
+
+export interface GraphNodeHit {
+  id: string;
+  type: string;
+  key: string;
+  name: string;
+  props: Record<string, unknown>;
+  edges: number;
+}

@@ -791,3 +791,922 @@ were committed.
   would fail on the other: with more than one API, set `JWT_SECRET`.
 - The old development values are still in the git history. They were never
   used anywhere but this laptop's stack, and they no longer work.
+
+---
+
+# ADR-020: Phase 2 track: Track 1, GraphRAG
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Phase 2's Part C is one of two tracks: Track 1, GraphRAG (up to 100), or
+Track 2, structured extraction (up to 85). The track is declared in the README
+by the end of week 1, and a project may switch from Track 1 to Track 2 at any
+time, never back. The Session 13 handbook adds that attempting GraphRAG raises
+the grading floor to 95, a rule it says to confirm with the instructors.
+
+## Decision
+
+**Track 1, GraphRAG.** "We're going to go with GraphRAG."
+
+## Alternatives considered (and why rejected)
+
+- **Track 2.** A lower ceiling, and declaring it closes the way back to
+  Track 1.
+- **Asking the instructors about the 95 floor first.** "There's no need to ask
+  for that": the answer wouldn't change the pick.
+
+## Consequences
+
+- Part C builds the ontology (`graph/ontology.md`, ADR-025), extraction as
+  queued jobs, entity resolution, the graph in plain Postgres tables, updates,
+  graph retrieval, and the RAG vs GraphRAG comparison.
+- If the graph can't be finished in time, Track 2 stays open as the fallback.
+
+---
+
+# ADR-021: One document per Yale course
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Phase 1 cut documents two ways: one Stanford course is one document (ADR-010,
+because a course there has no link of its own), but a Yale or AUB page is one
+document. Yale's 126 subject pages each list a whole department's courses: the
+Computer Science page is one heading over 139 blocks and about 7,900 words,
+about 70 courses. Phase 2 answers questions about courses, so the unit that
+answers is one course. The brief allows fixing Phase 1 gaps that block Phase 2,
+noted in the report.
+
+## Decision
+
+1. **Each course on a Yale subject page becomes its own document**, the way
+   Stanford's already are: about 966 course documents from the 126 pages. In
+   his words: "it would be more organized and more structured if we split the
+   data in the database... go ahead and do A. In the report or the video, or
+   both, we point out the decision and why."
+2. **The split runs on the stored pages** (`pages_raw` keeps every page's
+   HTML), so nothing is crawled again.
+3. **AUB stays one document per page:** its crawled pages hold no course
+   descriptions, only program requirement lists that mention course codes.
+4. **A cross-listed course** ("CPSC 1230a / PLSC 3508a / S&DS 1230a", 401 of
+   the 966) appears on each of its subject pages: one document per course per
+   page, keyed by the page and the first code on its title line. The graph
+   merges the copies into one Course node (ADR-025), and identical text is
+   embedded only once (cache by content hash).
+
+> **Measured after the split (Dec 7, night, Claude; to confirm with Jihad):**
+> the split found **2,712 course blocks on 108 subject pages, 0 rejected**
+> (1,387 of them cross-listed), not about 966 and 401. The 966 was counted on
+> the export before the split; the report uses the measured numbers. The
+> decision itself is unchanged.
+
+## Alternatives considered (and why rejected)
+
+- **Keep one document per page and make each chunk one course.** No change to
+  Phase 1 ("so we don't change the previous work"), but documents and versions
+  would stay a mix of whole departments, and a change to one course would make
+  a new version of a page of 70.
+
+## Consequences
+
+- Yale's document count and versions change from Phase 2 on; the Phase 1
+  report and export stay as submitted, and the Phase 2 report and the video
+  name the change and its reason.
+- A changed course makes a new version of that course alone, so re-indexing
+  touches one course.
+
+---
+
+# ADR-022: Chunking: by the kind of data, and the two settings compared
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+The brief asks for structure-aware chunking or sentence-aware overlapping
+windows (never fixed-length character splits), tables never split mid-row,
+each chunk storing its document ID, version, source URL and heading path, and a
+comparison of two chunking settings on the Part B questions. The Session 14
+handbook (Dec 4) chooses the cut by the kind of data (§4.2), splits oversized
+sections by tokens "for example 500 tokens per chunk" with the last one or two
+sentences repeated (§4.4), and keeps chunks at or below about 1,500 tokens
+(§4.5). Measured on the export: a Yale course is a median 122 words (9 in 10
+under 513), a Stanford course 212.
+
+## Decision
+
+**Setting 1 (the default):**
+1. **One course is one chunk** (the handbook's "one row per chunk").
+2. **Other pages split on their headings**, whole blocks grouped together.
+3. **Anything still too big is cut into pieces of about 500 tokens, each
+   starting with the last one or two sentences of the one before.** In his
+   words: "500 is a good number... the first sentence of a chunk should be the
+   last sentence of the previous one." A long course repeats its title line in
+   each piece.
+4. **Tables stay whole, written as Markdown**; a table too big for one chunk is
+   split by rows, with the header row repeated and a caption saying what the
+   table holds (Moustafa, Slack, Dec 4).
+5. Nothing goes over 1,500 tokens.
+
+**Setting 2 (the comparison):** the same rules with pieces of about 200 tokens,
+so most courses become two or more pieces. It tests size and overlap.
+
+## Alternatives considered (and why rejected)
+
+- **One chunk per page.** A Yale subject page is up to 22,000 words: over most
+  models' limits, and one embedding would blur 70 courses together.
+- **Fixed-length character splits.** The brief rules them out; a cut can fall
+  between a course's title and its description.
+- **Semantic chunking as the second setting** (split where the topic changes,
+  Session 14 §4.6). His first pick ("it's not heavy for 5 days with AI, and I
+  have a GPU"). Rejected because it would mostly find the boundaries the
+  structure already gives (between courses, at headings): the handbook keeps it
+  for text without reliable headings. "Then go with smaller pieces."
+
+## Consequences
+
+- 500 is a ceiling, never a size to fill: an embedding is the same length
+  whatever the text, so a short course wastes nothing.
+- Both settings are indexed and run on the 30 questions; the report gives both
+  results per category.
+
+---
+
+# ADR-023: Vector store: pgvector in the Postgres we already run
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Every chunk gets an embedding, and each question needs the closest chunks,
+filtered by site, merged with the Phase 1 keyword search, and never from an old
+version. The brief asks for a vector store justified against one alternative.
+
+## Decision
+
+**pgvector**, a vector column and a distance search inside the Postgres the
+project already runs. In his words: "Just go with the Postgres vector store. We
+don't want to increase scope."
+
+## Alternatives considered (and why rejected)
+
+- **Qdrant, a separate vector database.** One more container, and a second
+  copy of every chunk that has to be updated whenever a page gets a new
+  version.
+
+## Consequences
+
+- One query can combine the vector search, the keyword search (the Phase 1 word
+  index), the site filter and "latest version only", with ordinary joins.
+- The Session 14 handbook recommends the same for course projects (§6.1).
+
+---
+
+# ADR-024: Models: Gemini for both, behind one interface
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Part A needs an embedding model (chunks and questions into vectors, the same
+model for both) and an LLM (cited answers; in Track 1 also extraction, one call
+per chunk). The brief allows any model, hosted or local, asks for the choice to
+be justified, the calls kept behind one interface so the model can be swapped,
+and the total indexing cost reported. Embedding the whole export is about 1.5
+million tokens.
+
+## Decision
+
+1. **Hosted, Google:** `gemini-embedding-001` for embeddings and Gemini 3.5
+   Flash-Lite for answers and extraction. His reason: "I already have an
+   account there," and local models "are limited even though we have a GPU."
+2. **An API key used by this project alone**, on its own Google project (so
+   the cost reported is this project's). His plan was the free tier first and
+   the paid tier when its daily cap was reached; the project went onto a
+   billing account with $22 of prepaid credit, so it runs on the paid tier from
+   the start, with no daily cap to wait on. Tested Dec 7: both models answer.
+5. **Embeddings of 1,536 numbers.** `gemini-embedding-001` returns 3,072 by
+   default, more than a pgvector index takes (2,000); the model can be asked
+   for 1,536 (the size of the handbook's reference model) instead.
+3. **One interface, the provider chosen by a setting; Gemini is the only
+   provider built** (Dec 8). OpenAI and DeepSeek adapters were planned, then
+   dropped: "Go with B, but mention that we could, as a potential add, the
+   backup models... this is something that we usually do... but we're not
+   doing it in this project." They go in the report and the video as future
+   work: one new adapter and one setting each. No automatic fallback.
+4. **No second embedding model:** vectors from two models can't be compared,
+   so a switch means re-embedding every chunk.
+
+## Alternatives considered (and why rejected)
+
+- **Local models through Ollama.** Free, but the models that fit the laptop's
+  GPU are weaker, most of all at returning valid JSON for extraction.
+- **OpenAI embeddings with Gemini for answers.** His fallback if Google had no
+  embedding model; Google has one.
+- **Automatic fallback, Gemini then OpenAI then DeepSeek.** His first idea.
+  Two more paid accounts, and a fallback firing in the middle of an evaluation
+  run would compare two models instead of two methods. Phase 1's retries,
+  backoff and dead-letter queue already ride out a short outage.
+
+## Consequences
+
+- Prices change: the report quotes Google's pricing page on the day of the
+  final indexing run. Estimated whole-project cost on the paid tier: about $4,
+  mostly extraction.
+- The prepaid credit ($22) is far above the estimate; the report gives the
+  real total from the run's token counts.
+
+---
+
+# ADR-025: The ontology, and instructors' names
+
+Date: 2026-12-07
+Status: accepted
+
+## Context
+
+Track 1 needs 4 to 8 node types, 5 to 10 edge types with allowed ends, and an
+identity rule per type, defined before coding; the LLM may only use those
+types. Measured on the export: Yale has 966 courses with codes (401
+cross-listed), titles, instructors and descriptions (451 mention
+prerequisites); Stanford 107 courses (17 mention prerequisites) with
+instructors' names left out of the export (Stanford's terms, his Dec 4 call);
+AUB has program requirement lists but no course descriptions. Yale's titles
+use new four-digit numbers ("CPSC 2010") while its prerequisite text uses the
+old three-digit ones ("CPSC 201"); 49 courses say "Formerly …".
+
+## Decision
+
+1. **Keep what each site has.** In his words: "can't we just have different
+   information for each website without dropping anything?" 5 node types
+   (Course, Instructor, Department, Program, Topic) and 8 edge types; the full
+   definition is `graph/ontology.md`.
+2. **Instructors from Yale only.** The database still holds Stanford's
+   instructors' names (only the export removes them, `src/export/redact.ts`),
+   so the same removal is applied to Stanford's text before chunking: the names
+   reach no chunk, no graph node and no database dump.
+3. **Same course = the same university and the same code**, exactly. In his
+   words: "if the course ID is not exactly the same, then it is definitely not
+   the same course, unless this has been proven wrong by the data... in that
+   case, we need to find something that will correlate both." The data proves
+   it for Yale's renumbering, so: a course's "Formerly X" line links X to it;
+   otherwise an old number with a 0 added links to that course if it exists,
+   and those looser merges go into the 20-merge hand check.
+
+## Alternatives considered (and why rejected)
+
+- **The brief's example ontology as is** (Course, Instructor, Department,
+  Topic). It has no place for AUB's programs, the one kind of graph data AUB
+  holds.
+- **Instructors for all three sites.** Would put Stanford's names back into the
+  graph and the submitted dump, against the Dec 4 call.
+- **No Instructor type.** Two of the 30 questions are listings by instructor,
+  and Yale publishes its instructors.
+- **Exact codes only.** Every Yale prerequisite edge would point at a course
+  that doesn't exist, and the chains would break at the first step.
+
+## Consequences
+
+- Multi-hop questions can follow prerequisite chains across Yale and Stanford
+  courses, and AUB's program requirements.
+- The judge (how answers are graded in Part B) is decided on Tue Dec 8.
+
+---
+
+# ADR-026: Answers, search and grading (Part A follow-ups)
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+Last night's real runs (Dec 7) raised four questions Claude had built
+placeholders for: what to do when sources answer only part of a question,
+Yale's size crowding the other universities out of the results, the AUB
+"data structures" miss (a retrieval miss, measured Dec 8: the right chunks
+ranked #40 and lower), and who grades the 30 eval answers.
+
+## Decision
+
+1. **Partial answers:** when the sources cover only part of a question, the
+   answer gives that part with citations and says what's missing; it refuses
+   only when they hold no part. (His call: A.)
+2. **Each university gets a guaranteed place:** when a university the
+   question covers is missing from the top results, it is searched on its own
+   and its 2 best chunks are added (no extra model call). (His call: A.)
+3. **The AUB miss is fixed now:** a question that names one university
+   searches that university only, and a multi-word term ("data structures") is
+   matched as a phrase. The report keeps it as a failure found, measured and
+   fixed, with the before and after ranks. (His call: A.)
+4. **An LLM judge grades the answers, Gemini 3.8 Flash, a different model
+   from the one that answers** (Gemini 3.5 Flash-Lite): "we don't want a very
+   similar model doing it too, two different minds think better than one."
+   Jihad hand-checks 10 of its grades (graded by the brief).
+
+## Alternatives considered (and why rejected)
+
+- **Refuse a question unless every part is answered.** Safer, but refuses
+  more, and refusals count as misses.
+- **Leave the search as it is.** 6 of the 30 questions ask about two
+  universities and would mostly fail.
+- **Keep the AUB miss unfixed, as a pure failure case.** The fix helps every
+  question that names one university.
+- **Gemini 3.5 Flash as the judge** (the tier above, same generation): too
+  close to the model it grades. **Gemini 3.1 Pro**: a preview model, older
+  generation, slower and dearer. **Grading all answers by hand**: about an
+  hour per run, twice.
+
+## Consequences
+
+- The judge is still a Google model, so the 10 hand-checks are what show it
+  can be trusted; their agreement rate goes in the report.
+
+---
+
+# ADR-027: The full graph (C1), built through the Batch API
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+Until Dec 8 the graph covered only the eval subset: 336 chunks, the pages the
+30 questions need. The brief's graph is of the whole catalog, and extracting
+all 6,789 distinct texts synchronously was projected at $24.40 from the
+subset's real cost, more than the Google project's $20 spend cap. Four ways
+to make it cheaper were measured the same day before anything big ran.
+
+The cost tests, two lines each:
+
+- **Thinking off:** Gemini 3.5 Flash-Lite already thinks at "minimal" by
+  default, so both settings reported 0 thinking tokens. No saving.
+- **3.1 Flash-Lite with prompts v2 and v3:** 45% cheaper a text with v2, but
+  39% fewer requirement edges on the same chunks; v3 brought the electives
+  back on simple lists, yet stayed 41% under on the densest listings. Thinner
+  requirement lists, the part AUB's questions depend on.
+- **Local Qwen through Ollama:** not tried. The download (4.5 to 7.2 GB) is a
+  real cost on a mobile data line, and the models that fit the laptop are
+  smaller than 3.1 Flash-Lite, the model that already failed the test.
+- **The Gemini Batch API:** the same model and request at half the price,
+  answered later. A 40-text pilot landed inside the synchronous path's own
+  run-to-run spread.
+
+## Decision
+
+1. **Keep the full graph.** Jihad, Dec 8: "if I keep the small one... we're
+   not covering the full information... if I put the full graph, all the
+   courses will be covered... and more possible questions." The graph is
+   for every course in the catalog, not only the 30 eval questions.
+2. **The extractor is unchanged:** Gemini 3.5 Flash-Lite, prompt version 1,
+   the model's default thinking, the settings the subset graph was built
+   with. Only the way the requests travel changed: **the Gemini Batch API**,
+   the same request body as the synchronous call, every answer through the
+   same validation, cache and graph write.
+3. **The real cost: $4.44** for the 6,457 texts left after the subset
+   ($0.00069 a text, 2.6 times under the projection; $5.54 for the whole
+   graph's extraction with the subset's synchronous run).
+4. **The eval result, said plainly:** the full graph scored 77% and 77%
+   against the subset graph's 78% and 80%; multi-hop 69% against 75% and
+   88%; Recall@5 100% on both. The gap (2.5 points on the mean) is under one
+   question in 30 and close to the subset's own same-graph spread (1.7
+   points); q24 is the one loss that repeated. He keeps the full graph for
+   its coverage, accepting that the eval does not rise with it.
+5. **The re-ask exception** (Jihad, Dec 8: re-ask the 65 texts whose batch
+   replies were invalid JSON, "unless we're gonna have the same result").
+   The rule stays that a stored text is never asked again, with one
+   exception: a text whose stored extraction is a JSON failure may be asked
+   once more, synchronously, with the same model and prompt
+   (`npm run graph -- reask-json-failures`, `src/graph/reask.ts`). The guard
+   is checked before each call, every re-ask is recorded with the old failure
+   and the new result (`kg_reasks`, migration 011) and logged, and the answer
+   goes through the same validation, cache and graph write as any other. A
+   text that fails again stays a failure and is never asked a third time.
+   Result: **51 of the 65 now valid**, $0.1355.
+
+## Alternatives considered (and why rejected)
+
+- **Keep the subset graph.** It scored slightly higher on the 30 questions,
+  but covers only the courses those questions touch: a question about any
+  other course has no graph to walk.
+- **Synchronous extraction of the whole catalog.** The same answers at twice
+  the price ($24.40 projected at the subset's rate), over the project's cap.
+- **3.1 Flash-Lite (prompts v2 or v3).** Cheaper, but loses requirement edges
+  on dense listings (above).
+- **Thinking off.** Saves nothing on this model (above).
+- **A local model (Qwen through Ollama).** Not tried (above); ADR-024 had
+  already turned local models down for weak JSON.
+- **Leave the 65 JSON failures as they are.** About 1% of the texts, but
+  each loses all of its LLM facts; the re-ask cost $0.14.
+- **Re-ask them in another batch** (half the price, about $0.07). It needs
+  their cache rows deleted, which a general tool would make too easy; a
+  narrow synchronous command with its own guard and record was safer for 65
+  texts, and the price difference is a few cents.
+- **Repair the JSON instead of asking again** (quote a bare key). Not applied:
+  the first choice was to ask again, since most of the slips did not repeat.
+  It stays proposed for the 14 that failed the same way twice. (Built the
+  same evening, with the response schema: ADR-028.)
+
+## Consequences
+
+- The graph covers the whole catalog: after the re-ask 14,171 nodes and
+  31,310 edges.
+- (Superseded the same evening by ADR-028, which wins: the 14 were asked
+  once more with the response schema and all 14 came back valid.)
+- 14 texts (13 Yale, 1 AUB) still have no LLM facts. In the 12 whose second
+  failure was logged with its spot, the model wrote the same unquoted `span:`
+  key both times, on the same Topic node in 11 of them, so a third try would likely repeat
+  it. They keep their selector facts.
+- `kg_rejections` keeps the old JSON-failure rows as history; `kg_reasks`
+  links each one to its re-ask.
+
+---
+
+# ADR-028: Valid JSON for extraction: a response schema, and a bare-key repair
+
+Date: 2026-12-08
+Status: accepted
+
+## Context
+
+1% of the full graph's batch replies (65 of 6,457) were not valid JSON, so
+those texts lost all their LLM facts. Asked again (ADR-027), 51 came back
+valid and 14 failed the same way twice. Jihad, Dec 8: "can you see why this
+happened? we don't want this to happen again."
+
+Why: the extraction request asked for JSON only by its type
+(`responseMimeType: "application/json"`) and described the shape in the
+prompt. Nothing on Google's side forced valid JSON, so the model wrote it
+word by word like any text and sometimes dropped a key's quotes (`span:` for
+`"span":`), almost always on the first Topic node, then copied its own
+mistake. At temperature 0 the same input gives the same reply: in 11 of the
+14 the second reply was identical to the first up to the slip. The chunks
+themselves were ordinary.
+
+## Decision
+
+1. **Every extraction request carries a response schema** (Gemini's
+   `responseSchema`, `EXTRACT_SCHEMA` in `src/graph/extract.ts`), on every
+   path: the queued job, the Batch API and the re-ask. Google's structured
+   output page: the schema is compiled into "a state machine that constrains
+   token generation", giving "syntactically correct JSON". The schema fixes
+   the shape only (nodes and edges, their keys); the type names stay free
+   strings, so a type outside the ontology is still refused and logged by
+   our validator rather than silently mapped onto a real one.
+2. **A bare-key repair as a safety net** (Jihad: "definitely we can add the
+   key"): a reply that is not JSON only because a known key lost its quotes
+   at the start of a line gets them back, then goes through the normal
+   validation (spans still checked word for word). The repair is logged,
+   and counted in the cache (`kg_extractions.repaired_keys`).
+3. **The cache says which replies came back under the schema**
+   (`kg_extractions.response_schema`, migration 012). Prompt version 1 and
+   the cache key are unchanged: the schema changes how the reply is written,
+   not what is asked, and the checks below show the same facts.
+4. **The re-ask, once with the schema:** a stored JSON failure may be asked
+   once more with the schema even if it was re-asked before without it
+   (`kg_reasks` is unique per text, model, prompt and schema). Future JSON
+   failures, if any, go through the same command.
+
+The checks before it became the default:
+- the 14 that failed twice: **14 of 14 valid** with the schema (twice: a
+  diagnostic run, then the real re-ask, 144 facts, 0 rejections, $0.0212);
+- the 30-chunk sample: 218 facts against 237 and 224 for the two same-day
+  runs without it, 19 of 30 chunks identical, 0 bad JSON; the one large drop
+  (AUB chunk 1159, 13 to 3) gave 13 again on a rerun; Yale's Italian
+  Studies major summary (chunk 4424) gave 1 fact against 10 on both runs
+  and on its rerun (the program, without the subjects listed under it);
+- the 13 heaviest requirement-list chunks, in batch: **686 PROGRAM_REQUIRES**
+  against 695 in the cache and 682 and 566 in the two batch runs without the
+  schema; 1,274 facts against 1,283; 0 bad JSON.
+
+## Alternatives considered (and why rejected)
+
+- **Ask again until it works.** At temperature 0 the same input repeats the
+  same slip; a third ask would cost money for the same reply.
+- **The repair alone.** It fixes this slip, but not the other shapes seen (a
+  reply wrapped in an array, nodes keyed by type); the schema prevents them
+  all.
+- **The schema alone.** Kept the repair as well: it costs nothing and covers
+  any provider or path that sends no schema.
+- **Type names as an enum in the schema.** Stricter, but the model would be
+  forced to pick a real type for something that isn't one, and the
+  validator could no longer see and log the invented ones.
+- **A new prompt version for the schema** (a new cache key). It would mark
+  all 6,789 stored texts as not extracted, for a change that leaves the
+  facts level.
+- **A higher temperature.** Varied replies, but less repeatable extraction,
+  and it does not make JSON valid.
+
+## Consequences
+
+- All 65 batch failures are now valid.
+- The 7 older JSON failures from the morning's synchronous subset run were
+  asked once with the schema the same evening (`reask-json-failures --from
+  all`): 7 of 7 valid, $0.0139. No JSON failure is left in the cache; the
+  graph has 14,203 nodes and 31,416 edges.
+- The report names this as a failure found, explained and fixed.
+
+---
+
+# ADR-029: GraphRAG mode gives the model the graph's facts plus a safety net of 5 search chunks (decision C2)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+In GraphRAG mode the model can see only what the graph found, or the graph's
+facts plus a few chunks from the normal hybrid search. The first keeps the
+RAG vs GraphRAG comparison clean; the second keeps a gap in the graph from
+turning into a refusal.
+
+## Decision
+
+The graph's facts, the chunks those facts came from (up to 8), plus the 5
+best chunks of the normal hybrid search, scoped like every search (ADR-026).
+This was already built on Dec 8, so the Dec 8 numbers stand. Jihad, Dec 9:
+"a safety net is good in the case we have to use GraphRAG as a requirement."
+
+## Alternatives considered (and why rejected)
+
+- **The graph's facts and their pages only.** It would show the graph's own
+  value most clearly, but every gap in the graph becomes a refusal.
+
+## Consequences
+
+- The report states the caveat: even with the net, GraphRAG scored lower
+  than RAG on single facts (75% against 95% on Dec 8; 65% to 75% against
+  80% on the Dec 9 baseline).
+- The root-cause check of Dec 9 found the other side of this choice: graph
+  facts and their chunks can push a useful search chunk out of the 5 (q05,
+  report notes).
+
+---
+
+# ADR-030: A changed page loses its old facts at once; its re-read waits on a list sent as one batch by hand (decision C3)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+The brief's Part C item 5: a new version of a page must update the graph.
+Re-extracting every new version at once keeps the graph current but spends
+money on every re-crawl without asking; extracting only by command costs
+nothing unasked but lets the graph fall behind. Jihad, Dec 9: "in my
+situation cost is the top priority. We would need to have the app running
+for a while to make a decision... I would go manual until proper data is
+collected on the update consistency of the pages crawled."
+
+## Decision
+
+Automatic but batched, triggered by hand for now (`src/graph/pending.ts`):
+
+1. When a page gets a new version, the old version's evidence is removed
+   and every edge or node no page supports any more is deleted, at once, in
+   one transaction (free, no model call).
+2. The new version's chunks go on a waiting list (`kg_pending`, migration
+   013) instead of being queued for extraction.
+3. `npm run graph -- reextract-pending` sends the whole list as one Batch
+   API job (half price) through the existing batch code. Texts already in
+   the cache are written from it with no call; texts already in a live job
+   are not sent twice; the run refuses if the projected cost passes a cap
+   (`--max-usd`); `--dry-run` shows the count and cost without sending.
+4. `GRAPH_PENDING_THRESHOLD=N` (off by default) sends the list on its own
+   once N pages are waiting.
+5. Every crawl logs how many pages got a new version
+   (`npm run graph -- change-rate`), the data Jihad wants before choosing a
+   schedule.
+
+`GRAPH_ON_INDEX` keeps the other modes: `immediate` (Dec 8's behaviour,
+queued at once) and `off`. The default is `pending`. This is the one default
+of the night switched by Jihad's decision rather than by a measurement; the
+Dec 8 behaviour is pinned by a test under `immediate`.
+
+## Alternatives considered (and why rejected)
+
+- **Queue the re-extraction at once (Dec 8's behaviour).** The graph stays
+  current, but every re-crawl that changes pages spends money unasked.
+- **Only when the extraction command is run.** Nothing unasked, but the old
+  facts would stay in the graph until then; the chosen option removes them
+  at once for free.
+
+## Consequences
+
+- Brief Part C item 5 is met by the waiting list; the report says the send
+  is manual on purpose, until the change-rate log shows how often pages
+  change.
+- Between a crawl and the send, a changed page has its Phase 1 facts but no
+  LLM facts; plain search still answers from its new chunks.
+- No batch was sent while building this; the tests stub the batch client.
+
+---
+
+# ADR-031: The graph walk reaches departments and topics but does not walk through them (decision C4)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+A department links to hundreds of courses, and a topic like "machine
+learning" to dozens. Walking through them answers "other courses on the same
+topic" questions, but floods the model with loosely related courses.
+
+## Decision
+
+Reach them, don't walk through them (already built on Dec 8). Jihad's words,
+approved for the video: "A keeps the facts focused and the cost low. Walking
+through departments floods the model with loosely related courses, which only
+a bigger, pricier model could sort out."
+
+## Alternatives considered (and why rejected)
+
+- **Walk through them too.** Better on "same topic" questions, but the facts
+  stop being focused and each question costs more.
+
+## Consequences
+
+- Questions of the form "which other courses cover X" get less from the
+  graph; the hybrid safety net (ADR-029) still searches the pages.
+
+---
+
+# ADR-032: 8 sources reach the model, and no per-question router (decision C5)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+An AUB answer missed one program because its page was the 10th result and
+only 8 reach the model. Jihad asked for a measurement rather than a guess:
+"can't we do some automated testing for things like this, and see how much
+more cost it would be?"
+
+## Decision
+
+**Keep 8.** The 30 questions at 8 and at 12 sources, both modes, twice each
+(`eval/results/sweep-2026-12-09.md`): 12 scored the same or lower (RAG 82%
+and 81% at 8, 77% and 80% at 12; GraphRAG 82% and 78% at 8, 78% and 80% at
+12) for about 30% more cost per question. Jihad: keep this finding in the
+report.
+
+**No router, report only.** Jihad's idea: decide per question whether RAG or
+GraphRAG answers it. Simulated from the real runs: RAG alone 81%, GraphRAG
+alone 78%, a perfect router by question type 84%. That is a ceiling: a real
+router has to guess the type and would land lower, within about one run's
+noise of today. It goes in the report as a next step.
+
+## Alternatives considered (and why rejected)
+
+- **12 sources.** Found both AUB programs in the single test, but on the 30
+  questions it did not score higher and cost about 30% more.
+- **A router.** At best about 3 points over RAG alone, before the guessing
+  error; not worth a second model call per question now.
+
+## Consequences
+
+- The known AUB miss stays; it is named in the report as the cost of k = 8.
+
+---
+
+# ADR-033: The supporting sentence stays an exact quote; the close match was built, measured and switched off (decision C6)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+Every fact the model extracts must come with its supporting sentence, and
+the sentence had to be in the chunk word for word. On the full graph 1,955
+items were refused only because the model reworded the sentence. Jihad, Dec
+9: "go with switching to close match and validate first as it might cause
+issues elsewhere... my concern is fixing here and then breaking there."
+Measured first: 1,617 of the 1,955 pass a close-match rule, and 9 of 10
+picked at random were true (`eval/results/c6-close-match-2026-12-09.md`).
+
+## Decision
+
+**Exact quotes stay the default; the close match is built but off** (`GRAPH_SPAN_MATCH=exact`, `src/graph/closeMatch.ts`). Jihad, Dec 9, after four runs: "Turn it off. It's not worth keeping, to be honest." By his own rule for every switch (explain-back, Dec 9): "if it stayed the same, then we're not going to keep it." Over four runs the close-match graph averaged 77% against 76.5% without it, a gain about ten times smaller than the run-to-run noise; about 1 in 10 admitted facts looked wrong in a sample (roughly 160 false links); and exact quotes keep the brief's promise that every link shows a sentence that is really on the page. The 1,604 admitted facts were removed (`close-match --remove`).
+
+What was built and measured (kept in the code, off):
+
+1. The exact match is tried first. If it fails, both texts are lowercased,
+   "..." and every character that is not a letter or digit become spaces (so
+   a table's "|" separators are ignored), and the chunk is split into
+   sentences. The item passes when at least 80% of its sentence's words
+   appear in ONE sentence of the chunk.
+2. The page's own sentence, as the page writes it, becomes the evidence, so
+   every fact still shows a real sentence from the page.
+3. It applies to new extractions, and the stored rejections were re-checked
+   with no model call (`npm run graph -- close-match --apply`): 1,604
+   items admitted (1,120 nodes, 484 edges), written through the normal
+   graph write path, so provenance and resolution are the same as for any
+   fact. Each admission is a row in `kg_close_admitted` (migration 014), so
+   `close-match --remove` with `GRAPH_SPAN_MATCH=exact` takes them all out
+   again. A backup of the database was taken first.
+
+Jihad's rule for keeping it: no category drops by more than about one
+question (the run-to-run noise) and the overall is not lower, GraphRAG run
+twice against the new baseline.
+
+| Category (GraphRAG) | Baseline, 2 runs | Close match, 2 runs |
+|---|---|---|
+| Single fact (10) | 75%, 65% | 75%, 75% |
+| Several universities (6) | 67%, 67% | 67%, 67% |
+| Multi-hop (8) | 75%, 75% | 81%, 75% |
+| Listing (2) | 100%, 100% | 100%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% |
+| **All 30** | **78%, 75%** | **80%, 78%** |
+| Recall@5 | 100%, 100% | 96%, 96% |
+
+No category lower and the overall higher on these two runs, so it was first kept; the final-configuration runs then showed the gain was inside the noise, and Jihad switched it off. q19 ("or permission of the
+instructor") went to right once. Recall@5 fell by one question (q09's page
+moved from the first 5 to 6th), with q09 still graded right both times.
+
+## Alternatives considered (and why rejected)
+
+- **Close match on.** About 1,600 more facts (mostly course codes taken out
+  of lists, and table rows), but no measurable gain on the 30 questions, about
+  1 in 10 possibly wrong, and links whose sentence is no longer word for word.
+
+## Consequences
+
+- The admitted facts were removed; the graph is back to its exact-quote facts.
+- A reworded sentence could still hide a wrong fact; the 80% threshold and
+  storing the page's sentence (not the model's words) limit that.
+- RAG mode does not use the graph, so it is unaffected.
+- The final-configuration runs (same settings) scored 73% and 78%: over
+  four runs the close-match graph averages 77% against the baseline's
+  76.5%. Not lower, so the rule still holds, but the gain is inside the
+  noise (report notes, "Part C closed").
+
+---
+
+# ADR-034: Topics in the model's own words, not from a fixed list (decision C7)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+The model names up to 5 topics per course. Free wording needs no list but
+gives near-duplicates ("ML", "machine learning"); a fixed list of about 30
+gives clean topics to compare across universities, but the list is work and
+misses anything not on it.
+
+## Decision
+
+Free topics (already built). Jihad, Dec 9: A, keep them free.
+
+## Alternatives considered (and why rejected)
+
+- **A fixed list of about 30 topics.** Cleaner comparisons, but the list has
+  to be written and kept, and a course whose topic is not on it loses it.
+
+## Consequences
+
+- Near-duplicate topics are a known limit, stated in the report. Topics are
+  reached but not walked through (ADR-031), so a duplicate costs a missed
+  link between two courses, not a wrong fact.
+
+---
+
+# ADR-035: Re-ranking with Gemini, kept in RAG mode only (bonus 1)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+Hybrid search fuses the vector and keyword rankings; the chunk that holds
+the answer is sometimes just below the cut. A re-ranker reads the question
+and the candidates together and orders them. Jihad chose Gemini over a local
+GPU model (one extra call per question) and set the rule for both bonuses:
+"we only keep them if they helped, if they haven't we turn them off and
+report why they are there but not used."
+
+## Decision
+
+`src/rag/rerank.ts`, setting `RERANK`:
+
+1. Hybrid search returns 20 candidates instead of 8. One call to the answer
+   model (`gemini-3.5-flash-lite`, inside the same queued ask job) orders
+   them against the question; the best k go on (8 in RAG, the 5 safety-net
+   chunks in GraphRAG). Each passage is cut to 700 characters for the call
+   (a pure implementation pick, to keep the call cheap). A reply that cannot
+   be read keeps the search's order.
+2. Its cost is recorded (`model_calls`, purpose `rerank`) and added to the
+   question's cost (`rerankCostUsd` in the answer).
+3. Measured both modes twice. RAG against its baseline, GraphRAG against the
+   close-match graph (ADR-033):
+
+| Category | RAG before | RAG re-ranked | GraphRAG before | GraphRAG re-ranked |
+|---|---|---|---|---|
+| Single fact (10) | 80%, 80% | 95%, 95% | 75%, 75% | 85%, 75% |
+| Several universities (6) | 67%, 67% | 67%, 67% | 67%, 67% | 67%, 58% |
+| Multi-hop (8) | 63%, 63% | 81%, 81% | 81%, 75% | 63%, 63% |
+| Listing (2) | 100%, 100% | 50%, 100% | 100%, 100% | 100%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% | 100%, 100% | 100%, 100% |
+| **All 30** | **77%, 77%** | **83%, 87%** | **80%, 78%** | **78%, 73%** |
+| Cost per question | $0.0013 | $0.0026 | $0.0019 | $0.0031 |
+
+RAG: higher overall, and the one category lower (listing, one run) is one
+question that came back the next run: kept. GraphRAG: lower overall and on
+multi-hop by more than one question: not kept. So the default is
+`RERANK=rag` (RAG mode only); `RERANK=gemini` runs it in both modes,
+`RERANK=off` restores Dec 8's behaviour. Choosing per mode is the
+implementation of Jihad's rule on each mode's own measurement.
+
+## Alternatives considered (and why rejected)
+
+- **A local re-ranking model on the GPU.** No per-call cost, but a model
+  download on a mobile data line and another service to run; Jihad chose
+  Gemini.
+- **Re-ranking in both modes.** It hurt GraphRAG (multi-hop 81% and 75% to
+  63% and 63%; new refusals on q07, q15, q17 and q23 across the two runs,
+  while q05 was fixed in both). Why was not analysed tonight; a likely
+  cause to check is that the re-ranker judges each of the 5 search chunks
+  on its own, without the graph facts beside them.
+- **Off everywhere.** Gives up RAG's clearest gain of the night.
+
+## Consequences
+
+- RAG fixed q09, q19 and q23 in both runs (q23 is the missing second hop
+  RAG had always lost), and q02 went from partly right to right.
+- RAG costs about twice as much per question ($0.0026 against $0.0013),
+  still a quarter of a cent.
+- Adds about 0.8 s per question (the extra call).
+- The final-configuration runs scored RAG 82% and 78%: over four runs 82.5%
+  against the baseline's 77%. Listing lost one question in two of the four
+  runs (q25 refused once, q26 wrong once), right at the noise line; watch it.
+
+---
+
+# ADR-036: Phase 1's links as LINKS_TO edges, built and left off (bonus 2)
+
+Date: 2026-12-09
+Status: accepted (built, off)
+
+## Context
+
+Phase 1 stored every link of every page (`links`, 81,217 rows). Track 1's
+bonus: turn them into graph edges the retrieval can walk, so a question
+about a department page can reach the faculty page it links to. Jihad's
+rule, as for bonus 1: kept only if it helps, otherwise turned off and
+reported.
+
+## Decision
+
+`src/graph/links.ts`, built with no model call
+(`npm run graph -- link-edges`):
+
+1. Two bonus types, outside the extraction ontology (`graph/ontology.md`,
+   "Bonus types"; migration 015 adds them to the database checks): a
+   **Page** node per page (site plus lower-cased URL) and a **LINKS_TO**
+   edge from a page to each page of the same site it links to, from the
+   latest version of each page. Each edge and node has evidence: the source
+   page's chunk holding the link text, the link text as its span. Built: 710
+   pages and 13,420 edges for AUB, Stanford and Yale (2,654 links skipped
+   because their page has no indexed chunk).
+2. With `LINK_EDGES=on` (off by default), GraphRAG follows one LINKS_TO hop
+   from its sources' pages and adds the linked pages' chunks closest to the
+   question (at most 2, `LINK_CHUNKS`), each with its fact.
+3. Measured, GraphRAG twice against the close-match graph (ADR-033):
+
+| Category (GraphRAG) | Without, 2 runs | With link edges, 2 runs |
+|---|---|---|
+| Single fact (10) | 75%, 75% | 75%, 75% |
+| Several universities (6) | 67%, 67% | 50%, 58% |
+| Multi-hop (8) | 81%, 75% | 75%, 75% |
+| Listing (2) | 100%, 100% | 50%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% |
+| **All 30** | **80%, 78%** | **72%, 77%** |
+
+Lower overall and on several universities: **off**. The step added 2 chunks
+to 54 of 60 questions; on these 30 questions the linked pages were extra
+material, not the missing piece (q13 was refused once, q14 dropped to partly
+right in both runs).
+
+## Alternatives considered (and why rejected)
+
+- **Remove the code.** Jihad's rule keeps it, built and documented, so the
+  report can say why it is there but not used.
+- **Walk LINKS_TO edges further than one hop.** One hop already added
+  noise.
+
+## Consequences
+
+- The Page nodes and edges stay in the graph; with the setting off no
+  retrieval step reaches them (seeds are never Page nodes and no other edge
+  touches one). They show in the graph's node counts as a sixth type.
+- A page's new version drops its links' evidence like any other fact, so
+  `link-edges` is run again after a crawl if the setting is ever turned on.

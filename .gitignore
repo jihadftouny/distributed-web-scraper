@@ -8,3 +8,6 @@ docker/browser-cache/*.zip
 .test-stack/
 test-results/
 playwright-report/
+
+# Run logs of the Phase 2 command-line tools (split, index, ask)
+logs/

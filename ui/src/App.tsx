@@ -2,9 +2,11 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from "react-rou
 
 import { useAuth } from "./auth";
 import { Loading } from "./components/Feedback";
+import { AskPage } from "./pages/AskPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentPage } from "./pages/DocumentPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { GraphPage } from "./pages/GraphPage";
 import { LoginPage } from "./pages/LoginPage";
 import { SearchPage } from "./pages/SearchPage";
 
@@ -15,6 +17,8 @@ import { SearchPage } from "./pages/SearchPage";
  *   /search           keyword search with a site filter
  *   /documents        every document, "next page" after the last one seen
  *   /documents/:id    one document, its content and its versions
+ *   /ask              Phase 2: a question, a cited answer, RAG or GraphRAG
+ *   /graph            Phase 2: find a node, see its neighbourhood, click an edge for its source
  * Everything but /login sits behind RequireAuth.
  */
 export function App() {
@@ -29,6 +33,8 @@ export function App() {
             <Route path="/search" element={<SearchPage />} />
             <Route path="/documents" element={<DocumentsPage />} />
             <Route path="/documents/:id" element={<DocumentPage />} />
+            <Route path="/ask" element={<AskPage />} />
+            <Route path="/graph" element={<GraphPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
@@ -74,6 +80,16 @@ function NavBar() {
               <li className="nav-item">
                 <NavLink to="/documents" className="nav-link">
                   Documents
+                </NavLink>
+              </li>
+              <li className="nav-item">
+                <NavLink to="/ask" className="nav-link">
+                  Ask
+                </NavLink>
+              </li>
+              <li className="nav-item">
+                <NavLink to="/graph" className="nav-link">
+                  Graph
                 </NavLink>
               </li>
             </ul>

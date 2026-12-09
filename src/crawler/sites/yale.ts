@@ -30,4 +30,18 @@ export const yale: SiteConfig = {
     title: "#content h1",
     content: "#content",
   },
+  // Phase 2 (ADR-021): each course on a subject page is a document of its own,
+  // like Stanford's. A subject page lists a department's courses as
+  // <div class="courseblock">, each opening with its title line
+  // "<strong>CPSC 1230a or b / PLSC 3508a, YData: ...</strong> <span class="instructor">".
+  // Every other page (programs, policies) stays one document per page.
+  courses: {
+    item: ".courseblock",
+    courseCode: ".courseblocktitle strong",
+    title: ".courseblocktitle strong",
+    courseCodePattern: /^[A-Z][A-Z&]* \d{3,4}[A-Z]?$/,
+    titleLine: true,
+    keyByPage: true,
+    pageWhenNone: true,
+  },
 };

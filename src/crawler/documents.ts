@@ -70,19 +70,64 @@ export function buildDocuments(page: PageForDocuments, site: SiteConfig): CleanD
 
   const courses = site.courses;
   const base = pageBase($, page.finalUrl);
-  return root
-    .find(courses.item)
-    .toArray()
-    .map((item) => {
-      const courseCode = cleanText(textOf($(item).find(courses.courseCode).get(0))).replace(/:$/, "").trim();
-      return makeDocument(site, page, {
-        documentKey: courseCode,
-        title: cleanText(textOf($(item).find(courses.title).get(0))),
-        blocks: blocksOf($, item),
-        links: linksIn($, $(item), base).links,
-        courseCode,
-      });
+  const items = root.find(courses.item).toArray();
+  // Yale (ADR-021): a page without courses (a program, a policy) stays one page document.
+  if (items.length === 0 && courses.pageWhenNone) {
+    return [
+      makeDocument(site, page, {
+        documentKey: page.url,
+        title: page.parsed.title,
+        blocks: element ? blocksOf($, element) : [],
+        links: page.parsed.links,
+        courseCode: null,
+      }),
+    ];
+  }
+  const keys = new Map<string, number>();
+  return items.map((item) => {
+    let courseCode: string;
+    let title: string;
+    if (courses.titleLine) {
+      const line = splitTitleLine(cleanText(textOf($(item).find(courses.courseCode).get(0))));
+      courseCode = line.code;
+      title = line.title;
+    } else {
+      courseCode = cleanText(textOf($(item).find(courses.courseCode).get(0))).replace(/:$/, "").trim();
+      title = cleanText(textOf($(item).find(courses.title).get(0)));
+    }
+    let documentKey = courses.keyByPage ? `${page.url}#${courseCode}` : courseCode;
+    // The same code twice on one page (it hasn't happened on Yale; kept safe): the second gets "-2".
+    const seen = (keys.get(documentKey) ?? 0) + 1;
+    keys.set(documentKey, seen);
+    if (seen > 1) documentKey = `${documentKey}-${seen}`;
+    return makeDocument(site, page, {
+      documentKey,
+      title,
+      blocks: blocksOf($, item),
+      links: linksIn($, $(item), base).links,
+      courseCode,
     });
+  });
+}
+
+/** One Yale course code with its term letters: "CPSC 1230a or b", "S&DS 1230a", "PLSC 3508". */
+const YALE_CODE = String.raw`[A-Z][A-Z&]* \d{3,4}[A-Z]?(?:[a-z]{1,2}(?: or [a-z]{1,2})?)?`;
+const CODE_JOIN = String.raw`(?:\s*/\s*|\s+and\s+)`;
+const TITLE_LINE = new RegExp(String.raw`^[*[]?\s*(${YALE_CODE}(?:${CODE_JOIN}${YALE_CODE})*)\s*,\s*(.+)$`);
+
+/**
+ * Yale's title line (pure; ADR-021): "* CPSC 1230a or b / PLSC 3508a, YData: An
+ * Introduction" gives the code "CPSC 1230" (the first one, its term letters
+ * dropped) and the title "YData: An Introduction". Codes are joined by "/"
+ * (cross-listed) or "and" (a two-term course); a leading "*" or "[" (Yale's
+ * marks for courses not offered this year) is dropped. A line that doesn't read this way keeps its
+ * text as the title and an empty code, so validation rejects it with a reason.
+ */
+export function splitTitleLine(line: string): { code: string; codes: string[]; title: string } {
+  const match = TITLE_LINE.exec(line);
+  if (!match) return { code: "", codes: [], title: line };
+  const codes = match[1]!.split(new RegExp(CODE_JOIN)).map((c) => c.trim().replace(/^([A-Z][A-Z&]* \d{3,4}[A-Z]?).*$/, "$1"));
+  return { code: codes[0]!, codes, title: match[2]!.trim() };
 }
 
 function makeDocument(

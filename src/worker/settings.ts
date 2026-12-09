@@ -40,3 +40,13 @@ function positiveInt(env: NodeJS.ProcessEnv, name: string): number | undefined {
   if (!Number.isInteger(value) || value <= 0) throw new Error(`${name} must be a positive whole number (got "${raw}")`);
   return value;
 }
+
+/**
+ * Phase 2: model jobs one worker runs at once (MODEL_WORKER_CONCURRENCY,
+ * default 2). Kept apart from the crawl settings: a model job mostly waits on
+ * the provider, and two per worker keeps four workers under the paid tier's
+ * request limits.
+ */
+export function modelWorkerConcurrency(env: NodeJS.ProcessEnv = process.env): number {
+  return positiveInt(env, "MODEL_WORKER_CONCURRENCY") ?? 2;
+}

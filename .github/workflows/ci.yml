@@ -27,7 +27,7 @@ jobs:
         ports: ["6379:6379"]
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 12
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:pg17  # Postgres 17 with pgvector (ADR-023)
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

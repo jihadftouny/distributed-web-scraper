@@ -48,7 +48,9 @@ function schemaFor(site: SiteConfig) {
       const widths = new Set([...(block.header.length > 0 ? [block.header.length] : []), ...block.rows.map((row) => row.length)]);
       if (widths.size > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["blocks", index, "rows"], message: "rows of different widths" });
     });
-    if (site.courses) {
+    if (site.courses?.pageWhenNone && doc.courseCode === null && doc.documentKey === doc.url) {
+      // Yale (ADR-021): a page without courses is one page document, with no course code.
+    } else if (site.courses) {
       if (doc.courseCode === null || !site.courses.courseCodePattern.test(doc.courseCode)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["courseCode"], message: `"${doc.courseCode ?? ""}" is not a course code` });
       }
