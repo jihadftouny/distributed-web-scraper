@@ -21,11 +21,14 @@ import { createLogger, setLogLevel } from "../shared/logger.js";
  *     Flash, queued on the workers like every model call);
  *   - refusals: the share of each category refused.
  *
- *   npm run eval -- [--mode rag|graph|both] [--setting 1|2] [--only q01,q17] [--no-judge] [--api http://localhost:3000]
+ *   npm run eval -- [--mode rag|graph|both] [--setting 1|2] [--only q01,q17] [--k 8] [--no-judge] [--api http://localhost:3000]
  *
  * Signs in with EVAL_USERNAME and EVAL_PASSWORD (never printed) and sends
  * the login cookie with each question, the way the web UI does (ADR-016).
- * Results go to eval/results/<mode>-s<setting>-<time>.json, with every
+ * --k: how many sources reach the model (RAG: the hybrid top k; graph:
+ * graphSourceBudget in graph/answer.ts). The default 8 names files as before;
+ * another k adds -k<k> to the name (decision C5 sweep).
+ * Results go to eval/results/<mode>-s<setting>[-k<k>]-<time>.json, with every
  * answer, its grade and the summary.
  */
 
@@ -97,6 +100,8 @@ async function main(): Promise<void> {
   const questions = file.questions.filter((q) => !only || only.has(q.id));
   const modes = values.mode === "both" ? ["rag", "graph"] : [values.mode];
   const setting = Number(values.setting);
+  const k = Number(values.k);
+  log.info("eval starting", { modes: modes.join(","), setting, k, questions: questions.length, judge: !values["no-judge"] });
   const cookie = await login(values.api);
 
   const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
@@ -109,7 +114,7 @@ async function main(): Promise<void> {
       const startedAt = Date.now();
       const rows: EvalRow[] = [];
       for (const q of questions) {
-        const reply = await ask(values.api, cookie, { question: q.question, mode, setting, k: Number(values.k) });
+        const reply = await ask(values.api, cookie, { question: q.question, mode, setting, k });
         const recall = q.category === "unanswerable" ? null : recallAt(5, reply.sources.map((s) => s.url), q.source_urls);
         let judgement: Judgement | null = null;
         if (!values["no-judge"]) {
@@ -142,12 +147,12 @@ async function main(): Promise<void> {
       }
       const summary = summarize(rows);
       const cost = rows.reduce((n, r) => n + r.askCostUsd + r.judgeCostUsd, 0);
-      const out = { mode, setting, at: new Date().toISOString(), judge: rows.some((r) => r.grade) ? "gemini-3.8-flash" : null, questions: rows.length, costUsd: cost, summary, rows };
+      const out = { mode, setting, k, at: new Date().toISOString(), judge: rows.some((r) => r.grade) ? "gemini-3.8-flash" : null, questions: rows.length, costUsd: cost, summary, rows };
       mkdirSync("eval/results", { recursive: true });
-      const path = join("eval/results", `${mode}-s${setting}-${out.at.slice(0, 16).replace(/[:T-]/g, "")}.json`);
+      const path = join("eval/results", `${mode}-s${setting}${k === 8 ? "" : `-k${k}`}-${out.at.slice(0, 16).replace(/[:T-]/g, "")}.json`);
       writeFileSync(path, JSON.stringify(out, null, 2));
-      log.info("eval run written", { mode, path, costUsd: cost.toFixed(4), s: Math.round((Date.now() - startedAt) / 1000) });
-      console.log(`\n${mode.toUpperCase()} (setting ${setting})`);
+      log.info("eval run written", { mode, k, path, costUsd: cost.toFixed(4), s: Math.round((Date.now() - startedAt) / 1000) });
+      console.log(`\n${mode.toUpperCase()} (setting ${setting}, k ${k})`);
       console.table(summary);
     }
   } finally {

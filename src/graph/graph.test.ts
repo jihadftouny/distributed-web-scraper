@@ -6,6 +6,7 @@ import { type ChunkContext, formerCodes, instructorsOf, selectorFacts, termOf } 
 import { courseKey, displayCode, instructorKey, instructorName } from "./ontology.js";
 import { buildCatalog, resolveCourse } from "./resolve.js";
 import { codesIn } from "./retrieve.js";
+import { FACT_CHUNKS, graphSourceBudget, HYBRID_CHUNKS } from "./answer.js";
 import { extractRequest } from "./pipeline.js";
 import { EXTRACT_SYSTEM, EXTRACT_SYSTEM_V2, EXTRACT_SYSTEM_V3, extractSystem } from "./prompts.js";
 
@@ -218,5 +219,18 @@ describe("valid JSON for extraction (ADR-028): the response schema and the bare-
     expect(validateExtraction(JSON.stringify({ nodes: [], edges: [] }), ctx)).not.toHaveProperty("repairedKeys");
     // Still broken after the repair (nodes keyed by type): refused as before.
     expect(validateExtraction('{\n  "nodes": [\n    {"type": "Topic"}\n  ],\n  Program: {}\n}', ctx).rejected[0]!.reason).toBe("the reply is not a JSON object with nodes and edges");
+  });
+});
+
+describe("graph source budget (decision C5: 8 vs 12 sources)", () => {
+  it("the default k of 8 keeps 8 fact chunks and 5 hybrid chunks", () => {
+    expect(graphSourceBudget()).toEqual({ factChunks: FACT_CHUNKS, hybridChunks: HYBRID_CHUNKS });
+    expect(graphSourceBudget(8)).toEqual({ factChunks: 8, hybridChunks: 5 });
+  });
+  it("k = 12 gives 12 fact chunks and 8 hybrid ones (same ratio, rounded)", () => {
+    expect(graphSourceBudget(12)).toEqual({ factChunks: 12, hybridChunks: 8 });
+  });
+  it("never goes below one of each", () => {
+    expect(graphSourceBudget(1)).toEqual({ factChunks: 1, hybridChunks: 1 });
   });
 });

@@ -30,6 +30,17 @@ const log = createLogger("graph-answer");
 export const FACT_CHUNKS = 8;
 export const HYBRID_CHUNKS = 5;
 
+/**
+ * How many chunks reach the model, from the request's k (pure; decision C5's
+ * sweep). The default k of 8 keeps FACT_CHUNKS and HYBRID_CHUNKS as they
+ * are; another k scales both by the same ratio (k = 12: 12 fact chunks and
+ * 8 hybrid ones).
+ */
+export function graphSourceBudget(k: number = FACT_CHUNKS): { factChunks: number; hybridChunks: number } {
+  const factChunks = Math.max(1, Math.round(k));
+  return { factChunks, hybridChunks: Math.max(1, Math.round((factChunks * HYBRID_CHUNKS) / FACT_CHUNKS)) };
+}
+
 /** The chunks behind the facts, in fact order, as sources. */
 async function chunksFor(pool: Pool, chunkIds: string[]): Promise<RetrievedChunk[]> {
   if (chunkIds.length === 0) return [];
@@ -68,7 +79,9 @@ export function assemble(subgraph: Subgraph, factChunks: RetrievedChunk[], hybri
 export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat: ChatModel, params: AskParams): Promise<Answer> {
   const startedAt = Date.now();
   const scope = questionScope(params.question, params.site, params.sites);
-  const [{ chunks }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: HYBRID_CHUNKS }), loadCatalog(pool)]);
+  const budget = graphSourceBudget(params.k);
+  log.info("graph source budget", { k: params.k, factChunks: budget.factChunks, hybridChunks: budget.hybridChunks });
+  const [{ chunks }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: budget.hybridChunks }), loadCatalog(pool)]);
   let seeds = await findSeeds(pool, params.question, scope.sites, catalog);
   let seedsFrom = "the question";
   if (seeds.length === 0) {
@@ -76,7 +89,7 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
     seedsFrom = "the top retrieved chunks";
   }
   const subgraph = await traverse(pool, seeds);
-  const factChunkIds = [...new Set(subgraph.edges.map((e) => e.evidence?.chunkId).filter((id): id is string => !!id))].slice(0, FACT_CHUNKS);
+  const factChunkIds = [...new Set(subgraph.edges.map((e) => e.evidence?.chunkId).filter((id): id is string => !!id))].slice(0, budget.factChunks);
   const { facts, sources } = assemble(subgraph, await chunksFor(pool, factChunkIds), chunks);
   const used = new Set(subgraph.edges.filter((e) => e.evidence && factChunkIds.includes(e.evidence.chunkId)).map((e) => e.id));
   const usedGraph: Subgraph = {
