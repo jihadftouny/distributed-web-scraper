@@ -261,6 +261,28 @@ Facts for the Phase 2 report sections, measured on the night's runs. Decisions s
 - ✅ The current documents: AUB 200, Stanford 107, Yale 3,202 (2,712 courses and 490 other pages): **3,509**. Both settings: **23,663 chunks, 15,989 distinct texts** (the rest are the same text in both settings, a cache hit), about 2.88 million tokens to embed.
 - 🟡 Tables stay whole up to 1,500 tokens and are split by rows (the header row repeated, a caption) only above that.
 - ✅ Tokens are estimated at 4 characters each (the providers' rule of thumb) to size pieces; the bill uses the provider's own count where it sends one (Gemini's batch embedding sends none, so those rows are marked estimated).
+- ✅ **The two settings compared (the brief's "chunking with comparison"), Dec 9 evening.** RAG mode only (the graph is built from setting 1's chunks), the 30 questions, k = 8, the defaults on main (re-ranking on in RAG), answers by `gemini-3.5-flash-lite`, graded by `gemini-3.8-flash`; each setting twice, run in turn (2, 1, 2, 1) in the same session. Results: `eval/results/rag-s1-chunking-*.json` and `rag-s2-chunking-*.json`.
+
+  | | Setting 1 (500 tokens) | Setting 2 (200 tokens) |
+  |---|---|---|
+  | Single fact (10) | 95%, 85% | 80%, 80% |
+  | Several universities (6) | 67%, 67% | 75%, 75% |
+  | Multi-hop (8) | 69%, 81% | 75%, 69% |
+  | Listing (2) | 100%, 100% | 100%, 100% |
+  | Unanswerable (4) | 100%, 100% | 100%, 100% |
+  | **All 30** | **83%, 83%** | **82%, 80%** |
+  | Recall@5 | 100%, 100% | 100%, 100% |
+  | Refused (of 30) | 5, 5 (the 4 unanswerable, plus one different question each run: q20, then q10) | 6, 6 (the 4 unanswerable, plus q05 and q17 in both runs) |
+  | Tokens sent to the answer model, per question | about 3,140 | about 2,020 |
+  | Cost per question (answer and re-ranking, judge excluded) | $0.0026 | $0.0022 |
+  | Time per answer (median) | 1.9 s | 1.9 s and 2.0 s |
+
+  - **Overall it is a tie within the noise** (about two questions between runs of the same setting, measured in "Part C closed"): setting 1 averages 83%, setting 2 81%. Both find the right page every time (Recall@5 100%).
+  - **Setting 1 wins on single facts**, and the gap repeats in both runs: setting 2 refused q05 (the AUB department chair) and q17 (CPSC 3700's prerequisites and who teaches them) both times, and gave a thinner answer to q02. A 200-token piece often holds only part of a course or a section, so the sentence that answers can arrive without the lines around it that the model needs to be sure.
+  - **Setting 2 wins on questions across universities** (75% against 67%, both runs): q15 (an AUB focus area and Yale's CPSC 3700) was right with small pieces and partly right with large ones, most likely because eight small pieces leave room for both universities' pages.
+  - **Setting 2 is cheaper**: about a third fewer tokens reach the answer model, so a question costs about 15% less. Speed is the same.
+  - No default was changed on this result; setting 1 stays the default (the choice is the student's).
+  - Spend: $0.39 in `model_calls` for the four runs (answers $0.14, re-ranking $0.15, judge $0.11, query embeddings under $0.001). No extraction call, nothing written to the graph.
 
 **Models and cost (report section 3).**
 - ✅ Prices read on Google's pricing page on Dec 7, 2026: `gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 per million in, $2.50 per million out (thinking counted as output).
