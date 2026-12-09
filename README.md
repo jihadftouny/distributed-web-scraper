@@ -19,7 +19,8 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 | Setup and scaling the workers | [Quick start](#quick-start) and [Scale the workers](#scale-the-workers), below |
 | Sample data export | [`export/`](export/): 905 cleaned documents (AUB 200, Stanford 107, Yale 598), and a document with all its versions ([`several-versions.json`](export/several-versions.json)) |
 | CI | the badge above; [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-019, each with the alternative it rejected |
+| Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-036 (Phase 1: 001 to 019; Phase 2: 020 to 036), each with the alternative it rejected |
+| Phase 2 report material | [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through): the measured facts for Parts A, B and C (chunking, cost, evaluation, failure cases, the graph); the Phase 2 report is written from them |
 | Tests | [`docs/testing.md`](docs/testing.md): 387 tests in five layers, and a map from every line of the brief to the test that proves it |
 | Scaling benchmark | [`docs/benchmark/`](docs/benchmark/) (`runs.csv`, `scaling.svg`); the results are in report §6.6 |
 
@@ -126,8 +127,8 @@ docs/          the report, decisions, testing, usage, diagrams and the benchmark
 | File | What it holds |
 |---|---|
 | [`docs/report/`](docs/report/) | The Phase 1 report: PDF, HTML and Markdown |
-| [`docs/usage.md`](docs/usage.md) | The full reference: development, crawl options, failures and the dead-letter queue, the web UI, the API, the proofs, the benchmark |
-| [`docs/decisions.md`](docs/decisions.md) | Architecture decision records, ADR-001 to ADR-019 |
+| [`docs/usage.md`](docs/usage.md) | The full reference: development, crawl options, failures and the dead-letter queue, the web UI, the API, the proofs, the benchmark; Phase 2: indexing, the Ask and Graph pages, `npm run eval` and `npm run graph` |
+| [`docs/decisions.md`](docs/decisions.md) | Architecture decision records, ADR-001 to ADR-036 |
 | [`docs/testing.md`](docs/testing.md) | The test harness and the requirement map |
-| [`docs/report-notes.md`](docs/report-notes.md) | The working notes the report was written from |
+| [`docs/report-notes.md`](docs/report-notes.md) | The working notes the Phase 1 report was written from, and the Phase 2 report material (from "Phase 2 notes: Part A" on) |
 | [`export/README.md`](export/README.md) | What the export holds, with counts |

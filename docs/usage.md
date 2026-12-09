@@ -2,7 +2,7 @@
 
 The [README](../README.md) has the quick start and how to scale the workers. This page has everything else about running the system. The design and the reasons behind it are in the [report](report/report.pdf) and in [`decisions.md`](decisions.md); the tests are in [`testing.md`](testing.md).
 
-**Contents:** [Development](#development) · [Crawl a site](#crawl-a-site) · [The data](#the-data-documents-and-versions) · [When things fail](#when-things-fail) · [The web UI](#the-web-ui) · [The API](#the-api-log-in-and-call-it) · [Proofs](#proofs-against-the-local-test-site-never-a-real-one) · [The scaling benchmark](#the-scaling-benchmark-the-local-test-site-only) · [Repository layout](#repository-layout-in-detail)
+**Contents:** [Development](#development) · [Crawl a site](#crawl-a-site) · [The data](#the-data-documents-and-versions) · [When things fail](#when-things-fail) · [The web UI](#the-web-ui) · [The API](#the-api-log-in-and-call-it) · [Proofs](#proofs-against-the-local-test-site-never-a-real-one) · [Phase 2, Part A](#phase-2-part-a-chunks-embeddings-and-cited-answers) · [Ask and Graph pages](#phase-2-in-the-web-ui-the-ask-and-graph-pages) · [Phase 2 commands](#phase-2-commands-the-evaluation-and-the-graph) · [The scaling benchmark](#the-scaling-benchmark-the-local-test-site-only) · [Repository layout](#repository-layout-in-detail)
 
 ## Development
 
@@ -159,6 +159,47 @@ npm run ask -- "What are the prerequisites for CPSC 3700?" --site yale   # a cit
 - **Retrieval** (`src/rag/retrieve.ts`): vector search and Phase 1's keyword search over chunks, merged by reciprocal rank fusion, with an optional site filter.
 - **Answers** (`src/rag/answer.ts`, prompt in `src/rag/prompts.ts`): cited [n] with the source URL and a snippet; citations to chunks that weren't retrieved are removed; no source, no answer.
 - **Cost:** every call is a row in `model_calls`: `SELECT purpose, sum(cost_usd) FROM model_calls GROUP BY purpose;`
+
+## Phase 2 in the web UI: the Ask and Graph pages
+
+Both pages need a model worker running (see Part A above); any signed-in account can use them.
+
+- **Ask** (`ui/src/pages/AskPage.tsx`, `POST /ask`): type a question and pick **RAG** or **GraphRAG** with the toggle. The answer shows numbered citations; each `[n]` links to its source page, and the Sources list under it gives each source's title, URL and the quoted snippet. When the sources hold no part of the answer, the page shows a "No source for this" badge instead of guessing (a refusal). The footer gives the mode, the time and the cost. In GraphRAG mode the page also draws the subgraph the answer used, with a link to the Graph page.
+- **Graph** (`ui/src/pages/GraphPage.tsx`, `GET /graph/nodes?q=` and `GET /graph/nodes/:id/neighbors`): the entity browser. Search for a course code, program, department, instructor or topic, pick a node from the list (each with its type and edge count), and its neighbourhood is drawn 1, 2 or 3 hops out. Click a node to re-centre on it; click an edge to see the sentences and source URLs behind it. The search and the node live in the address, so the back button works.
+
+## Phase 2 commands: the evaluation and the graph
+
+```bash
+npm run eval -- --mode rag --setting 1     # the 30 questions of eval/questions.json against POST /ask
+npm run graph -- stats                     # nodes, edges, evidence, rejections, merges
+```
+
+`npm run eval` signs in with `EVAL_USERNAME` and `EVAL_PASSWORD` (a viewer account is enough) and needs the API and a model worker running. Flags (`src/cli/eval.ts`):
+
+| Flag | What it does |
+|---|---|
+| `--mode rag\|graph\|both` | which pipeline to ask (default `both`, one run each) |
+| `--setting 1\|2` | which chunking setting to search (default 1; ADR-022) |
+| `--k 8` | how many sources reach the model (default 8) |
+| `--only q01,q17` | only these questions |
+| `--no-judge` | skip the LLM judge (no correctness grade) |
+| `--tag <label>` | a label added to the result's file name |
+| `--api <url>` | the API to ask (default `EVAL_API_URL` or `http://localhost:3000`) |
+
+Each run writes `eval/results/<mode>-s<setting>[-k<k>][-<tag>]-<time>.json` with every answer, its grade and the summary (per category: answer correctness, Recall@5, refusals), and prints the summary table.
+
+`npm run graph -- <subcommand>` (`src/cli/graph.ts`; every model call is a queued job or is recorded in `model_calls`):
+
+| Subcommand | What it does |
+|---|---|
+| `estimate --sample 30` | extract a sample for real, then price the rest |
+| `extract [--sites aub,yale] [--subset eval] [--limit N] [--wait]` | queue extraction jobs on the workers |
+| `stats` | nodes, edges, evidence, rejections, merges |
+| `merges --out <file>` | the merges, loose first: the hand check's sample |
+| `batch-plan`, `batch-submit`, `batch-poll`, `batch-write`, `batch-status` | the same extraction through the half-price Batch API |
+| `reextract-pending [--dry-run] [--max-usd 0.15]` | re-read the texts of pages that got a new version (ADR-030): cached texts are written for free, the rest go as one batch job; `--dry-run` sends no batch, only reports how many texts would go and their projected cost (cached texts are still written, as they cost nothing); run it again after `batch-poll` to write the answers |
+| `change-rate [--limit 50]` | pages done and pages changed per crawl |
+| `close-match`, `link-edges` | the two measured and switched-off options (ADR-033, ADR-036), each with `--remove` |
 
 ## The scaling benchmark (the local test site only)
 
