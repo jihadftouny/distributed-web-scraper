@@ -929,6 +929,10 @@ so most courses become two or more pieces. It tests size and overlap.
   structure already gives (between courses, at headings): the handbook keeps it
   for text without reliable headings. "Then go with smaller pieces."
 
+## The comparison, and the default (Dec 9)
+
+Measured on the 30 questions in RAG mode, two runs each (`eval/results/rag-s1-chunking-*`, `rag-s2-chunking-*`): setting 1 scored 83% and 83%, setting 2 82% and 80%, a tie inside the run-to-run noise. Setting 1 wins single facts (95% and 85% against 80% and 80%: a 200-token piece can hold the answering sentence without the lines around it, so the model refuses); setting 2 wins questions across two universities (75% against 67%) and is about 15% cheaper per question. **Jihad, Dec 9: setting 1 stays the default.**
+
 ## Consequences
 
 - 500 is a ceiling, never a size to fill: an embedding is the same length
