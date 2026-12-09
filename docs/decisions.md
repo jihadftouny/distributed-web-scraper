@@ -1478,7 +1478,7 @@ noise of today. It goes in the report as a next step.
 
 ---
 
-# ADR-033: A close match for the model's supporting sentence, kept after the measurement (decision C6)
+# ADR-033: The supporting sentence stays an exact quote; the close match was built, measured and switched off (decision C6)
 
 Date: 2026-12-09
 Status: accepted
@@ -1495,7 +1495,9 @@ picked at random were true (`eval/results/c6-close-match-2026-12-09.md`).
 
 ## Decision
 
-`GRAPH_SPAN_MATCH=close` (`src/graph/closeMatch.ts`), now the default:
+**Exact quotes stay the default; the close match is built but off** (`GRAPH_SPAN_MATCH=exact`, `src/graph/closeMatch.ts`). Jihad, Dec 9, after four runs: "Turn it off. It's not worth keeping, to be honest." By his own rule for every switch (explain-back, Dec 9): "if it stayed the same, then we're not going to keep it." Over four runs the close-match graph averaged 77% against 76.5% without it, a gain about ten times smaller than the run-to-run noise; about 1 in 10 admitted facts looked wrong in a sample (roughly 160 false links); and exact quotes keep the brief's promise that every link shows a sentence that is really on the page. The 1,604 admitted facts were removed (`close-match --remove`).
+
+What was built and measured (kept in the code, off):
 
 1. The exact match is tried first. If it fails, both texts are lowercased,
    "..." and every character that is not a letter or digit become spaces (so
@@ -1526,18 +1528,19 @@ twice against the new baseline.
 | **All 30** | **78%, 75%** | **80%, 78%** |
 | Recall@5 | 100%, 100% | 96%, 96% |
 
-No category lower, the overall higher: kept. q19 ("or permission of the
+No category lower and the overall higher on these two runs, so it was first kept; the final-configuration runs then showed the gain was inside the noise, and Jihad switched it off. q19 ("or permission of the
 instructor") went to right once. Recall@5 fell by one question (q09's page
 moved from the first 5 to 6th), with q09 still graded right both times.
 
 ## Alternatives considered (and why rejected)
 
-- **Keep it exact.** Every link shows a word-for-word sentence, but true
-  facts were lost because the model reworded a sentence.
+- **Close match on.** About 1,600 more facts (mostly course codes taken out
+  of lists, and table rows), but no measurable gain on the 30 questions, about
+  1 in 10 possibly wrong, and links whose sentence is no longer word for word.
 
 ## Consequences
 
-- The graph has 14,275 nodes and 31,820 edges.
+- The admitted facts were removed; the graph is back to its exact-quote facts.
 - A reworded sentence could still hide a wrong fact; the 80% threshold and
   storing the page's sentence (not the model's words) limit that.
 - RAG mode does not use the graph, so it is unaffected.

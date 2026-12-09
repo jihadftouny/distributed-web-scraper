@@ -24,11 +24,11 @@ export type SpanMatch = "exact" | "close";
 
 export const CLOSE_MATCH_SHARE = 0.8;
 
-/** GRAPH_SPAN_MATCH (pure): close unless "exact" is asked for (ADR-033). */
+/** GRAPH_SPAN_MATCH (pure): exact unless "close" is asked for (ADR-033: switched off Dec 9, no measurable gain). */
 export function spanMatchMode(raw: string | undefined): SpanMatch {
   const value = (raw ?? "").trim().toLowerCase();
-  if (value === "exact") return "exact";
-  if (value === "" || value === "close") return "close";
+  if (value === "" || value === "exact") return "exact";
+  if (value === "close") return "close";
   throw new Error(`GRAPH_SPAN_MATCH is exact or close, not "${raw}"`);
 }
 
