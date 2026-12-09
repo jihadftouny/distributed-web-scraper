@@ -7,6 +7,7 @@ import type { ModelJobData } from "../queue/modelQueue.js";
 import { judgeAnswer, type Judgement } from "../eval/judge.js";
 import { answerWithGraph } from "../graph/answer.js";
 import { chunksOfVersion, extractChunk, GRAPH_SETTING, type ExtractResult, type ExtractThinking } from "../graph/pipeline.js";
+import type { PendingAdded } from "../graph/pending.js";
 import type { ExtractPromptVersion } from "../graph/prompts.js";
 import { answerQuestion, type Answer } from "../rag/answer.js";
 import { indexVersion, recordUsage, type IndexResult } from "../rag/indexer.js";
@@ -42,6 +43,17 @@ export interface ModelJobDeps {
    * re-extracted). Not set: no extraction follows indexing.
    */
   queueExtraction?: (chunkIds: string[]) => Promise<number>;
+  /**
+   * Decision C3 (GRAPH_ON_INDEX=pending, the default): called instead of
+   * queueExtraction when an index job wrote a new version's setting-1
+   * chunks: the old version's facts go at once, the chunks join the waiting
+   * list (graph/pending.ts). Wins over queueExtraction when both are set.
+   */
+  addToPending?: (versionId: string) => Promise<PendingAdded>;
+  /** GRAPH_PENDING_THRESHOLD: send the list when it holds this many pages (not set: never automatically). */
+  pendingThreshold?: number | null;
+  /** Sends the waiting list as one batch job (the threshold's action). */
+  sendPending?: () => Promise<void>;
   /** Graph extraction's thinking setting (GEMINI_EXTRACT_THINKING); default when not set. */
   extractThinking?: ExtractThinking;
   /** Graph extraction's prompt version (GEMINI_EXTRACT_PROMPT); version 1 when not set. */
@@ -55,7 +67,14 @@ async function run(data: ModelJobData, deps: ModelJobDeps): Promise<ModelJobResu
   switch (data.kind) {
     case "index": {
       const result = await indexVersion(deps.pool, deps.embedder(), data.versionId, data.setting);
-      if (result.outcome === "indexed" && data.setting === GRAPH_SETTING && deps.queueExtraction) {
+      if (result.outcome === "indexed" && data.setting === GRAPH_SETTING && deps.addToPending) {
+        const added = await deps.addToPending(data.versionId);
+        log.info("graph re-read waits for the batch (decision C3)", { versionId: data.versionId, chunksAdded: added.chunksAdded, pagesWaiting: added.pagesWaiting, threshold: deps.pendingThreshold ?? "off" });
+        if (deps.pendingThreshold && deps.sendPending && added.pagesWaiting >= deps.pendingThreshold) {
+          log.info("waiting list reached the threshold: sending it as one batch", { pagesWaiting: added.pagesWaiting, threshold: deps.pendingThreshold });
+          await deps.sendPending();
+        }
+      } else if (result.outcome === "indexed" && data.setting === GRAPH_SETTING && deps.queueExtraction) {
         const added = await deps.queueExtraction(await chunksOfVersion(deps.pool, data.versionId));
         log.info("graph extraction queued for the new version", { versionId: data.versionId, jobs: added });
       }

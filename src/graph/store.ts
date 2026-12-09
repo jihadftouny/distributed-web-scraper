@@ -91,6 +91,24 @@ async function removeUnsupported(client: Client, nodeIds: string[], edgeIds: str
   return { edges: edges.rowCount ?? 0, nodes: nodes.rowCount ?? 0 };
 }
 
+/**
+ * A document's new version, before its chunks are read again (decision C3,
+ * graph/pending.ts): every piece of evidence from the document's OLDER
+ * versions is deleted, then the edges and nodes left with none (the same
+ * rule as step 1 and 4 of the write above). No model call.
+ */
+export async function removeOldVersionEvidence(client: Pick<Client, "query">, site: string, documentKey: string, version: number): Promise<{ oldEvidenceRemoved: number; edgesDeleted: number; nodesDeleted: number }> {
+  const removed = await client.query<{ node_id: string | null; edge_id: string | null }>(
+    "DELETE FROM kg_evidence WHERE site = $1 AND document_key = $2 AND document_version < $3 RETURNING node_id, edge_id",
+    [site, documentKey, version],
+  );
+  const lostNodes = removed.rows.map((r) => r.node_id).filter((id): id is string => id !== null);
+  const lostEdges = removed.rows.map((r) => r.edge_id).filter((id): id is string => id !== null);
+  const gone = lostNodes.length + lostEdges.length > 0 ? await removeUnsupported(client as Client, lostNodes, lostEdges) : { edges: 0, nodes: 0 };
+  log.info("old version's evidence removed", { site, documentKey, version, oldEvidenceRemoved: removed.rows.length, edgesDeleted: gone.edges, nodesDeleted: gone.nodes });
+  return { oldEvidenceRemoved: removed.rows.length, edgesDeleted: gone.edges, nodesDeleted: gone.nodes };
+}
+
 async function writeOnce(pool: Pool, ctx: ChunkContext, facts: Fact[], catalog: CourseCatalog): Promise<WriteResult> {
   const client = await pool.connect();
   const merges: Merge[] = [];

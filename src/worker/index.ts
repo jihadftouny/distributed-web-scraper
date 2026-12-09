@@ -10,9 +10,11 @@ import { contextFor, createCrawlServices } from "../crawler/services.js";
 import { getSite } from "../crawler/sites/index.js";
 import { createCrawlQueue, CRAWL_QUEUE, crawlKeys, loadCrawlInfo, type CrawlInfo, type CrawlJobData } from "../queue/crawlQueue.js";
 import { RedisFrontier } from "../queue/redisFrontier.js";
+import { recordNewVersion } from "../queue/changeRate.js";
 import { loadConfig } from "../shared/config.js";
 import { createLogger, setLogLevel } from "../shared/logger.js";
-import { createChatModel, createEmbeddingModel, createExtractModel, createJudgeModel, modelSettings, modelsConfigured } from "../models/index.js";
+import { createChatModel, createEmbeddingModel, createExtractBatchModel, createExtractModel, createJudgeModel, extractModelName, modelSettings, modelsConfigured } from "../models/index.js";
+import { addVersionToPending, graphOnIndexMode, PENDING_RATE_PER_TEXT, pendingThreshold, reextractPending } from "../graph/pending.js";
 import type { ChatModel, EmbeddingModel } from "../models/types.js";
 import { createModelQueue, enqueueExtractJobs, enqueueIndexJobs, MODEL_QUEUE, type ModelJobData } from "../queue/modelQueue.js";
 import { INDEXED_SITES } from "../rag/current.js";
@@ -104,7 +106,11 @@ async function processJob(job: Job<CrawlJobData>): Promise<void> {
   const frontier = new RedisFrontier(services.redis, queue, crawl, { recovering });
   // ADR-018: the crawl's mode decides whether the saved ETag / Last-Modified go out (crawlOne logs which).
   const ctx = contextFor(services, site, frontier, stats, crawl.mode);
-  ctx.onNewVersion = queueReindex;
+  ctx.onNewVersion = async (site, documentKey, version) => {
+    // Decision C3: how many pages change per crawl, before a re-read schedule is chosen.
+    await recordNewVersion(services.redis, crawlId, site, documentKey, version);
+    await queueReindex(site, documentKey, version);
+  };
   log.debug("crawl settings for this job", { jobId: job.id, url, crawlMode: crawl.mode, maxPages: crawl.maxPages, maxDepth: crawl.maxDepth });
   try {
     await crawlOne({ url, depth }, ctx);
@@ -166,11 +172,31 @@ let chat: ChatModel | undefined;
 let judge: ChatModel | undefined;
 let extractChat: ChatModel | undefined;
 /**
- * Graph extraction after indexing (Part C's updates: a page's new version
- * is re-extracted). On by default; GRAPH_ON_INDEX=false turns it off (a
- * re-crawl then re-embeds but doesn't re-extract until `npm run graph`).
+ * The graph after indexing (Part C's updates: a page's new version is
+ * re-extracted), GRAPH_ON_INDEX (graph/pending.ts):
+ *   pending (default, decision C3, Dec 9): the old version's facts go at
+ *     once, the re-read joins the waiting list, sent as one batch by
+ *     `npm run graph -- reextract-pending` (or automatically at
+ *     GRAPH_PENDING_THRESHOLD pages, off by default);
+ *   immediate ("true"): the Dec 8 behaviour, an extraction job per chunk;
+ *   off ("false"): nothing until `npm run graph`.
  */
-const graphOnIndex = (process.env.GRAPH_ON_INDEX ?? "true") !== "false";
+const graphOnIndex = graphOnIndexMode(process.env.GRAPH_ON_INDEX);
+const graphPendingThreshold = pendingThreshold(process.env.GRAPH_PENDING_THRESHOLD);
+/** The threshold's automatic send: the same function as the command, capped like it (GRAPH_PENDING_MAX_USD, default $1). */
+async function sendPendingList(): Promise<void> {
+  const label = `pending-auto-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  await reextractPending(services.pool!, {
+    model: extractModelName(models),
+    promptVersion: models.GEMINI_EXTRACT_PROMPT,
+    thinking: models.GEMINI_EXTRACT_THINKING,
+    batch: createExtractBatchModel(models),
+    label,
+    ratePerText: PENDING_RATE_PER_TEXT,
+    maxUsd: Number(process.env.GRAPH_PENDING_MAX_USD ?? "1"),
+    dir: "logs/batch",
+  });
+}
 
 /** A crawled document got a new version: queue its index jobs (both settings). Only the sites Phase 2 answers from, and only when a model is configured. */
 async function queueReindex(siteId: string, documentKey: string, version: number): Promise<void> {
@@ -190,7 +216,10 @@ const modelWorker = new Worker<ModelJobData>(
       chat: () => (chat ??= createChatModel(models)),
       judge: () => (judge ??= createJudgeModel(models)),
       extractChat: () => (extractChat ??= createExtractModel(models)),
-      queueExtraction: graphOnIndex ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
+      queueExtraction: graphOnIndex === "immediate" ? (chunkIds) => enqueueExtractJobs(modelQueue, chunkIds) : undefined,
+      addToPending: graphOnIndex === "pending" ? (versionId) => addVersionToPending(services.pool!, versionId) : undefined,
+      pendingThreshold: graphPendingThreshold,
+      sendPending: graphPendingThreshold ? sendPendingList : undefined,
       extractThinking: models.GEMINI_EXTRACT_THINKING,
       extractPrompt: models.GEMINI_EXTRACT_PROMPT,
     }),
@@ -205,7 +234,7 @@ const modelWorker = new Worker<ModelJobData>(
   },
 );
 modelWorker.on("ready", () =>
-  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, chatModel: models.GEMINI_CHAT_MODEL, extractModel: models.GEMINI_EXTRACT_MODEL ?? models.GEMINI_CHAT_MODEL, extractPrompt: models.GEMINI_EXTRACT_PROMPT, indexOnCrawl: indexingOn, graphOnIndex }),
+  log.info("waiting for model jobs", { queue: MODEL_QUEUE, concurrency: modelWorkerConcurrency(), embeddingProvider: models.EMBEDDING_PROVIDER, chatProvider: models.MODEL_PROVIDER, chatModel: models.GEMINI_CHAT_MODEL, extractModel: models.GEMINI_EXTRACT_MODEL ?? models.GEMINI_CHAT_MODEL, extractPrompt: models.GEMINI_EXTRACT_PROMPT, indexOnCrawl: indexingOn, graphOnIndex, graphPendingThreshold: graphPendingThreshold ?? "off" }),
 );
 modelWorker.on("error", (error) => log.error("model worker error", { error }));
 

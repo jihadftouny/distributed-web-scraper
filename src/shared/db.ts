@@ -388,6 +388,28 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       ALTER TABLE kg_reasks ADD CONSTRAINT kg_reasks_once UNIQUE (content_hash, model, prompt_version, response_schema);
     `,
   },
+  {
+    // Decision C3 (Jihad, Dec 9, 2026: "automatic but batched, triggered by
+    // hand for now"; graph/pending.ts): a new version's chunks wait here for
+    // their re-read instead of being extracted at once. The list goes out as
+    // one Batch API job (npm run graph -- reextract-pending); sent_job names
+    // the job a row's text went out in.
+    id: "013_kg_pending",
+    sql: `
+      CREATE TABLE kg_pending (
+        chunk_id      BIGINT      PRIMARY KEY REFERENCES chunks (id) ON DELETE CASCADE,
+        version_id    BIGINT      NOT NULL REFERENCES versions (id) ON DELETE CASCADE,
+        site          TEXT        NOT NULL,
+        document_key  TEXT        NOT NULL,
+        version       INTEGER     NOT NULL,
+        content_hash  TEXT        NOT NULL,
+        added_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+        sent_job      TEXT,
+        sent_at       TIMESTAMPTZ
+      );
+      CREATE INDEX kg_pending_hash_idx ON kg_pending (content_hash);
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */

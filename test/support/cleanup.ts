@@ -36,7 +36,7 @@ export async function deleteRowsUnder(db: Queryable, prefix: string): Promise<vo
 /** A crawl's keys in Redis (its info, seen-set, done and failed sets) and its place in the crawl indexes. */
 export async function deleteCrawlKeys(redis: Redis, crawlId: string, siteId?: string): Promise<void> {
   const keys = crawlKeys(crawlId);
-  await redis.del(keys.info, keys.urls, keys.done, keys.failed);
+  await redis.del(keys.info, keys.urls, keys.done, keys.failed, keys.changed);
   await redis.zrem(crawlIndexKeys.all, crawlId);
   if (siteId) await redis.zrem(crawlIndexKeys.site(siteId), crawlId);
 }
@@ -61,6 +61,7 @@ export async function deleteKeysUnder(redis: Redis, prefix: string): Promise<num
  */
 export async function deleteGraphRows(db: Queryable, site: string): Promise<void> {
   await db.query("DELETE FROM kg_rejections WHERE chunk_id IN (SELECT c.id FROM chunks c JOIN versions v ON v.id = c.version_id WHERE v.site = $1)", [site]);
+  await db.query("DELETE FROM kg_pending WHERE site = $1", [site]);
   await db.query("DELETE FROM kg_evidence WHERE site = $1", [site]);
   await db.query("DELETE FROM kg_merges WHERE from_key LIKE $1 OR to_key LIKE $1", [`${site}:%`]);
   await db.query("DELETE FROM kg_edge e WHERE NOT EXISTS (SELECT 1 FROM kg_evidence v WHERE v.edge_id = e.id)");

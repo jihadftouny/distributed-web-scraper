@@ -17,6 +17,8 @@ import type { Fact } from "../graph/facts.js";
 import { validateExtraction } from "../graph/extract.js";
 import { jsonFailures, type ReaskResult, reaskJsonFailure } from "../graph/reask.js";
 import { recordUsage } from "../rag/indexer.js";
+import { PENDING_RATE_PER_TEXT, reextractPending } from "../graph/pending.js";
+import { crawlChangeRates } from "../queue/changeRate.js";
 import type { Queue } from "bullmq";
 
 /**
@@ -62,6 +64,13 @@ import type { Queue } from "bullmq";
  *   npm run graph -- batch-write [--concurrency 4]   writes every cached, not yet written chunk into the graph
  *   npm run graph -- batch-compare --label L --out <file>   compare items against the synchronous cache
  *   npm run graph -- batch-status
+ *
+ * Decision C3 (Dec 9, 2026; graph/pending.ts): a new version's re-read waits on a list.
+ *   npm run graph -- reextract-pending [--dry-run] [--max-usd 0.15] [--label L]
+ *       writes the waiting texts already cached (free), sends the rest as ONE
+ *       batch job (refused above --max-usd at $0.00069 a text); after
+ *       batch-poll, run it again to write the answers and empty the list
+ *   npm run graph -- change-rate [--limit 50]   pages done and pages changed per crawl
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -553,6 +562,7 @@ async function main(): Promise<void> {
       subset: { type: "string" },
       limit: { type: "string" },
       wait: { type: "boolean", default: false },
+      "dry-run": { type: "boolean", default: false },
       out: { type: "string", default: "logs/merges.json" },
       "timeout-min": { type: "string", default: "120" },
       "max-usd": { type: "string", default: "0.15" },
@@ -594,6 +604,27 @@ async function main(): Promise<void> {
     if (command === "stats") return await stats(pool);
     if (command === "merges") return await merges(pool, values.out);
     if (command === "batch-status") return await batchStatus(pool);
+    if (command === "reextract-pending") {
+      const settings = modelSettings();
+      const summary = await reextractPending(pool, {
+        model: chatModel,
+        promptVersion,
+        thinking: settings.GEMINI_EXTRACT_THINKING,
+        batch: values["dry-run"] ? null : createExtractBatchModel(settings),
+        label: values.label ?? `pending-${new Date().toISOString().replace(/[:.]/g, "-")}`,
+        ratePerText: PENDING_RATE_PER_TEXT,
+        maxUsd: Number(values["max-usd"]),
+        dir: BATCH_DIR,
+      });
+      console.log(JSON.stringify(summary, null, 2));
+      if (summary.job) console.log("Sent. When it has finished: npm run graph -- batch-poll, then npm run graph -- reextract-pending again to write the answers into the graph.");
+      return;
+    }
+    if (command === "change-rate") {
+      const rates = await crawlChangeRates(connection, Number(values.limit ?? 50));
+      console.table(rates);
+      return;
+    }
     if (command === "reask-json-failures") {
       const out = values.out === "logs/merges.json" ? "logs/reask-json-failures.json" : values.out;
       return await reaskFailures(pool, values.all ? undefined : Number(values.limit ?? 5), Number(values["max-usd"]), out, values.from === "all" ? "all" : "batch");
@@ -672,7 +703,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status, reask-json-failures)`);
+    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status, reask-json-failures, reextract-pending, change-rate)`);
   } finally {
     await queue.close();
     connection.disconnect();
