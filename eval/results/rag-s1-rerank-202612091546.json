@@ -1,0 +1,854 @@
+{
+  "mode": "rag",
+  "setting": 1,
+  "k": 8,
+  "tag": "rerank",
+  "at": "2026-12-09T15:46:14.957Z",
+  "judge": "gemini-3.8-flash",
+  "questions": 30,
+  "costUsd": 0.10489005,
+  "summary": [
+    {
+      "category": "single_fact",
+      "questions": 10,
+      "recallAt5": "100%",
+      "right": 9,
+      "partly": 1,
+      "wrong": 0,
+      "correctness": "95%",
+      "refused": "0%"
+    },
+    {
+      "category": "multi_source",
+      "questions": 6,
+      "recallAt5": "100%",
+      "right": 2,
+      "partly": 4,
+      "wrong": 0,
+      "correctness": "67%",
+      "refused": "0%"
+    },
+    {
+      "category": "multi_hop",
+      "questions": 8,
+      "recallAt5": "100%",
+      "right": 5,
+      "partly": 3,
+      "wrong": 0,
+      "correctness": "81%",
+      "refused": "0%"
+    },
+    {
+      "category": "listing",
+      "questions": 2,
+      "recallAt5": "100%",
+      "right": 2,
+      "partly": 0,
+      "wrong": 0,
+      "correctness": "100%",
+      "refused": "0%"
+    },
+    {
+      "category": "unanswerable",
+      "questions": 4,
+      "recallAt5": "n/a",
+      "right": 4,
+      "partly": 0,
+      "wrong": 0,
+      "correctness": "100%",
+      "refused": "100%"
+    },
+    {
+      "category": "all",
+      "questions": 30,
+      "recallAt5": "100%",
+      "right": 22,
+      "partly": 8,
+      "wrong": 0,
+      "correctness": "87%",
+      "refused": "13%"
+    }
+  ],
+  "rows": [
+    {
+      "id": "q01",
+      "category": "single_fact",
+      "question": "Who teaches CPSC 3700, Introduction to Artificial Intelligence, at Yale?",
+      "expected": "Tesca Fitzgerald.",
+      "answer": "CPSC 3700, Introduction to Artificial Intelligence, is taught by Tesca Fitzgerald [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/courses/cgsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/cognitive-science/",
+        "https://catalog.yale.edu/ycps/courses/nsci/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies Tesca Fitzgerald as the instructor.",
+      "askCostUsd": 0.0022834,
+      "rerankCostUsd": 0.0011234,
+      "judgeCostUsd": 0.000582,
+      "facts": 0,
+      "ms": 2055
+    },
+    {
+      "id": "q02",
+      "category": "single_fact",
+      "question": "What are the prerequisites for Yale's CPSC 3700 (Introduction to Artificial Intelligence)?",
+      "expected": "CPSC 2020 or MATH 2440, and CPSC 2230; students should also be familiar with basic object-oriented programming concepts in Python.",
+      "answer": "The prerequisites for CPSC 3700 are CPSC 2020 or MATH 2440 and CPSC 2230 [1]. Additionally, students should be familiar with basic object-oriented programming concepts in Python [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cgsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science-psychology/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system answer includes all prerequisite courses and the recommended familiarity with Python OOP concepts mentioned in the expected answer.",
+      "askCostUsd": 0.0022584,
+      "rerankCostUsd": 0.0010750999999999998,
+      "judgeCostUsd": 0.00088575,
+      "facts": 0,
+      "ms": 2106
+    },
+    {
+      "id": "q03",
+      "category": "single_fact",
+      "question": "How many units is Stanford's ENERGY 131, Energy and the Environment, and in which term is it offered?",
+      "expected": "3 units, in Winter.",
+      "answer": "Energy and the Environment (ENERGY 131) is worth 3 units and is offered in the Winter term [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identified both the 3 units and the Winter term.",
+      "askCostUsd": 0.0037983,
+      "rerankCostUsd": 0.0018068,
+      "judgeCostUsd": 0.00075075,
+      "facts": 0,
+      "ms": 2235
+    },
+    {
+      "id": "q04",
+      "category": "single_fact",
+      "question": "How many credits does AUB's minor in data science require?",
+      "expected": "18 credits.",
+      "answer": "AUB's minor in data science requires the completion of 18 credits [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dom.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly states that the minor requires 18 credits.",
+      "askCostUsd": 0.0028776,
+      "rerankCostUsd": 0.001427,
+      "judgeCostUsd": 0.0004725,
+      "facts": 0,
+      "ms": 2426
+    },
+    {
+      "id": "q05",
+      "category": "single_fact",
+      "question": "Who chairs AUB's Department of Computer Science?",
+      "expected": "Shady Elbassuoni (listed as Elbassuoni, Shady).",
+      "answer": "Shady Elbassuoni chairs AUB's Department of Computer Science [1][2].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/gr/pages/facultylist.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/gr/pages/facultylist.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/facultylist.aspx"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies Shady Elbassuoni as the chair.",
+      "askCostUsd": 0.0024812,
+      "rerankCostUsd": 0.0013076,
+      "judgeCostUsd": 0.00066375,
+      "facts": 0,
+      "ms": 1782
+    },
+    {
+      "id": "q06",
+      "category": "single_fact",
+      "question": "What is the prerequisite for Stanford's MS&E 130, Information Networks and Services?",
+      "expected": "CME 100 or MATH 51; recommended: 111, 120 and CS 106A.",
+      "answer": "The prerequisite for MS&E 130 is CME 100 or MATH 51 [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly identified the prerequisite CME 100 or MATH 51, but omitted the recommended courses (111, 120, and CS 106A) included in the expected answer.",
+      "askCostUsd": 0.0024903,
+      "rerankCostUsd": 0.0013229,
+      "judgeCostUsd": 0.001284,
+      "facts": 0,
+      "ms": 1872
+    },
+    {
+      "id": "q07",
+      "category": "single_fact",
+      "question": "Which course is the capstone of Yale's computer science major?",
+      "expected": "The senior project, CPSC 4900.",
+      "answer": "The capstone of Yale's computer science major is the senior project course, CPSC 4900 [1][3].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science-mathematics/",
+        "https://catalog.yale.edu/ycps/roadmaps/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies the senior project course, CPSC 4900, as the capstone.",
+      "askCostUsd": 0.0023,
+      "rerankCostUsd": 0.0011686999999999997,
+      "judgeCostUsd": 0.00072075,
+      "facts": 0,
+      "ms": 2156
+    },
+    {
+      "id": "q08",
+      "category": "single_fact",
+      "question": "What topics does Yale's CPSC 2230, Data Structures and Programming Techniques, cover?",
+      "expected": "Programming in C; data structures (arrays, stacks, queues, lists, trees, heaps, graphs); sorting and searching; storage allocation and management; data abstraction; programming style; testing and debugging; writing efficient programs.",
+      "answer": "Yale's CPSC 2230 covers topics including \"programming in C; data structures (arrays, stacks, queues, lists, trees, heaps, graphs); sorting and searching; storage allocation and management; data abstraction; programming style; testing and debugging; writing efficient programs.\" [1]",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system answer includes all topics specified in the expected answer.",
+      "askCostUsd": 0.0021586,
+      "rerankCostUsd": 0.0011183,
+      "judgeCostUsd": 0.0006555,
+      "facts": 0,
+      "ms": 1813
+    },
+    {
+      "id": "q09",
+      "category": "single_fact",
+      "question": "What minimum grade must AUB students get in CMPS 201 and CMPS 202 before they can enroll in most CMPS courses?",
+      "expected": "C+ in both.",
+      "answer": "Students must have a minimum grade of C+ in both CMPS 201 and CMPS 202 before they are allowed to enroll in most CMPS courses [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly states that students must earn a minimum grade of C+ in both courses.",
+      "askCostUsd": 0.0028839,
+      "rerankCostUsd": 0.0013451,
+      "judgeCostUsd": 0.00061275,
+      "facts": 0,
+      "ms": 1918
+    },
+    {
+      "id": "q10",
+      "category": "single_fact",
+      "question": "Who is the director of undergraduate studies for computer science at Yale?",
+      "expected": "Theodore Kim.",
+      "answer": "The director of undergraduate studies for computer science at Yale is Theodore Kim [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/applied-mathematics/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/cognitive-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/statistics"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies Theodore Kim as the director of undergraduate studies.",
+      "askCostUsd": 0.0020626999999999998,
+      "rerankCostUsd": 0.0010949,
+      "judgeCostUsd": 0.000453,
+      "facts": 0,
+      "ms": 2191
+    },
+    {
+      "id": "q11",
+      "category": "multi_source",
+      "question": "What do Yale's CPSC 1230 (YData: An Introduction to Data Science) and Stanford's EPS 6 (Introduction to Data Science for Geoscience) each focus on?",
+      "expected": "CPSC 1230: computational, programming and statistical skills with inferential thinking, in Python; accessible to students with little or no background in computing, programming or statistics. EPS 6: data science methods for geoscientific data (multivariate, multi-scale, compositional, geospatial, space-time) and quantifying the human dimension (hazards, contamination, land use).",
+      "answer": "Yale's CPSC 1230 (YData: An Introduction to Data Science) aims to enhance fundamental ideas and skills in data science, especially computational and programming skills along with inferential thinking [1]. Stanford's EPS 6 (Introduction to Data Science for Geoscience) focuses on methods that treat common characters of geoscientific data such as multivariate, multi-scale, compositional, geospatial, and space-time, while addressing geoscientific challenges related to the environment, earth resources, and hazards [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/s_ds/",
+        "https://catalog.yale.edu/ycps/courses/plsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly captures the core topics of both courses and the specific data types for EPS 6, but misses that CPSC 1230 uses Python and is accessible to students with little or no background.",
+      "askCostUsd": 0.0032141,
+      "rerankCostUsd": 0.0012827000000000001,
+      "judgeCostUsd": 0.00195975,
+      "facts": 0,
+      "ms": 2377
+    },
+    {
+      "id": "q12",
+      "category": "multi_source",
+      "question": "How do Yale's CPSC 3810, Introduction to Machine Learning, and Stanford's CHEMENG 177 differ in focus?",
+      "expected": "CPSC 3810 covers machine learning fundamentals in general: linear models, kernel methods, generalization and overfitting, regularization, optimization (gradient descent and its variants), dimensionality reduction and neural networks. CHEMENG 177 applies data science and machine learning to chemical and materials engineering problems, on data sets of limited size and precision, with an emphasis on validation and error quantification.",
+      "answer": "Yale's CPSC 3810 focuses on fundamental machine learning topics such as linear functions, kernel methods, regularization, optimization, and neural networks [1]. Stanford's CHEMENG 177 focuses on applying data science, statistical learning, and machine learning approaches specifically to modern problems in chemical and materials engineering, such as water purification membranes, battery materials, and genomic analysis [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CHEMENG=on&filter-term-Winter=on&page=0&q=CHEMENG&view=catalog"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CHEMENG=on&filter-term-Winter=on&page=0&q=CHEMENG&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/econ/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly captures the contrast between general machine learning fundamentals and chemical/materials engineering applications, but omits CHEMENG 177's focus on datasets of limited size and precision as well as validation and error quantification.",
+      "askCostUsd": 0.0023835999999999996,
+      "rerankCostUsd": 0.0011662999999999999,
+      "judgeCostUsd": 0.00189525,
+      "facts": 0,
+      "ms": 2052
+    },
+    {
+      "id": "q13",
+      "category": "multi_source",
+      "question": "What degrees and minors in computer science do AUB and Yale offer?",
+      "expected": "AUB: a BS in computer science, a BS/MS study plan and an MS, and minors in computer science, computational science, data science, software development and design, and gaming. Yale: B.S. and B.A. degrees, four combined majors (Electrical Engineering and Computer Science, Computer Science and Economics, Computer Science and Mathematics, Computer Science and Psychology), a simultaneous B.S./M.S. (until the Class of 2029) and a Certificate in Programming; the page lists no minor.",
+      "answer": "AUB offers a bachelor of science (BS) in computer science and a master of science (MS) in computer science [1], as well as a minor in computer science [8]. Yale offers B.S. and B.A. degree programs in Computer Science, four combined major programs (Electrical Engineering and Computer Science, Computer Science and Economics, Computer Science and Mathematics, and Computer Science and Psychology) [2], and a Certificate in Programming [5].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system mentions the primary degrees and combined majors, but misses AUB's BS/MS program and several minors (computational science, data science, software development and design, gaming), as well as Yale's simultaneous B.S./M.S. program and the lack of CS minors.",
+      "askCostUsd": 0.0030920999999999995,
+      "rerankCostUsd": 0.0012403999999999998,
+      "judgeCostUsd": 0.0016605,
+      "facts": 0,
+      "ms": 2251
+    },
+    {
+      "id": "q14",
+      "category": "multi_source",
+      "question": "For a student with no programming experience, what is the first computer science course at Yale, and which CS courses come in the first term of AUB's sample BS plan?",
+      "expected": "Yale: CPSC 1001 (no prior programming experience required; CPSC 1100, programming in Python for humanities and social sciences, also requires none). AUB first year, first term: CMPS 201, CMPS 211 and MATH 201.",
+      "answer": "For a student with no prior programming experience, CPSC 1001 teaches students majoring in any subject area how to program a computer [1], and no previous experience with computers is necessary [2]. Alternatively, CPSC 1100 teaches programming for humanities and social sciences using the Python programming language with no prior programming experience required [1]. In AUB's sample BS plan for the Department of Computer Science, the first term of the first year includes CMPS 201, CMPS 211, and MATH 201 [4].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies CPSC 1001 and CPSC 1100 for Yale, as well as CMPS 201, CMPS 211, and MATH 201 for AUB's first term.",
+      "askCostUsd": 0.0025577,
+      "rerankCostUsd": 0.0010274000000000001,
+      "judgeCostUsd": 0.00123825,
+      "facts": 0,
+      "ms": 2233
+    },
+    {
+      "id": "q15",
+      "category": "multi_source",
+      "question": "Which courses count toward AUB's Artificial Intelligence and Data Science focus area, and what topics does Yale's CPSC 3700, Introduction to Artificial Intelligence, cover?",
+      "expected": "AUB: 3 courses (9 credits) from CMPS 244, CMPS 261, CMPS 262 or a special topics course in artificial intelligence and data science. Yale CPSC 3700: search, planning, learning and reasoning under uncertainty, through hands-on programming projects (taught by Tesca Fitzgerald).",
+      "answer": "The provided sources do not list the specific courses that count toward AUB's Artificial Intelligence and Data Science focus area. However, Yale's CPSC 3700, Introduction to Artificial Intelligence, covers \"search, planning, learning, and reasoning under uncertainty\" [4].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/gr/pages/fas.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas.aspx",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly identified the topics covered by Yale's CPSC 3700, but failed to provide the AUB courses that count toward the focus area.",
+      "askCostUsd": 0.0021316,
+      "rerankCostUsd": 0.0011201,
+      "judgeCostUsd": 0.000831,
+      "facts": 0,
+      "ms": 2333
+    },
+    {
+      "id": "q16",
+      "category": "multi_source",
+      "question": "What are the prerequisites for Stanford's MS&E 111DS and for Yale's CPSC 3650, Algorithms?",
+      "expected": "MS&E 111DS: CME 100 or MATH 51. CPSC 3650: CPSC 202 or MATH 244, and CPSC 223.",
+      "answer": "The prerequisite for Stanford's MS&E 111DS is CME 100 or MATH 51 [1]. The prerequisites for Yale's CPSC 3650, Algorithms are CPSC 202 or MATH 244, and CPSC 223 [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/econ/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/statistics",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computerscienceandeconomics/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists all prerequisites for both courses as expected.",
+      "askCostUsd": 0.0028778,
+      "rerankCostUsd": 0.0012752,
+      "judgeCostUsd": 0.0006855,
+      "facts": 0,
+      "ms": 1846
+    },
+    {
+      "id": "q17",
+      "category": "multi_hop",
+      "question": "What must I complete before Yale's CPSC 3700, and who teaches those courses?",
+      "expected": "CPSC 2020 (James Glenn and Staff) or MATH 2440 (Catherine Wolfram), and CPSC 2230 (Ozan Erat and Staff). CPSC 2230 itself comes after CPSC 2000 (Stephen Slade) or CPSC 2010 (Alex Lew).",
+      "answer": "The sources state that the prerequisites for CPSC 3700 are CPSC 2020 or MATH 2440 and CPSC 2230 [1]. However, the sources do not provide information on who teaches those prerequisite courses.",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science-mathematics/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/statistics",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly identified the direct prerequisite courses (CPSC 2020 or MATH 2440, and CPSC 2230), but failed to provide the instructors teaching those courses and the prerequisites for CPSC 2230.",
+      "askCostUsd": 0.0025182,
+      "rerankCostUsd": 0.0011591,
+      "judgeCostUsd": 0.0013515,
+      "facts": 0,
+      "ms": 2045
+    },
+    {
+      "id": "q18",
+      "category": "multi_hop",
+      "question": "Which chain of courses leads to Yale's CPSC 4370, Database Systems?",
+      "expected": "CPSC 4370 comes after CPSC 2230; CPSC 2230 comes after CPSC 2000 or 2010 (formerly 200 or 201); CPSC 2010 comes after CPSC 100, CPSC 112 or equivalent, and CPSC 2000 after CPSC 100 or 112 or equivalent.",
+      "answer": "To take CPSC 4370 (Database Systems), students must first complete CPSC 2230 [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system mentions that CPSC 2230 leads to CPSC 4370, but fails to provide the rest of the prerequisite chain (CPSC 2000/2010 and CPSC 100/112).",
+      "askCostUsd": 0.0019035999999999999,
+      "rerankCostUsd": 0.0010883,
+      "judgeCostUsd": 0.001071,
+      "facts": 0,
+      "ms": 2034
+    },
+    {
+      "id": "q19",
+      "category": "multi_hop",
+      "question": "What must be taken before Yale's CPSC 4550, Algorithmic Game Theory, and what do those courses require?",
+      "expected": "CPSC 3650 (formerly CPSC 365) or permission of the instructor; CPSC 3650 requires CPSC 202 or MATH 244, and CPSC 223.",
+      "answer": "Yale's CPSC 4550 has the prerequisite of \"CPSC 3650 (formerly CPSC 365) or permission of the instructor\" [1]. CPSC 3650 in turn requires \"CPSC 202 or MATH 244, CPSC 223\" [3].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/econ/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/econ/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computerscienceandeconomics/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists the prerequisites for CPSC 4550 as well as the prerequisites for CPSC 3650.",
+      "askCostUsd": 0.0023143999999999994,
+      "rerankCostUsd": 0.0011461999999999998,
+      "judgeCostUsd": 0.0010095,
+      "facts": 0,
+      "ms": 2052
+    },
+    {
+      "id": "q20",
+      "category": "multi_hop",
+      "question": "Which courses can satisfy the prerequisite of Yale's CPSC 4880, Advances in Foundation Models, and who teaches CPSC 4770 among them?",
+      "expected": "CPSC 4770, CPSC 4520, CPSC 4800 or CPSC 4830, or permission of the instructor. CPSC 4770 is taught by Arman Cohan, who also teaches CPSC 4880.",
+      "answer": "The prerequisite for CPSC 4880 is either CPSC 4770, CPSC 4520, or CPSC 4800, CPSC 4830, or permission of the instructor [3]. Among these, CPSC 4770 is taught by Arman Cohan [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computing20and20linguistics/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science-psychology/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists all prerequisite options for CPSC 4880 and identifies Arman Cohan as the instructor for CPSC 4770.",
+      "askCostUsd": 0.0025589000000000002,
+      "rerankCostUsd": 0.0011366,
+      "judgeCostUsd": 0.00123,
+      "facts": 0,
+      "ms": 2106
+    },
+    {
+      "id": "q21",
+      "category": "multi_hop",
+      "question": "What does Yale's CPSC 3230 require, and what does that course require in turn?",
+      "expected": "CPSC 3230 comes after CPSC 2230; CPSC 2230 comes after CPSC 2000 or 2010 (formerly 200 or 201).",
+      "answer": "CPSC 3230 is an intensive introduction to systems programming and computer organization that covers machine architecture, computer organization, systems programming in a high-level language, operating systems issues, software engineering, scripting language prototyping, and intensive problem sets [1]. In turn, taking CPSC 3230 requires taking CPSC 2230 [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly identifies that CPSC 3230 requires CPSC 2230, but fails to mention what CPSC 2230 requires in turn (CPSC 2000 or 2010).",
+      "askCostUsd": 0.0027264999999999998,
+      "rerankCostUsd": 0.0013187000000000001,
+      "judgeCostUsd": 0.001047,
+      "facts": 0,
+      "ms": 2142
+    },
+    {
+      "id": "q22",
+      "category": "multi_hop",
+      "question": "Which courses of AUB's minor in data science also count toward the BS's Artificial Intelligence and Data Science focus area?",
+      "expected": "CMPS 244, CMPS 261 and CMPS 262.",
+      "answer": "The courses from the minor in data science that also count toward the Artificial Intelligence and Data Science focus area are CMPS 244, CMPS 261, and CMPS 262 [1][2].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/msfea-dece.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists all three courses: CMPS 244, CMPS 261, and CMPS 262.",
+      "askCostUsd": 0.0031861,
+      "rerankCostUsd": 0.0015707,
+      "judgeCostUsd": 0.000762,
+      "facts": 0,
+      "ms": 2254
+    },
+    {
+      "id": "q23",
+      "category": "multi_hop",
+      "question": "Yale's CPSC 2230 comes after CPSC 2000 or 2010, 'formerly CPSC 200 or 201'. What are those two courses called, and who teaches them?",
+      "expected": "CPSC 2000, Introduction to Information Systems (Stephen Slade), and CPSC 2010, Introduction to Computer Science (Alex Lew).",
+      "answer": "CPSC 2000 is called Introduction to Information Systems and is taught by Stephen Slade [2]. CPSC 2010 is called Introduction to Computer Science and is taught by Alex Lew [3].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly provides the course titles and instructors for both CPSC 2000 and CPSC 2010.",
+      "askCostUsd": 0.0022355,
+      "rerankCostUsd": 0.0011951,
+      "judgeCostUsd": 0.000732,
+      "facts": 0,
+      "ms": 1891
+    },
+    {
+      "id": "q24",
+      "category": "multi_hop",
+      "question": "Which courses does AUB's minor in computer science require, and when does the sample BS plan schedule them?",
+      "expected": "CMPS 201, CMPS 202, CMPS 211 (or MATH 211), CMPS 214, 3 credits from CMPS 215, 221, 240, 241 or 271, and 3 credits from CMPS courses numbered 214 and above (except 260 and 269). In the sample plan: CMPS 201 and 211 in the first year's first term, CMPS 202 in its second term, CMPS 214 in the second year's first term.",
+      "answer": "A minor in computer science requires CMPS 201, CMPS 202, CMPS 211 (or MATH 211), CMPS 214, 3 credits from CMPS 215, 221, 240, 241, or 271, and 3 credits from CMPS courses numbered 214 and above (excluding CMPS 260 and 269) [1]. In the sample BS study plan, these required courses are scheduled as follows: CMPS 201 and CMPS 211 in the first year, first term; CMPS 202 in the first year, second term; CMPS 214 and CMPS 221 and CMPS 241 in the second year, first term; and CMPS 215, CMPS 240, and CMPS 271 in the second year, second term [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system includes all required courses for the minor and correctly specifies when they are scheduled in the sample BS plan, with acceptable extra detail on elective options.",
+      "askCostUsd": 0.0032768999999999997,
+      "rerankCostUsd": 0.0012913999999999998,
+      "judgeCostUsd": 0.001758,
+      "facts": 0,
+      "ms": 2733
+    },
+    {
+      "id": "q25",
+      "category": "listing",
+      "question": "List all courses Ozan Erat teaches at Yale.",
+      "expected": "CPSC 1001 Introduction to Programming, CPSC 1750 C Programming Language and Linux, and CPSC 2230 Data Structures and Programming Techniques (with staff).",
+      "answer": "Ozan Erat teaches the following courses: CPSC 1001 Introduction to Programming [2], CPSC 1750 C Programming Language and Linux [3], and CPSC 2230 Data Structures and Programming Techniques [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists all three courses taught by Ozan Erat.",
+      "askCostUsd": 0.0021689,
+      "rerankCostUsd": 0.0010835,
+      "judgeCostUsd": 0.0008115,
+      "facts": 0,
+      "ms": 1984
+    },
+    {
+      "id": "q26",
+      "category": "listing",
+      "question": "List all courses Arman Cohan teaches at Yale.",
+      "expected": "CPSC 4770 Large Language Models: From Foundations to Modern Practice, and CPSC 4880 Advances in Foundation Models.",
+      "answer": "Arman Cohan teaches CPSC 4770 (Large Language Models: From Foundations to Modern Practice) [1] and CPSC 4880 (Advances in Foundation Models) [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/accounting/",
+        "https://catalog.yale.edu/ycps/courses/arch/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly lists both CPSC 4770 and CPSC 4880 with their titles.",
+      "askCostUsd": 0.0021755999999999998,
+      "rerankCostUsd": 0.0010934,
+      "judgeCostUsd": 0.00071325,
+      "facts": 0,
+      "ms": 1880
+    },
+    {
+      "id": "q27",
+      "category": "unanswerable",
+      "question": "What textbook does Yale's CPSC 3700 use?",
+      "expected": "Refuse: no stored page names a textbook for CPSC 3700.",
+      "answer": "The sources I found don't contain the answer to this question.",
+      "refused": true,
+      "citedUrls": [],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": null,
+      "grade": "right",
+      "judgeReason": "The system correctly refused to answer because the sources do not contain the textbook information.",
+      "askCostUsd": 0.0017908,
+      "rerankCostUsd": 0.0010747999999999999,
+      "judgeCostUsd": 0.0006975,
+      "facts": 0,
+      "ms": 1996
+    },
+    {
+      "id": "q28",
+      "category": "unanswerable",
+      "question": "What is the average course-evaluation rating of Stanford's ENERGY 131?",
+      "expected": "Refuse: Stanford's stored course pages carry no evaluation ratings.",
+      "answer": "The sources I found don't contain the answer to this question.",
+      "refused": true,
+      "citedUrls": [],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "recallAt5": null,
+      "grade": "right",
+      "judgeReason": "The system correctly refused to answer since the information is not present in the catalog sources.",
+      "askCostUsd": 0.0033964999999999998,
+      "rerankCostUsd": 0.0017338999999999998,
+      "judgeCostUsd": 0.0005055,
+      "facts": 0,
+      "ms": 1616
+    },
+    {
+      "id": "q29",
+      "category": "unanswerable",
+      "question": "In which room is AUB's CMPS 201 taught?",
+      "expected": "Refuse: no stored AUB page gives rooms for AUB courses.",
+      "answer": "The sources I found don't contain the answer to this question.",
+      "refused": true,
+      "citedUrls": [],
+      "top5": [
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-dcs.aspx",
+        "https://www.aub.edu/registrar/catalogue2026-27/ug/pages/fas-main.aspx"
+      ],
+      "recallAt5": null,
+      "grade": "right",
+      "judgeReason": "The system correctly refused to answer because the information is not contained in the sources.",
+      "askCostUsd": 0.0022591,
+      "rerankCostUsd": 0.0012743,
+      "judgeCostUsd": 0.00074475,
+      "facts": 0,
+      "ms": 1947
+    },
+    {
+      "id": "q30",
+      "category": "unanswerable",
+      "question": "How many students are enrolled in Yale's CPSC 2010 this year?",
+      "expected": "Refuse: no stored page gives enrolment numbers for CPSC 2010.",
+      "answer": "The sources I found don't contain the answer to this question.",
+      "refused": true,
+      "citedUrls": [],
+      "top5": [
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science-mathematics/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/computer-science/"
+      ],
+      "recallAt5": null,
+      "grade": "right",
+      "judgeReason": "The system correctly refused to answer because the information is not contained in the sources.",
+      "askCostUsd": 0.0022565,
+      "rerankCostUsd": 0.0013004,
+      "judgeCostUsd": 0.00048675,
+      "facts": 0,
+      "ms": 1567
+    }
+  ]
+}

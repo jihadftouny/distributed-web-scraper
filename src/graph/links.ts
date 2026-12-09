@@ -25,6 +25,14 @@ const log = createLogger("graph-links");
  * pages they link to (same sites as the question); the chunk of those pages
  * closest to the question (by embedding) is added as a source, at most
  * LINK_CHUNKS (default 2) of them, each with its LINKS_TO fact.
+ *
+ * Measured Dec 9 (ADR-036), GraphRAG twice: 72% and 77% with it against 80%
+ * and 78% without (several universities 67% to 50% and 58%), so it stays
+ * built and off. The Page nodes and LINKS_TO edges stay in the graph; with
+ * LINK_EDGES off no retrieval step reaches them (seeds are Course, Program,
+ * Department, Instructor or Topic nodes, and no other edge touches a Page).
+ * A page's new version drops its links' evidence like any other, so the
+ * command is run again after a crawl.
  */
 
 export const PAGE_KEY_SQL = (site: string, url: string) => `${site} || ':' || lower(rtrim(${url}, '/'))`;

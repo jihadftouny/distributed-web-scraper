@@ -8,15 +8,21 @@ const log = createLogger("rerank");
 
 /**
  * Bonus 1, re-ranking (Jihad, Dec 9, 2026: Gemini, not a local model; kept
- * only if it helps). Behind RERANK (off by default):
+ * only if it helps). RERANK says where it runs:
  *
- *   RERANK=gemini         hybrid search returns RERANK_CANDIDATES chunks
- *                         (default 20); one call to the answer model
- *                         (gemini-3.5-flash-lite, inside the same queued ask
- *                         job as the answer) orders them against the
- *                         question; the best k go on (RAG: 8; GraphRAG: the
- *                         5 hybrid safety-net chunks).
- *   RERANK=off (default)  today's behaviour: the hybrid top k as fused.
+ *   RERANK=rag (default)  RAG mode only. Hybrid search returns
+ *                         RERANK_CANDIDATES chunks (default 20); one call to
+ *                         the answer model (gemini-3.5-flash-lite, inside the
+ *                         same queued ask job as the answer) orders them
+ *                         against the question; the best k (8) go on.
+ *   RERANK=gemini         both modes; in GraphRAG it orders the 5 hybrid
+ *                         safety-net chunks.
+ *   RERANK=off            the hybrid top k as fused (Dec 8's behaviour).
+ *
+ * Why the default is rag (ADR-035, measured Dec 9, twice per mode): RAG rose
+ * from 77% and 77% to 83% and 87%, no category lower beyond one question;
+ * GraphRAG fell from 80% and 78% to 78% and 73% (multi-hop 81/75 to 63/63),
+ * so it stays off there.
  *
  * Each passage is shown to the model cut to RERANK_PASSAGE_CHARS (default
  * 700) characters, to keep the extra call cheaper than the answer itself. The
@@ -25,20 +31,21 @@ const log = createLogger("rerank");
  */
 
 export interface RerankSettings {
-  on: boolean;
+  /** The modes it runs in. */
+  modes: ("rag" | "graph")[];
   candidates: number;
   passageChars: number;
 }
 
-/** RERANK, RERANK_CANDIDATES, RERANK_PASSAGE_CHARS (pure). */
+/** RERANK, RERANK_CANDIDATES, RERANK_PASSAGE_CHARS (pure). The default runs it in RAG mode only. */
 export function rerankSettings(env: NodeJS.ProcessEnv = process.env): RerankSettings {
-  const mode = (env.RERANK ?? "").trim().toLowerCase();
-  if (mode !== "" && mode !== "off" && mode !== "gemini") throw new Error(`RERANK is off or gemini, not "${env.RERANK}"`);
+  const mode = (env.RERANK ?? "").trim().toLowerCase() || "rag";
+  if (mode !== "off" && mode !== "rag" && mode !== "gemini") throw new Error(`RERANK is rag, gemini or off, not "${env.RERANK}"`);
   const candidates = Number(env.RERANK_CANDIDATES ?? "20");
   const passageChars = Number(env.RERANK_PASSAGE_CHARS ?? "700");
   if (!Number.isInteger(candidates) || candidates < 2) throw new Error(`RERANK_CANDIDATES must be a whole number above 1, not "${env.RERANK_CANDIDATES}"`);
   if (!Number.isInteger(passageChars) || passageChars < 100) throw new Error(`RERANK_PASSAGE_CHARS must be a whole number of at least 100, not "${env.RERANK_PASSAGE_CHARS}"`);
-  return { on: mode === "gemini", candidates, passageChars };
+  return { modes: mode === "off" ? [] : mode === "rag" ? ["rag"] : ["rag", "graph"], candidates, passageChars };
 }
 
 export const RERANK_SYSTEM = `You rank passages from university course catalogs by how useful each one is for answering a question.

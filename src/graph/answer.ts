@@ -82,8 +82,8 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
   const scope = questionScope(params.question, params.site, params.sites);
   const budget = graphSourceBudget(params.k);
   log.info("graph source budget", { k: params.k, factChunks: budget.factChunks, hybridChunks: budget.hybridChunks });
-  // Bonus 1 (RERANK=gemini): the hybrid safety-net chunks are the ones re-ranked (rag/rerank.ts).
-  const [{ chunks, rerankCostUsd, vector }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: budget.hybridChunks }, chat), loadCatalog(pool)]);
+  // Bonus 1 (only with RERANK=gemini; the default re-ranks RAG mode only, ADR-035): the hybrid safety-net chunks are the ones re-ranked.
+  const [{ chunks, rerankCostUsd, vector }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: budget.hybridChunks }, chat, "graph"), loadCatalog(pool)]);
   let seeds = await findSeeds(pool, params.question, scope.sites, catalog);
   let seedsFrom = "the question";
   if (seeds.length === 0) {

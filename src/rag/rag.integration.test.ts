@@ -16,6 +16,7 @@ import { processModelJob } from "../worker/modelJobs.js";
 import { answerQuestion } from "./answer.js";
 import { indexVersion } from "./indexer.js";
 import { hybridSearch } from "./retrieve.js";
+import { RERANK_SYSTEM } from "./rerank.js";
 
 /**
  * Part A end to end on the real Postgres (pgvector) and Redis, with the fake
@@ -111,6 +112,8 @@ describe.runIf(available)("Part A: indexing, re-indexing and retrieval", () => {
 
     // The fake chat cites every source it is given: [1] and the first source of the other site.
     const chat = new FakeChat((request) => {
+      // The default re-ranks RAG mode (ADR-035): the ranking call keeps the search's order.
+      if (request.system === RERANK_SYSTEM) return JSON.stringify({ order: [] });
       const sources = [...request.prompt.matchAll(/^\[(\d+)\] .*\nURL: https:\/\/(\S+?)\.example/gm)].map((m) => ({ n: Number(m[1]), site: m[2]! }));
       const firstOf = (site: string) => sources.find((s) => s.site === site)!.n;
       const a = firstOf(SITE_A);
@@ -122,6 +125,7 @@ describe.runIf(available)("Part A: indexing, re-indexing and retrieval", () => {
     expect(new Set(answer.citations.map((c) => new URL(c.url).hostname))).toEqual(new Set([`${SITE_A}.example`, `${SITE_B}.example`]));
     expect(answer.removedCitations).toEqual([99]);
     expect(answer.answer).not.toContain("[99]");
+    expect(chat.requests.filter((r) => r.system === RERANK_SYSTEM)).toHaveLength(1);
   });
 
   it("refuses when nothing is retrieved, without calling the model", async () => {

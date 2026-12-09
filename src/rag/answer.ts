@@ -145,8 +145,8 @@ export function questionScope(question: string, site: string | undefined, sites:
 
 /**
  * Hybrid retrieval for a question, scoped by questionScope() and with every
- * covered site given a place. With re-ranking on (bonus 1, rag/rerank.ts) and
- * a chat model given, the search returns RERANK_CANDIDATES chunks and one
+ * covered site given a place. With re-ranking on for this mode (bonus 1,
+ * rag/rerank.ts; by default RAG only) and a chat model given, the search returns RERANK_CANDIDATES chunks and one
  * model call keeps the best k; the per-site places are added after it, as
  * before.
  */
@@ -155,6 +155,7 @@ export async function retrieveForQuestion(
   embedder: EmbeddingModel,
   params: AskParams,
   chat?: ChatModel,
+  mode: "rag" | "graph" = "rag",
   rerankWith: RerankSettings = rerankSettings(),
 ): Promise<{ chunks: RetrievedChunk[]; site?: string; vector: number[]; rerankCostUsd?: number }> {
   const embedStarted = Date.now();
@@ -162,7 +163,7 @@ export async function retrieveForQuestion(
   const embedMs = Date.now() - embedStarted;
   const scope = questionScope(params.question, params.site, params.sites);
   if (!params.site) log.info("question scope", { site: scope.site ?? "all", sites: scope.sites.join(","), reason: scope.reason });
-  const reranking = rerankWith.on && chat !== undefined;
+  const reranking = rerankWith.modes.includes(mode) && chat !== undefined;
   const searchK = reranking ? Math.max(rerankWith.candidates, params.k) : params.k;
   let top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: scope.site, setting: params.setting, k: searchK }, embedMs);
   let rerankCostUsd: number | undefined;
