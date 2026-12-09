@@ -88,9 +88,17 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
     seeds = await seedsFromChunks(pool, chunks.slice(0, 3).map((c) => c.chunkId));
     seedsFrom = "the top retrieved chunks";
   }
-  const subgraph = await traverse(pool, seeds);
-  const factChunkIds = [...new Set(subgraph.edges.map((e) => e.evidence?.chunkId).filter((id): id is string => !!id))].slice(0, budget.factChunks);
-  const { facts, sources } = assemble(subgraph, await chunksFor(pool, factChunkIds), chunks);
+  // The scope fix (Dec 9, 2026; ADR-026 point 3): the walk stays inside the question's sites, and a fact
+  // chunk from another site is dropped as well (an edge's evidence is always on its own site's pages,
+  // so this second check should never fire; it is logged if it does).
+  const subgraph = await traverse(pool, seeds, scope.sites);
+  const candidateIds = [...new Set(subgraph.edges.map((e) => e.evidence?.chunkId).filter((id): id is string => !!id))];
+  const candidates = await chunksFor(pool, candidateIds);
+  const inScope = candidates.filter((c) => scope.sites.includes(c.site));
+  if (inScope.length < candidates.length) log.warn("fact chunks outside the question's sites dropped", { question: params.question, sites: scope.sites.join(","), dropped: candidates.length - inScope.length });
+  const factChunks = inScope.slice(0, budget.factChunks);
+  const factChunkIds = factChunks.map((c) => c.chunkId);
+  const { facts, sources } = assemble(subgraph, factChunks, chunks);
   const used = new Set(subgraph.edges.filter((e) => e.evidence && factChunkIds.includes(e.evidence.chunkId)).map((e) => e.id));
   const usedGraph: Subgraph = {
     seeds: subgraph.seeds,

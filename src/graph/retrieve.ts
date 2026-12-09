@@ -26,6 +26,13 @@ const log = createLogger("graph-retrieve");
  *     courses (the brief's CS 450 → CS 310 → CS 210).
  * The edges between the reached nodes are kept, nearest first, at most
  * MAX_EDGES.
+ *
+ * Scope (ADR-026, point 3: a question naming one university searches only
+ * that university): given the question's sites, the walk and the chain only
+ * step onto nodes of those sites, or onto topics (a topic belongs to no
+ * site). A topic is still never walked THROUGH, except as a seed; before the
+ * scope fix (Dec 9, 2026) a topic seed such as "computer science" led from an
+ * AUB question to Yale and Stanford courses (q05, q22).
  */
 
 export const MAX_SEEDS = 8;
@@ -108,24 +115,30 @@ export async function seedsFromChunks(pool: Pool, chunkIds: string[]): Promise<s
   return rows.map((r) => r.id);
 }
 
+/** A node is in scope when no sites are given, when it is a topic (no site), or when its key starts with one of the sites. */
+const IN_SCOPE = (alias: string) => `($2::text[] IS NULL OR ${alias}.type = 'Topic' OR split_part(${alias}.key, ':', 1) = ANY($2::text[]))`;
+
 const TRAVERSE_SQL = `
 WITH RECURSIVE
   walk(node_id, depth) AS (
       SELECT id, 0 FROM kg_node WHERE id = ANY($1::bigint[])
     UNION
-      SELECT CASE WHEN e.src_id = w.node_id THEN e.dst_id ELSE e.src_id END, w.depth + 1
+      SELECT nxt.id, w.depth + 1
         FROM walk w
         JOIN kg_node here ON here.id = w.node_id
         JOIN kg_edge e ON e.src_id = w.node_id OR e.dst_id = w.node_id
+        JOIN kg_node nxt ON nxt.id = CASE WHEN e.src_id = w.node_id THEN e.dst_id ELSE e.src_id END
        WHERE w.depth < ${WALK_HOPS}
          AND (w.depth = 0 OR here.type NOT IN ('Department', 'Topic'))
+         AND ${IN_SCOPE("nxt")}
   ),
   chain(node_id, depth) AS (
       SELECT id, 0 FROM kg_node WHERE id = ANY($1::bigint[]) AND type = 'Course'
     UNION
       SELECT e.dst_id, c.depth + 1
         FROM chain c JOIN kg_edge e ON e.src_id = c.node_id AND e.type = 'REQUIRES'
-       WHERE c.depth < ${CHAIN_HOPS}
+        JOIN kg_node nxt ON nxt.id = e.dst_id
+       WHERE c.depth < ${CHAIN_HOPS} AND ${IN_SCOPE("nxt")}
   ),
   reached AS (
     SELECT node_id, min(depth) AS depth FROM (SELECT * FROM walk UNION ALL SELECT * FROM chain) r GROUP BY node_id
@@ -144,11 +157,15 @@ SELECT e.id, e.type, e.src_id, e.dst_id, e.props, least(rs.depth, rd.depth) AS d
           e.id
  LIMIT ${MAX_EDGES}`;
 
-/** The subgraph around the seeds (one WITH RECURSIVE query), each edge with one piece of evidence. */
-export async function traverse(pool: Pool, seeds: string[]): Promise<Subgraph> {
+/**
+ * The subgraph around the seeds (one WITH RECURSIVE query), each edge with
+ * one piece of evidence. sites: the question's scope (above); not given, the
+ * walk goes everywhere (the graph view's behaviour).
+ */
+export async function traverse(pool: Pool, seeds: string[], sites?: readonly string[]): Promise<Subgraph> {
   if (seeds.length === 0) return { seeds, nodes: [], edges: [] };
   const startedAt = Date.now();
-  const edges = await pool.query<{ id: string; type: string; src_id: string; dst_id: string; props: Record<string, unknown>; depth: number }>(TRAVERSE_SQL, [seeds]);
+  const edges = await pool.query<{ id: string; type: string; src_id: string; dst_id: string; props: Record<string, unknown>; depth: number }>(TRAVERSE_SQL, [seeds, sites ? [...sites] : null]);
   const edgeIds = edges.rows.map((e) => e.id);
   const nodeIds = [...new Set([...seeds, ...edges.rows.flatMap((e) => [e.src_id, e.dst_id])])];
   const [nodes, evidence] = await Promise.all([
@@ -168,7 +185,7 @@ export async function traverse(pool: Pool, seeds: string[]): Promise<Subgraph> {
     nodes: nodes.rows.map((n) => ({ ...n, depth: depthOf.get(n.id) ?? 0 })).sort((a, b) => a.depth - b.depth || a.name.localeCompare(b.name)),
     edges: edges.rows.map((e) => ({ id: e.id, type: e.type, src: e.src_id, dst: e.dst_id, props: e.props, evidence: evidenceOf.get(e.id) ?? null })),
   };
-  log.info("traversed", { seeds: seeds.length, edges: result.edges.length, nodes: result.nodes.length, maxDepth: Math.max(0, ...edges.rows.map((e) => e.depth)), ms: Date.now() - startedAt });
+  log.info("traversed", { seeds: seeds.length, sites: sites ? sites.join(",") : "all", edges: result.edges.length, nodes: result.nodes.length, maxDepth: Math.max(0, ...edges.rows.map((e) => e.depth)), ms: Date.now() - startedAt });
   return result;
 }
 
