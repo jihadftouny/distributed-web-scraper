@@ -4,9 +4,9 @@
  * here and then breaking there"): the rule for the model's supporting
  * sentence ("span"), set by GRAPH_SPAN_MATCH.
  *
- *   exact (default): the span is in the chunk word for word, after
- *     lowercasing and collapsing spaces (the rule the graph was built with).
- *   close: lowercase both texts, turn "..." and every character that isn't a
+ *   exact: the span is in the chunk word for word, after lowercasing and
+ *     collapsing spaces (the rule the graph was built with on Dec 8).
+ *   close (the default since Dec 9, ADR-033): lowercase both texts, turn "..." and every character that isn't a
  *     letter or digit into a space (so a table's "|" separators are ignored),
  *     split into words; split the chunk into sentences (at line breaks and
  *     after . ! ? ; : followed by a space). The span passes when at least 80%
@@ -15,18 +15,20 @@
  *     every fact still shows a real sentence from the page.
  *
  * The rule measured on Dec 9 (eval/results/c6-close-match-2026-12-09.md):
- * 1,617 of the 1,955 stored sentence-mismatch rejections pass it. Pure.
+ * 1,617 of the 1,955 stored sentence-mismatch rejections pass it. Kept on
+ * because the measurement said so (ADR-033): GraphRAG 80% and 78% with the
+ * admitted facts against 78% and 75% without, no category lower. Pure.
  */
 
 export type SpanMatch = "exact" | "close";
 
 export const CLOSE_MATCH_SHARE = 0.8;
 
-/** GRAPH_SPAN_MATCH (pure): exact unless "close" is asked for. */
+/** GRAPH_SPAN_MATCH (pure): close unless "exact" is asked for (ADR-033). */
 export function spanMatchMode(raw: string | undefined): SpanMatch {
   const value = (raw ?? "").trim().toLowerCase();
-  if (value === "" || value === "exact") return "exact";
-  if (value === "close") return "close";
+  if (value === "exact") return "exact";
+  if (value === "" || value === "close") return "close";
   throw new Error(`GRAPH_SPAN_MATCH is exact or close, not "${raw}"`);
 }
 

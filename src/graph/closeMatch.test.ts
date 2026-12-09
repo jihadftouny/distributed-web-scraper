@@ -12,10 +12,10 @@ const chunk = [
 ].join("\n");
 
 describe("decision C6: the close rule for the supporting sentence", () => {
-  it("GRAPH_SPAN_MATCH is exact unless close is asked for", () => {
-    expect(spanMatchMode(undefined)).toBe("exact");
-    expect(spanMatchMode("")).toBe("exact");
-    expect(spanMatchMode("close")).toBe("close");
+  it("GRAPH_SPAN_MATCH is close unless exact is asked for (ADR-033, kept after the measurement)", () => {
+    expect(spanMatchMode(undefined)).toBe("close");
+    expect(spanMatchMode("")).toBe("close");
+    expect(spanMatchMode("exact")).toBe("exact");
     expect(() => spanMatchMode("loose")).toThrow(/exact or close/);
   });
 

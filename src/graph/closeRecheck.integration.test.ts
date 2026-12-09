@@ -65,6 +65,8 @@ beforeAll(async () => {
   const { rows } = await pool.query<{ id: string }>("SELECT id FROM versions WHERE site = $1", [SITE]);
   await indexVersion(pool, new FakeEmbeddings(MODEL), rows[0]!.id, 1);
   chunkId = (await pool.query<{ id: string }>("SELECT id FROM chunks WHERE version_id = $1 AND setting = 1", [rows[0]!.id])).rows[0]!.id;
+  // Built under the exact rule (Dec 8's graph), so the reworded edge is a stored rejection.
+  vi.stubEnv("GRAPH_SPAN_MATCH", "exact");
   await extractChunk(pool, chat, chunkId, catalog);
 });
 
