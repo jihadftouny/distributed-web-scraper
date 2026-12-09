@@ -1312,3 +1312,398 @@ The checks before it became the default:
   all`): 7 of 7 valid, $0.0139. No JSON failure is left in the cache; the
   graph has 14,203 nodes and 31,416 edges.
 - The report names this as a failure found, explained and fixed.
+
+---
+
+# ADR-029: GraphRAG mode gives the model the graph's facts plus a safety net of 5 search chunks (decision C2)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+In GraphRAG mode the model can see only what the graph found, or the graph's
+facts plus a few chunks from the normal hybrid search. The first keeps the
+RAG vs GraphRAG comparison clean; the second keeps a gap in the graph from
+turning into a refusal.
+
+## Decision
+
+The graph's facts, the chunks those facts came from (up to 8), plus the 5
+best chunks of the normal hybrid search, scoped like every search (ADR-026).
+This was already built on Dec 8, so the Dec 8 numbers stand. Jihad, Dec 9:
+"a safety net is good in the case we have to use GraphRAG as a requirement."
+
+## Alternatives considered (and why rejected)
+
+- **The graph's facts and their pages only.** It would show the graph's own
+  value most clearly, but every gap in the graph becomes a refusal.
+
+## Consequences
+
+- The report states the caveat: even with the net, GraphRAG scored lower
+  than RAG on single facts (75% against 95% on Dec 8; 65% to 75% against
+  80% on the Dec 9 baseline).
+- The root-cause check of Dec 9 found the other side of this choice: graph
+  facts and their chunks can push a useful search chunk out of the 5 (q05,
+  report notes).
+
+---
+
+# ADR-030: A changed page loses its old facts at once; its re-read waits on a list sent as one batch by hand (decision C3)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+The brief's Part C item 5: a new version of a page must update the graph.
+Re-extracting every new version at once keeps the graph current but spends
+money on every re-crawl without asking; extracting only by command costs
+nothing unasked but lets the graph fall behind. Jihad, Dec 9: "in my
+situation cost is the top priority. We would need to have the app running
+for a while to make a decision... I would go manual until proper data is
+collected on the update consistency of the pages crawled."
+
+## Decision
+
+Automatic but batched, triggered by hand for now (`src/graph/pending.ts`):
+
+1. When a page gets a new version, the old version's evidence is removed
+   and every edge or node no page supports any more is deleted, at once, in
+   one transaction (free, no model call).
+2. The new version's chunks go on a waiting list (`kg_pending`, migration
+   013) instead of being queued for extraction.
+3. `npm run graph -- reextract-pending` sends the whole list as one Batch
+   API job (half price) through the existing batch code. Texts already in
+   the cache are written from it with no call; texts already in a live job
+   are not sent twice; the run refuses if the projected cost passes a cap
+   (`--max-usd`); `--dry-run` shows the count and cost without sending.
+4. `GRAPH_PENDING_THRESHOLD=N` (off by default) sends the list on its own
+   once N pages are waiting.
+5. Every crawl logs how many pages got a new version
+   (`npm run graph -- change-rate`), the data Jihad wants before choosing a
+   schedule.
+
+`GRAPH_ON_INDEX` keeps the other modes: `immediate` (Dec 8's behaviour,
+queued at once) and `off`. The default is `pending`. This is the one default
+of the night switched by Jihad's decision rather than by a measurement; the
+Dec 8 behaviour is pinned by a test under `immediate`.
+
+## Alternatives considered (and why rejected)
+
+- **Queue the re-extraction at once (Dec 8's behaviour).** The graph stays
+  current, but every re-crawl that changes pages spends money unasked.
+- **Only when the extraction command is run.** Nothing unasked, but the old
+  facts would stay in the graph until then; the chosen option removes them
+  at once for free.
+
+## Consequences
+
+- Brief Part C item 5 is met by the waiting list; the report says the send
+  is manual on purpose, until the change-rate log shows how often pages
+  change.
+- Between a crawl and the send, a changed page has its Phase 1 facts but no
+  LLM facts; plain search still answers from its new chunks.
+- No batch was sent while building this; the tests stub the batch client.
+
+---
+
+# ADR-031: The graph walk reaches departments and topics but does not walk through them (decision C4)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+A department links to hundreds of courses, and a topic like "machine
+learning" to dozens. Walking through them answers "other courses on the same
+topic" questions, but floods the model with loosely related courses.
+
+## Decision
+
+Reach them, don't walk through them (already built on Dec 8). Jihad's words,
+approved for the video: "A keeps the facts focused and the cost low. Walking
+through departments floods the model with loosely related courses, which only
+a bigger, pricier model could sort out."
+
+## Alternatives considered (and why rejected)
+
+- **Walk through them too.** Better on "same topic" questions, but the facts
+  stop being focused and each question costs more.
+
+## Consequences
+
+- Questions of the form "which other courses cover X" get less from the
+  graph; the hybrid safety net (ADR-029) still searches the pages.
+
+---
+
+# ADR-032: 8 sources reach the model, and no per-question router (decision C5)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+An AUB answer missed one program because its page was the 10th result and
+only 8 reach the model. Jihad asked for a measurement rather than a guess:
+"can't we do some automated testing for things like this, and see how much
+more cost it would be?"
+
+## Decision
+
+**Keep 8.** The 30 questions at 8 and at 12 sources, both modes, twice each
+(`eval/results/sweep-2026-12-09.md`): 12 scored the same or lower (RAG 82%
+and 81% at 8, 77% and 80% at 12; GraphRAG 82% and 78% at 8, 78% and 80% at
+12) for about 30% more cost per question. Jihad: keep this finding in the
+report.
+
+**No router, report only.** Jihad's idea: decide per question whether RAG or
+GraphRAG answers it. Simulated from the real runs: RAG alone 81%, GraphRAG
+alone 78%, a perfect router by question type 84%. That is a ceiling: a real
+router has to guess the type and would land lower, within about one run's
+noise of today. It goes in the report as a next step.
+
+## Alternatives considered (and why rejected)
+
+- **12 sources.** Found both AUB programs in the single test, but on the 30
+  questions it did not score higher and cost about 30% more.
+- **A router.** At best about 3 points over RAG alone, before the guessing
+  error; not worth a second model call per question now.
+
+## Consequences
+
+- The known AUB miss stays; it is named in the report as the cost of k = 8.
+
+---
+
+# ADR-033: A close match for the model's supporting sentence, kept after the measurement (decision C6)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+Every fact the model extracts must come with its supporting sentence, and
+the sentence had to be in the chunk word for word. On the full graph 1,955
+items were refused only because the model reworded the sentence. Jihad, Dec
+9: "go with switching to close match and validate first as it might cause
+issues elsewhere... my concern is fixing here and then breaking there."
+Measured first: 1,617 of the 1,955 pass a close-match rule, and 9 of 10
+picked at random were true (`eval/results/c6-close-match-2026-12-09.md`).
+
+## Decision
+
+`GRAPH_SPAN_MATCH=close` (`src/graph/closeMatch.ts`), now the default:
+
+1. The exact match is tried first. If it fails, both texts are lowercased,
+   "..." and every character that is not a letter or digit become spaces (so
+   a table's "|" separators are ignored), and the chunk is split into
+   sentences. The item passes when at least 80% of its sentence's words
+   appear in ONE sentence of the chunk.
+2. The page's own sentence, as the page writes it, becomes the evidence, so
+   every fact still shows a real sentence from the page.
+3. It applies to new extractions, and the stored rejections were re-checked
+   with no model call (`npm run graph -- close-match --apply`): 1,604
+   items admitted (1,120 nodes, 484 edges), written through the normal
+   graph write path, so provenance and resolution are the same as for any
+   fact. Each admission is a row in `kg_close_admitted` (migration 014), so
+   `close-match --remove` with `GRAPH_SPAN_MATCH=exact` takes them all out
+   again. A backup of the database was taken first.
+
+Jihad's rule for keeping it: no category drops by more than about one
+question (the run-to-run noise) and the overall is not lower, GraphRAG run
+twice against the new baseline.
+
+| Category (GraphRAG) | Baseline, 2 runs | Close match, 2 runs |
+|---|---|---|
+| Single fact (10) | 75%, 65% | 75%, 75% |
+| Several universities (6) | 67%, 67% | 67%, 67% |
+| Multi-hop (8) | 75%, 75% | 81%, 75% |
+| Listing (2) | 100%, 100% | 100%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% |
+| **All 30** | **78%, 75%** | **80%, 78%** |
+| Recall@5 | 100%, 100% | 96%, 96% |
+
+No category lower, the overall higher: kept. q19 ("or permission of the
+instructor") went to right once. Recall@5 fell by one question (q09's page
+moved from the first 5 to 6th), with q09 still graded right both times.
+
+## Alternatives considered (and why rejected)
+
+- **Keep it exact.** Every link shows a word-for-word sentence, but true
+  facts were lost because the model reworded a sentence.
+
+## Consequences
+
+- The graph has 14,275 nodes and 31,820 edges.
+- A reworded sentence could still hide a wrong fact; the 80% threshold and
+  storing the page's sentence (not the model's words) limit that.
+- RAG mode does not use the graph, so it is unaffected.
+- The final-configuration runs (same settings) scored 73% and 78%: over
+  four runs the close-match graph averages 77% against the baseline's
+  76.5%. Not lower, so the rule still holds, but the gain is inside the
+  noise (report notes, "Part C closed").
+
+---
+
+# ADR-034: Topics in the model's own words, not from a fixed list (decision C7)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+The model names up to 5 topics per course. Free wording needs no list but
+gives near-duplicates ("ML", "machine learning"); a fixed list of about 30
+gives clean topics to compare across universities, but the list is work and
+misses anything not on it.
+
+## Decision
+
+Free topics (already built). Jihad, Dec 9: A, keep them free.
+
+## Alternatives considered (and why rejected)
+
+- **A fixed list of about 30 topics.** Cleaner comparisons, but the list has
+  to be written and kept, and a course whose topic is not on it loses it.
+
+## Consequences
+
+- Near-duplicate topics are a known limit, stated in the report. Topics are
+  reached but not walked through (ADR-031), so a duplicate costs a missed
+  link between two courses, not a wrong fact.
+
+---
+
+# ADR-035: Re-ranking with Gemini, kept in RAG mode only (bonus 1)
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+Hybrid search fuses the vector and keyword rankings; the chunk that holds
+the answer is sometimes just below the cut. A re-ranker reads the question
+and the candidates together and orders them. Jihad chose Gemini over a local
+GPU model (one extra call per question) and set the rule for both bonuses:
+"we only keep them if they helped, if they haven't we turn them off and
+report why they are there but not used."
+
+## Decision
+
+`src/rag/rerank.ts`, setting `RERANK`:
+
+1. Hybrid search returns 20 candidates instead of 8. One call to the answer
+   model (`gemini-3.5-flash-lite`, inside the same queued ask job) orders
+   them against the question; the best k go on (8 in RAG, the 5 safety-net
+   chunks in GraphRAG). Each passage is cut to 700 characters for the call
+   (a pure implementation pick, to keep the call cheap). A reply that cannot
+   be read keeps the search's order.
+2. Its cost is recorded (`model_calls`, purpose `rerank`) and added to the
+   question's cost (`rerankCostUsd` in the answer).
+3. Measured both modes twice. RAG against its baseline, GraphRAG against the
+   close-match graph (ADR-033):
+
+| Category | RAG before | RAG re-ranked | GraphRAG before | GraphRAG re-ranked |
+|---|---|---|---|---|
+| Single fact (10) | 80%, 80% | 95%, 95% | 75%, 75% | 85%, 75% |
+| Several universities (6) | 67%, 67% | 67%, 67% | 67%, 67% | 67%, 58% |
+| Multi-hop (8) | 63%, 63% | 81%, 81% | 81%, 75% | 63%, 63% |
+| Listing (2) | 100%, 100% | 50%, 100% | 100%, 100% | 100%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% | 100%, 100% | 100%, 100% |
+| **All 30** | **77%, 77%** | **83%, 87%** | **80%, 78%** | **78%, 73%** |
+| Cost per question | $0.0013 | $0.0026 | $0.0019 | $0.0031 |
+
+RAG: higher overall, and the one category lower (listing, one run) is one
+question that came back the next run: kept. GraphRAG: lower overall and on
+multi-hop by more than one question: not kept. So the default is
+`RERANK=rag` (RAG mode only); `RERANK=gemini` runs it in both modes,
+`RERANK=off` restores Dec 8's behaviour. Choosing per mode is the
+implementation of Jihad's rule on each mode's own measurement.
+
+## Alternatives considered (and why rejected)
+
+- **A local re-ranking model on the GPU.** No per-call cost, but a model
+  download on a mobile data line and another service to run; Jihad chose
+  Gemini.
+- **Re-ranking in both modes.** It hurt GraphRAG (multi-hop 81% and 75% to
+  63% and 63%; new refusals on q07, q15, q17 and q23 across the two runs,
+  while q05 was fixed in both). Why was not analysed tonight; a likely
+  cause to check is that the re-ranker judges each of the 5 search chunks
+  on its own, without the graph facts beside them.
+- **Off everywhere.** Gives up RAG's clearest gain of the night.
+
+## Consequences
+
+- RAG fixed q09, q19 and q23 in both runs (q23 is the missing second hop
+  RAG had always lost), and q02 went from partly right to right.
+- RAG costs about twice as much per question ($0.0026 against $0.0013),
+  still a quarter of a cent.
+- Adds about 0.8 s per question (the extra call).
+- The final-configuration runs scored RAG 82% and 78%: over four runs 82.5%
+  against the baseline's 77%. Listing lost one question in two of the four
+  runs (q25 refused once, q26 wrong once), right at the noise line; watch it.
+
+---
+
+# ADR-036: Phase 1's links as LINKS_TO edges, built and left off (bonus 2)
+
+Date: 2026-12-09
+Status: accepted (built, off)
+
+## Context
+
+Phase 1 stored every link of every page (`links`, 81,217 rows). Track 1's
+bonus: turn them into graph edges the retrieval can walk, so a question
+about a department page can reach the faculty page it links to. Jihad's
+rule, as for bonus 1: kept only if it helps, otherwise turned off and
+reported.
+
+## Decision
+
+`src/graph/links.ts`, built with no model call
+(`npm run graph -- link-edges`):
+
+1. Two bonus types, outside the extraction ontology (`graph/ontology.md`,
+   "Bonus types"; migration 015 adds them to the database checks): a
+   **Page** node per page (site plus lower-cased URL) and a **LINKS_TO**
+   edge from a page to each page of the same site it links to, from the
+   latest version of each page. Each edge and node has evidence: the source
+   page's chunk holding the link text, the link text as its span. Built: 710
+   pages and 13,420 edges for AUB, Stanford and Yale (2,654 links skipped
+   because their page has no indexed chunk).
+2. With `LINK_EDGES=on` (off by default), GraphRAG follows one LINKS_TO hop
+   from its sources' pages and adds the linked pages' chunks closest to the
+   question (at most 2, `LINK_CHUNKS`), each with its fact.
+3. Measured, GraphRAG twice against the close-match graph (ADR-033):
+
+| Category (GraphRAG) | Without, 2 runs | With link edges, 2 runs |
+|---|---|---|
+| Single fact (10) | 75%, 75% | 75%, 75% |
+| Several universities (6) | 67%, 67% | 50%, 58% |
+| Multi-hop (8) | 81%, 75% | 75%, 75% |
+| Listing (2) | 100%, 100% | 50%, 100% |
+| Unanswerable (4) | 100%, 100% | 100%, 100% |
+| **All 30** | **80%, 78%** | **72%, 77%** |
+
+Lower overall and on several universities: **off**. The step added 2 chunks
+to 54 of 60 questions; on these 30 questions the linked pages were extra
+material, not the missing piece (q13 was refused once, q14 dropped to partly
+right in both runs).
+
+## Alternatives considered (and why rejected)
+
+- **Remove the code.** Jihad's rule keeps it, built and documented, so the
+  report can say why it is there but not used.
+- **Walk LINKS_TO edges further than one hop.** One hop already added
+  noise.
+
+## Consequences
+
+- The Page nodes and edges stay in the graph; with the setting off no
+  retrieval step reaches them (seeds are never Page nodes and no other edge
+  touches one). They show in the graph's node counts as a sixth type.
+- A page's new version drops its links' evidence like any other fact, so
+  `link-edges` is run again after a crawl if the setting is ever turned on.
