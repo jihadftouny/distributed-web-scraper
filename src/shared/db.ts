@@ -410,6 +410,42 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
       CREATE INDEX kg_pending_hash_idx ON kg_pending (content_hash);
     `,
   },
+  {
+    // Decision C6 (Jihad, Dec 9, 2026: close match, "kept only if it breaks
+    // nothing"): items the exact span rule had refused and the close rule
+    // admits (graph/closeRecheck.ts). Kept apart from the cache so the
+    // admission is reversible: with GRAPH_SPAN_MATCH=close a text's admitted
+    // facts are added to its cached ones when its chunks are written; deleting
+    // the rows and writing the chunks again takes them out of the graph.
+    id: "014_kg_close_admitted",
+    sql: `
+      CREATE TABLE kg_close_admitted (
+        id             BIGSERIAL   PRIMARY KEY,
+        rejection_id   BIGINT      NOT NULL UNIQUE REFERENCES kg_rejections (id) ON DELETE CASCADE,
+        content_hash   TEXT        NOT NULL,
+        model          TEXT        NOT NULL,
+        prompt_version INTEGER     NOT NULL,
+        fact           JSONB       NOT NULL,  -- the fact as the normal write path takes it (its span: the chunk's own sentence)
+        model_span     TEXT        NOT NULL,  -- what the model wrote
+        share          REAL        NOT NULL,  -- the share of the span's words found in that sentence
+        admitted_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+      CREATE INDEX kg_close_admitted_text_idx ON kg_close_admitted (content_hash, model, prompt_version);
+    `,
+  },
+  {
+    // Bonus 2 (Jihad, Dec 9, 2026; graph/links.ts): Phase 1's links as extra
+    // edges, a Page node per page and LINKS_TO between pages. Bonus types,
+    // outside the extraction ontology (the model is never asked for them);
+    // the checks only gain the two names.
+    id: "015_kg_links",
+    sql: `
+      ALTER TABLE kg_node DROP CONSTRAINT kg_node_type_check;
+      ALTER TABLE kg_node ADD CONSTRAINT kg_node_type_check CHECK (type IN ('Course', 'Instructor', 'Department', 'Program', 'Topic', 'Page'));
+      ALTER TABLE kg_edge DROP CONSTRAINT kg_edge_type_check;
+      ALTER TABLE kg_edge ADD CONSTRAINT kg_edge_type_check CHECK (type IN ('REQUIRES', 'CROSS_LISTED_AS', 'TEACHES', 'BELONGS_TO', 'MEMBER_OF', 'COVERS', 'PROGRAM_REQUIRES', 'OFFERED_BY', 'LINKS_TO'));
+    `,
+  },
 ];
 
 /** Any fixed number; it names the lock that only migrations use. */

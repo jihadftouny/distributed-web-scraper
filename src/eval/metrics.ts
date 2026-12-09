@@ -23,6 +23,8 @@ export interface EvalRow {
   grade: Grade | null;
   judgeReason: string;
   askCostUsd: number;
+  /** The re-ranking call's share of askCostUsd (bonus 1, RERANK=gemini); absent when off. */
+  rerankCostUsd?: number;
   judgeCostUsd: number;
   facts: number;
   ms: number;

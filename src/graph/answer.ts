@@ -5,6 +5,7 @@ import type { RetrievedChunk } from "../rag/retrieve.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
 import { GRAPH_ANSWER_SYSTEM, graphAnswerPrompt, type GraphPromptSource } from "./prompts.js";
+import { linkedChunks, linkSettings } from "./links.js";
 import { loadCatalog } from "./resolve.js";
 import { factText, findSeeds, type GraphNode, type Subgraph, seedsFromChunks, traverse } from "./retrieve.js";
 
@@ -81,7 +82,8 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
   const scope = questionScope(params.question, params.site, params.sites);
   const budget = graphSourceBudget(params.k);
   log.info("graph source budget", { k: params.k, factChunks: budget.factChunks, hybridChunks: budget.hybridChunks });
-  const [{ chunks }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: budget.hybridChunks }), loadCatalog(pool)]);
+  // Bonus 1 (RERANK=gemini): the hybrid safety-net chunks are the ones re-ranked (rag/rerank.ts).
+  const [{ chunks, rerankCostUsd, vector }, catalog] = await Promise.all([retrieveForQuestion(pool, embedder, { ...params, k: budget.hybridChunks }, chat), loadCatalog(pool)]);
   let seeds = await findSeeds(pool, params.question, scope.sites, catalog);
   let seedsFrom = "the question";
   if (seeds.length === 0) {
@@ -99,6 +101,17 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
   const factChunks = inScope.slice(0, budget.factChunks);
   const factChunkIds = factChunks.map((c) => c.chunkId);
   const { facts, sources } = assemble(subgraph, factChunks, chunks);
+  // Bonus 2 (LINK_EDGES=on, graph/links.ts): one LINKS_TO hop from the sources' pages, the closest chunk of each linked page.
+  const links = linkSettings();
+  if (links.on) {
+    const seen = new Set(sources.map((s) => s.contentHash));
+    for (const { chunk, fact } of await linkedChunks(pool, embedder.model, vector, sources, scope.sites, links.chunks)) {
+      if (seen.has(chunk.contentHash)) continue;
+      seen.add(chunk.contentHash);
+      sources.push(chunk);
+      facts.push(`${fact} [${sources.length}]`);
+    }
+  }
   const used = new Set(subgraph.edges.filter((e) => e.evidence && factChunkIds.includes(e.evidence.chunkId)).map((e) => e.id));
   const usedGraph: Subgraph = {
     seeds: subgraph.seeds,
@@ -122,7 +135,8 @@ export async function answerWithGraph(pool: Pool, embedder: EmbeddingModel, chat
       sources.map((c) => c.chunkId),
     );
   }
-  const answer: Answer = { question: params.question, ...checked, sources, costUsd, durationMs: Date.now() - startedAt, mode: "graph", facts, subgraph: usedGraph };
-  log.info("answered", { mode: "graph", question: params.question, refused: answer.refused, citations: answer.citations.length, facts: facts.length, costUsd: costUsd.toFixed(6), ms: answer.durationMs });
+  if (rerankCostUsd !== undefined) costUsd += rerankCostUsd;
+  const answer: Answer = { question: params.question, ...checked, sources, costUsd, ...(rerankCostUsd !== undefined ? { rerankCostUsd } : {}), durationMs: Date.now() - startedAt, mode: "graph", facts, subgraph: usedGraph };
+  log.info("answered", { mode: "graph", question: params.question, refused: answer.refused, citations: answer.citations.length, facts: facts.length, rerankCostUsd: rerankCostUsd === undefined ? "off" : rerankCostUsd.toFixed(6), costUsd: costUsd.toFixed(6), ms: answer.durationMs });
   return answer;
 }

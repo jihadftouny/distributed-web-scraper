@@ -418,6 +418,7 @@ export const AskResult = z
     facts: z.array(z.string()).optional().openapi({ description: "Graph mode: the facts given to the model." }),
     subgraph: SubgraphBody.optional().openapi({ description: "Graph mode: the subgraph the answer used." }),
     costUsd: z.number(),
+    rerankCostUsd: z.number().optional().openapi({ description: "With re-ranking on (RERANK=gemini): the ranking call's cost, included in costUsd." }),
     durationMs: z.number().int(),
   })
   .openapi("AskResult");

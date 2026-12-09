@@ -21,7 +21,7 @@ import { createLogger, setLogLevel } from "../shared/logger.js";
  *     Flash, queued on the workers like every model call);
  *   - refusals: the share of each category refused.
  *
- *   npm run eval -- [--mode rag|graph|both] [--setting 1|2] [--only q01,q17] [--k 8] [--no-judge] [--api http://localhost:3000]
+ *   npm run eval -- [--mode rag|graph|both] [--setting 1|2] [--only q01,q17] [--k 8] [--no-judge] [--api http://localhost:3000] [--tag baseline]
  *
  * Signs in with EVAL_USERNAME and EVAL_PASSWORD (never printed) and sends
  * the login cookie with each question, the way the web UI does (ADR-016).
@@ -48,6 +48,7 @@ interface AskReply {
   citations: { n: number; url: string }[];
   sources: { url: string }[];
   costUsd: number;
+  rerankCostUsd?: number;
   durationMs: number;
   facts?: string[];
 }
@@ -91,6 +92,8 @@ async function main(): Promise<void> {
       "no-judge": { type: "boolean", default: false },
       api: { type: "string", default: process.env.EVAL_API_URL ?? "http://localhost:3000" },
       k: { type: "string", default: "8" },
+      // A label for the run (Dec 9: baseline, c6, rerank, links...): added to the file name and the result.
+      tag: { type: "string" },
     },
   });
   const config = loadConfig();
@@ -138,6 +141,7 @@ async function main(): Promise<void> {
           grade: judgement?.grade ?? null,
           judgeReason: judgement?.reason ?? "",
           askCostUsd: reply.costUsd,
+          ...(reply.rerankCostUsd !== undefined ? { rerankCostUsd: reply.rerankCostUsd } : {}),
           judgeCostUsd: judgement?.usage.costUsd ?? 0,
           facts: reply.facts?.length ?? 0,
           ms: reply.durationMs,
@@ -147,9 +151,9 @@ async function main(): Promise<void> {
       }
       const summary = summarize(rows);
       const cost = rows.reduce((n, r) => n + r.askCostUsd + r.judgeCostUsd, 0);
-      const out = { mode, setting, k, at: new Date().toISOString(), judge: rows.some((r) => r.grade) ? "gemini-3.8-flash" : null, questions: rows.length, costUsd: cost, summary, rows };
+      const out = { mode, setting, k, ...(values.tag ? { tag: values.tag } : {}), at: new Date().toISOString(), judge: rows.some((r) => r.grade) ? "gemini-3.8-flash" : null, questions: rows.length, costUsd: cost, summary, rows };
       mkdirSync("eval/results", { recursive: true });
-      const path = join("eval/results", `${mode}-s${setting}${k === 8 ? "" : `-k${k}`}-${out.at.slice(0, 16).replace(/[:T-]/g, "")}.json`);
+      const path = join("eval/results", `${mode}-s${setting}${k === 8 ? "" : `-k${k}`}${values.tag ? `-${values.tag.replace(/[^a-z0-9-]/gi, "")}` : ""}-${out.at.slice(0, 16).replace(/[:T-]/g, "")}.json`);
       writeFileSync(path, JSON.stringify(out, null, 2));
       log.info("eval run written", { mode, k, path, costUsd: cost.toFixed(4), s: Math.round((Date.now() - startedAt) / 1000) });
       console.log(`\n${mode.toUpperCase()} (setting ${setting}, k ${k})`);

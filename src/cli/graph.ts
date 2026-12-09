@@ -19,6 +19,9 @@ import { jsonFailures, type ReaskResult, reaskJsonFailure } from "../graph/reask
 import { recordUsage } from "../rag/indexer.js";
 import { PENDING_RATE_PER_TEXT, reextractPending } from "../graph/pending.js";
 import { crawlChangeRates } from "../queue/changeRate.js";
+import { spanMatchMode } from "../graph/closeMatch.js";
+import { recheckRejections, removeAdmitted } from "../graph/closeRecheck.js";
+import { buildLinkEdges, removeLinkEdges } from "../graph/links.js";
 import type { Queue } from "bullmq";
 
 /**
@@ -71,6 +74,15 @@ import type { Queue } from "bullmq";
  *       batch job (refused above --max-usd at $0.00069 a text); after
  *       batch-poll, run it again to write the answers and empty the list
  *   npm run graph -- change-rate [--limit 50]   pages done and pages changed per crawl
+ *
+ * Decision C6 (Dec 9, 2026; graph/closeMatch.ts, graph/closeRecheck.ts): no model call.
+ *   npm run graph -- close-match            counts the stored span rejections the close rule would admit
+ *   GRAPH_SPAN_MATCH=close npm run graph -- close-match --apply   admits them (kg_close_admitted) and writes their chunks again
+ *   npm run graph -- close-match --remove   takes every admitted fact out again (the graph as before)
+ *
+ * Bonus 2 (Dec 9, 2026; graph/links.ts): Phase 1's links as Page nodes and LINKS_TO edges, no model call.
+ *   npm run graph -- link-edges [--sites aub,yale]   builds (or rebuilds) them; walked only with LINK_EDGES=on
+ *   npm run graph -- link-edges --remove              takes them out
  *
  * --subset eval: only the chunks the 30 eval questions need: the documents
  * on their source URLs, plus the courses those chunks name (their
@@ -563,6 +575,8 @@ async function main(): Promise<void> {
       limit: { type: "string" },
       wait: { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
+      apply: { type: "boolean", default: false },
+      remove: { type: "boolean", default: false },
       out: { type: "string", default: "logs/merges.json" },
       "timeout-min": { type: "string", default: "120" },
       "max-usd": { type: "string", default: "0.15" },
@@ -618,6 +632,19 @@ async function main(): Promise<void> {
       });
       console.log(JSON.stringify(summary, null, 2));
       if (summary.job) console.log("Sent. When it has finished: npm run graph -- batch-poll, then npm run graph -- reextract-pending again to write the answers into the graph.");
+      return;
+    }
+    if (command === "close-match") {
+      if (values.remove) {
+        console.log(JSON.stringify(await removeAdmitted(pool, { model: chatModel, promptVersion }), null, 2));
+        return;
+      }
+      if (values.apply && spanMatchMode(process.env.GRAPH_SPAN_MATCH) !== "close") throw new Error("close-match --apply writes the admitted facts into the graph only with GRAPH_SPAN_MATCH=close: set it, and run the workers with it too");
+      console.log(JSON.stringify(await recheckRejections(pool, { model: chatModel, promptVersion, apply: values.apply }), null, 2));
+      return;
+    }
+    if (command === "link-edges") {
+      console.log(JSON.stringify(values.remove ? await removeLinkEdges(pool) : await buildLinkEdges(pool, sites), null, 2));
       return;
     }
     if (command === "change-rate") {
@@ -703,7 +730,7 @@ async function main(): Promise<void> {
       }
       return;
     }
-    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status, reask-json-failures, reextract-pending, change-rate)`);
+    throw new Error(`unknown command "${command}" (estimate, extract, stats, merges, thinking-test, batch-plan, batch-submit, batch-poll, batch-write, batch-compare, batch-status, reask-json-failures, reextract-pending, change-rate, close-match, link-edges)`);
   } finally {
     await queue.close();
     connection.disconnect();

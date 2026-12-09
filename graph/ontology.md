@@ -25,6 +25,15 @@ Decided Mon Dec 7, 2026 (ADR-025). The extraction prompt gives the LLM these typ
 | PROGRAM_REQUIRES | Program → Course | kind: required or elective | "A minor in data science requires … CMPS 244" |
 | OFFERED_BY | Program → Department | | the minor → Computer Science |
 
+## Bonus types (not asked of the model)
+
+Added Dec 9, 2026 for bonus 2 (Track 1: Phase 1's links table as extra edges; `src/graph/links.ts`). The extraction prompt never names them; they are built from the stored links with no model call (`npm run graph -- link-edges`), and the graph retrieval walks them only with `LINK_EDGES=on` (off by default).
+
+| Type | What | Properties | Same entity when | Filled by |
+|---|---|---|---|---|
+| **Page** (node) | one catalog page | url (and its title as the name) | same site + same URL, lower-cased, no trailing slash | the latest version of each page |
+| **LINKS_TO** (edge, Page → Page) | the page links to another page of the same site | | one edge per pair of pages | Phase 1's `links` rows; the evidence is the source page's chunk holding the link text, the link text as the span |
+
 ## Identity rules in detail
 
 - **Exact code first.** Two mentions with the same university and the same code are one course; different codes are different courses.

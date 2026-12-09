@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { checkSpan, type SpanMatch, spanMatchMode } from "./closeMatch.js";
 import { courseRef, departmentRef, type Fact, type NodeRef } from "./facts.js";
 import { displayCode, EDGE_RULES, EDGE_TYPES, type EdgeType, NODE_TYPES, type NodeType, programKey, topicKey } from "./ontology.js";
 
@@ -16,7 +17,10 @@ import { displayCode, EDGE_RULES, EDGE_TYPES, type EdgeType, NODE_TYPES, type No
  *   - an end of the wrong type, or one that can't be read (a "course" with no
  *     code, a program not listed among the nodes);
  *   - a property value outside the ontology (kind);
- *   - a span that isn't in the chunk, word for word (provenance must be real).
+ *   - a span that isn't in the chunk, word for word (provenance must be real);
+ *     with GRAPH_SPAN_MATCH=close (decision C6, graph/closeMatch.ts), a span
+ *     that passes the close rule is kept, its evidence being the chunk's own
+ *     sentence, and counted in closeMatched.
  */
 
 export interface Rejection {
@@ -29,6 +33,8 @@ export interface Validated {
   rejected: Rejection[];
   /** Set when the reply was JSON only after the bare-key repair: how many keys it quoted. */
   repairedKeys?: number;
+  /** Close mode: how many items passed only by the close rule (decision C6). */
+  closeMatched?: number;
 }
 
 /** Types only Phase 1's fields fill (graph/facts.ts), never the model. */
@@ -126,14 +132,19 @@ function parseJson(raw: string): { value: unknown; repairedKeys: number } {
   }
 }
 
-export function validateExtraction(raw: string, ctx: { site: string; text: string }): Validated {
+export function validateExtraction(raw: string, ctx: { site: string; text: string }, spanMatch: SpanMatch = spanMatchMode(process.env.GRAPH_SPAN_MATCH)): Validated {
   const facts: Fact[] = [];
   const rejected: Rejection[] = [];
   const parsed = parseJson(raw);
   const reply = Reply.safeParse(parsed.value);
   if (!reply.success) return { facts, rejected: [{ item: raw.slice(0, 500), reason: "the reply is not a JSON object with nodes and edges" }] };
-  const text = squash(ctx.text);
-  const inChunk = (span: string) => text.includes(squash(span));
+  let closeMatched = 0;
+  /** The span to store (the model's, or under the close rule the chunk's own sentence), or null when the span fails the rule. */
+  const spanOf = (span: string): { span: string; close: boolean } | null => {
+    const check = checkSpan(span, ctx.text, spanMatch);
+    if (!check.ok) return null;
+    return check.how === "close" ? { span: check.sentence!.slice(0, 1000), close: true } : { span, close: false };
+  };
 
   // Programs and departments the reply declares, by name (and code), for its edges.
   const programs = new Map<string, NodeRef>();
@@ -154,7 +165,8 @@ export function validateExtraction(raw: string, ctx: { site: string; text: strin
       rejected.push({ item, reason: `${n.type} comes from Phase 1's fields, not the model (ADR-025)` });
       continue;
     }
-    if (!inChunk(n.span)) {
+    const nodeSpan = spanOf(n.span);
+    if (nodeSpan === null) {
       rejected.push({ item, reason: "span is not in the chunk" });
       continue;
     }
@@ -168,7 +180,8 @@ export function validateExtraction(raw: string, ctx: { site: string; text: strin
       if (n.name) departments.set(squash(n.name), ref);
       if (n.code) departments.set(squash(n.code), ref);
     }
-    facts.push({ kind: "node", node: ref, span: n.span, method: "llm" });
+    if (nodeSpan.close) closeMatched++;
+    facts.push({ kind: "node", node: ref, span: nodeSpan.span, method: "llm" });
   }
 
   for (const item of reply.data.edges) {
@@ -197,7 +210,8 @@ export function validateExtraction(raw: string, ctx: { site: string; text: strin
       }
       props = { kind };
     }
-    if (!inChunk(e.span)) {
+    const edgeSpan = spanOf(e.span);
+    if (edgeSpan === null) {
       rejected.push({ item, reason: "span is not in the chunk" });
       continue;
     }
@@ -211,9 +225,10 @@ export function validateExtraction(raw: string, ctx: { site: string; text: strin
       rejected.push({ item, reason: `${type} from a node to itself` });
       continue;
     }
-    facts.push({ kind: "edge", type, from, to, props, span: e.span, method: "llm" });
+    if (edgeSpan.close) closeMatched++;
+    facts.push({ kind: "edge", type, from, to, props, span: edgeSpan.span, method: "llm" });
   }
-  return { facts, rejected, ...(parsed.repairedKeys > 0 ? { repairedKeys: parsed.repairedKeys } : {}) };
+  return { facts, rejected, ...(parsed.repairedKeys > 0 ? { repairedKeys: parsed.repairedKeys } : {}), ...(closeMatched > 0 ? { closeMatched } : {}) };
 }
 
 /** A declared node as a reference, or the reason it can't be one. */

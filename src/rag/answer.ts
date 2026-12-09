@@ -7,6 +7,7 @@ import { recordUsage } from "./indexer.js";
 import { ANSWER_SYSTEM, answerPrompt, type PromptSource } from "./prompts.js";
 import { INDEXED_SITES } from "./current.js";
 import { embedQuestion, type RetrievedChunk, searchWithVector } from "./retrieve.js";
+import { rerank, type RerankSettings, rerankSettings } from "./rerank.js";
 import { namedSites } from "./scope.js";
 
 const log = createLogger("answer");
@@ -48,6 +49,8 @@ export interface Answer {
   removedCitations: number[];
   sources: RetrievedChunk[];
   costUsd: number;
+  /** Bonus 1 (RERANK=gemini): the re-ranking call's cost, included in costUsd. Absent when re-ranking is off. */
+  rerankCostUsd?: number;
   durationMs: number;
   /** rag, or graph (Part C). */
   mode?: "rag" | "graph";
@@ -140,14 +143,34 @@ export function questionScope(question: string, site: string | undefined, sites:
   return { sites, reason: "no university named" };
 }
 
-/** Hybrid retrieval for a question, scoped by questionScope() and with every covered site given a place. */
-export async function retrieveForQuestion(pool: Pool, embedder: EmbeddingModel, params: AskParams): Promise<{ chunks: RetrievedChunk[]; site?: string; vector: number[] }> {
+/**
+ * Hybrid retrieval for a question, scoped by questionScope() and with every
+ * covered site given a place. With re-ranking on (bonus 1, rag/rerank.ts) and
+ * a chat model given, the search returns RERANK_CANDIDATES chunks and one
+ * model call keeps the best k; the per-site places are added after it, as
+ * before.
+ */
+export async function retrieveForQuestion(
+  pool: Pool,
+  embedder: EmbeddingModel,
+  params: AskParams,
+  chat?: ChatModel,
+  rerankWith: RerankSettings = rerankSettings(),
+): Promise<{ chunks: RetrievedChunk[]; site?: string; vector: number[]; rerankCostUsd?: number }> {
   const embedStarted = Date.now();
   const vector = await embedQuestion(pool, embedder, params.question);
   const embedMs = Date.now() - embedStarted;
   const scope = questionScope(params.question, params.site, params.sites);
   if (!params.site) log.info("question scope", { site: scope.site ?? "all", sites: scope.sites.join(","), reason: scope.reason });
-  const top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: scope.site, setting: params.setting, k: params.k }, embedMs);
+  const reranking = rerankWith.on && chat !== undefined;
+  const searchK = reranking ? Math.max(rerankWith.candidates, params.k) : params.k;
+  let top = await searchWithVector(pool, embedder.model, vector, { question: params.question, site: scope.site, setting: params.setting, k: searchK }, embedMs);
+  let rerankCostUsd: number | undefined;
+  if (reranking) {
+    const ranked = await rerank(pool, chat, params.question, top, params.k, rerankWith);
+    top = ranked.chunks;
+    rerankCostUsd = ranked.costUsd;
+  }
   let chunks = top;
   if (!scope.site) {
     const missing = missingSites(top, scope.sites);
@@ -155,12 +178,12 @@ export async function retrieveForQuestion(pool: Pool, embedder: EmbeddingModel, 
     chunks = withEverySite(top, perSite);
     if (missing.length > 0) log.info("sites searched on their own", { missing: missing.join(","), added: chunks.length - top.length });
   }
-  return { chunks, site: scope.site, vector };
+  return { chunks, site: scope.site, vector, ...(rerankCostUsd !== undefined ? { rerankCostUsd } : {}) };
 }
 
 export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat: ChatModel, params: AskParams): Promise<Answer> {
   const startedAt = Date.now();
-  const { chunks } = await retrieveForQuestion(pool, embedder, params);
+  const { chunks, rerankCostUsd } = await retrieveForQuestion(pool, embedder, params, chat);
   const sources: PromptSource[] = chunks.map((c, i) => ({ n: i + 1, url: c.url, title: c.title, text: c.text }));
   let costUsd = 0;
   let checked: ReturnType<typeof checkAnswer>;
@@ -177,7 +200,8 @@ export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat:
       chunks.map((c) => c.chunkId),
     );
   }
-  const answer: Answer = { question: params.question, ...checked, sources: chunks, costUsd, durationMs: Date.now() - startedAt, mode: "rag" };
+  if (rerankCostUsd !== undefined) costUsd += rerankCostUsd;
+  const answer: Answer = { question: params.question, ...checked, sources: chunks, costUsd, ...(rerankCostUsd !== undefined ? { rerankCostUsd } : {}), durationMs: Date.now() - startedAt, mode: "rag" };
   log.info("answered", {
     question: params.question,
     site: params.site ?? "all",
@@ -187,6 +211,7 @@ export async function answerQuestion(pool: Pool, embedder: EmbeddingModel, chat:
     refused: answer.refused,
     citations: answer.citations.length,
     removedCitations: answer.removedCitations.length,
+    rerankCostUsd: rerankCostUsd === undefined ? "off" : rerankCostUsd.toFixed(6),
     costUsd: costUsd.toFixed(6),
     ms: answer.durationMs,
   });

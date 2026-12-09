@@ -5,6 +5,7 @@ import { CURRENT_VERSION_SQL } from "../rag/current.js";
 import { recordUsage } from "../rag/indexer.js";
 import type { Pool } from "../shared/db.js";
 import { createLogger } from "../shared/logger.js";
+import { spanMatchMode } from "./closeMatch.js";
 import { EXTRACT_SCHEMA, validateExtraction } from "./extract.js";
 import { type ChunkContext, type Fact, selectorFacts } from "./facts.js";
 import { EXTRACT_PROMPT_VERSION, type ExtractPromptVersion, extractPrompt, extractSystem } from "./prompts.js";
@@ -123,7 +124,8 @@ export async function saveExtraction(
 ): Promise<{ facts: Fact[]; rejected: number; repairedKeys: number }> {
   const { ctx, contentHash, model, promptVersion, text, usage } = input;
   await recordUsage(db, input.purpose, usage);
-  const { facts, rejected, repairedKeys = 0 } = validateExtraction(text, ctx);
+  const { facts, rejected, repairedKeys = 0, closeMatched = 0 } = validateExtraction(text, ctx);
+  if (closeMatched > 0) log.info("extraction items kept by the close match (GRAPH_SPAN_MATCH=close)", { chunkId: ctx.chunkId, closeMatched });
   if (repairedKeys > 0) log.warn("extraction reply repaired: known keys had lost their quotes", { chunkId: ctx.chunkId, model, repairedKeys, facts: facts.length });
   for (const r of rejected) {
     log.warn("extraction item rejected", { chunkId: ctx.chunkId, reason: r.reason, item: JSON.stringify(r.item).slice(0, 300) });
@@ -154,6 +156,17 @@ export async function inTransaction<T>(pool: Pool, fn: (client: pg.PoolClient) =
   }
 }
 
+/**
+ * Decision C6: the facts the close rule admitted for this text after the fact
+ * (graph/closeRecheck.ts), added only while GRAPH_SPAN_MATCH=close. Under
+ * exact (the default) they stay out of the graph.
+ */
+async function closeAdmitted(pool: Pool, contentHash: string, model: string, promptVersion: ExtractPromptVersion): Promise<Fact[]> {
+  if (spanMatchMode(process.env.GRAPH_SPAN_MATCH) !== "close") return [];
+  const { rows } = await pool.query<{ fact: Fact }>("SELECT fact FROM kg_close_admitted WHERE content_hash = $1 AND model = $2 AND prompt_version = $3 ORDER BY id", [contentHash, model, promptVersion]);
+  return rows.map((r) => r.fact);
+}
+
 /** The LLM's facts for this text: cached, or one validated call. */
 async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentHash: string, thinking: ExtractThinking, promptVersion: ExtractPromptVersion): Promise<{ facts: Fact[]; rejected: number; cached: boolean; costUsd: number }> {
   const hit = await pool.query<{ result: Fact[]; rejected: number }>("SELECT result, rejected FROM kg_extractions WHERE content_hash = $1 AND model = $2 AND prompt_version = $3", [
@@ -162,8 +175,9 @@ async function llmFacts(pool: Pool, chat: ChatModel, ctx: ChunkContext, contentH
     promptVersion,
   ]);
   if (hit.rows[0]) {
-    log.debug("extraction cache hit", { chunkId: ctx.chunkId, facts: hit.rows[0].result.length });
-    return { facts: hit.rows[0].result, rejected: 0, cached: true, costUsd: 0 };
+    const admitted = await closeAdmitted(pool, contentHash, chat.model, promptVersion);
+    log.debug("extraction cache hit", { chunkId: ctx.chunkId, facts: hit.rows[0].result.length, closeAdmitted: admitted.length });
+    return { facts: [...hit.rows[0].result, ...admitted], rejected: 0, cached: true, costUsd: 0 };
   }
   const { text, usage } = await chat.generate(extractRequest(ctx, thinking, promptVersion));
   const saved = await inTransaction(pool, (client) => saveExtraction(client, { ctx, contentHash, model: chat.model, promptVersion, text, usage, purpose: "extract", thinking }));
