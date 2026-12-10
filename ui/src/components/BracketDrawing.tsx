@@ -13,6 +13,13 @@ import type { GraphEdge, Subgraph } from "../types";
  * band item shows the sentence and the page behind it (the brief: "clicking
  * an edge shows its source"); clicking a course re-centres on it.
  */
+/** A column's header: how far it is from the course in the middle, and which way. */
+export function columnHeader(side: "left" | "centre" | "right", hop: number): string {
+  if (side === "centre") return "this course";
+  if (side === "left") return hop === 1 ? "required directly" : `required, ${hop} steps back`;
+  return hop === 1 ? "unlocked directly" : `unlocked, ${hop} steps on`;
+}
+
 export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subgraph; centreId: string; depth: number; onNode?: (id: string) => void }) {
   const [picked, setPicked] = useState<GraphEdge | null>(null);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -38,6 +45,9 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
           <span>← what {centre?.node.name ?? "it"} requires{l.reach.left === 0 ? " (nothing found)" : ""}</span>
           <span>what it unlocks{l.reach.right === 0 ? " (nothing found)" : ""} →</span>
         </div>
+        <div className="small mb-1 px-1" data-testid="bracket-legend">
+          <strong>Read it left to right, in the order a student takes the courses:</strong> each line means the course on its right requires the course on its left.
+        </div>
         <svg viewBox={`0 0 ${BRACKET.width} ${l.height}`} className="border rounded bg-body-tertiary w-100" role="img" aria-label="Graph drawing" data-testid="bracket">
           {l.lines.map((edge) => {
             const a = l.boxes.get(edge.src)!;
@@ -62,6 +72,11 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
           })}
           {l.columns.map((column) => (
             <g key={column.key}>
+              {column.shown[0] && (
+                <text x={column.shown[0].x + column.shown[0].w / 2} y={16} fontSize={10} textAnchor="middle" fill="#6c757d" data-testid="column-header">
+                  {columnHeader(column.side, column.hop)}
+                </text>
+              )}
               {column.shown.map((box) => {
                 const isCentre = box.node.id === centreId;
                 const colour = TYPE_COLOURS[box.node.type] ?? "#6c757d";

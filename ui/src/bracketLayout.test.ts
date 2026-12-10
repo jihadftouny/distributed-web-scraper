@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { bracketLayout } from "./bracketLayout";
+import { columnHeader } from "./components/BracketDrawing";
 import type { GraphEdge, GraphNode } from "./types";
 
 const node = (id: string, type = "Course"): GraphNode => ({ id, type, key: id, name: id, props: {}, depth: 1 });
@@ -83,5 +84,12 @@ describe("the Graph page's bracket layout", () => {
     expect(l.band[0]!.items.map((i) => i.node.name)).toEqual(["BA CS", "BS CS"]);
     expect(l.band[1]!.items).toHaveLength(1);
     expect(bracketLayout([...nodes].reverse(), [...edges].reverse(), "c", 1)).toEqual(l);
+  });
+
+  it("labels each column with its direction and distance", () => {
+    expect(columnHeader("left", 1)).toBe("required directly");
+    expect(columnHeader("left", 3)).toBe("required, 3 steps back");
+    expect(columnHeader("centre", 0)).toBe("this course");
+    expect(columnHeader("right", 2)).toBe("unlocked, 2 steps on");
   });
 });
