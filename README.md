@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/jihadftouny/distributed-web-scraper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jihadftouny/distributed-web-scraper/actions/workflows/ci.yml)
 
-A distributed, fault-tolerant crawler for university course catalogs. Stateless workers share a Redis job queue and one rate limit per site, clean every page into versioned documents in Postgres, and serve them through an authenticated API and a web UI. OnRamp AI-Enhanced Senior Track, individual assignment, Phase 1.
+A distributed, fault-tolerant crawler for university course catalogs. Stateless workers share a Redis job queue and one rate limit per site, clean every page into versioned documents in Postgres, and serve them through an authenticated API and a web UI. OnRamp AI-Enhanced Senior Track, individual assignment, Phases 1 and 2.
 
 **Phase 2 track: Track 1, GraphRAG** (declared Mon Dec 7, 2026). The Phase 1 submission, as it stood at the deadline, is tagged `phase-1-submission`.
 
