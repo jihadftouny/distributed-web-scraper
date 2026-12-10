@@ -17,10 +17,26 @@ import type { SiteConfig } from "../types.js";
  *   the redirect check refuses that hop, so such a page is kept empty, with
  *   no courses (docs/report-notes.md §7).
  */
+/**
+ * The Computer Science department's results pages, this academic year, all
+ * terms, active courses only: 377 courses, 10 to a page, pages 0 to 37 (counted
+ * on Dec 10, 2026). The Phase 1 crawl started at the home page only and, within
+ * its 45-page limit, reached no CS course (report §6.7); the re-crawl of Dec 10
+ * starts here instead. Stanford's AI courses (CS 221, CS 229, CS 224N...) sit
+ * in CS, so one department covers both. The pages are listed one by one, and the
+ * crawl runs at depth 0, because a results page also links to older years,
+ * other views and one-course searches, which would spend the page budget on
+ * copies.
+ */
+export const STANFORD_CS_PAGES = 38;
+
+export const stanfordCsResultsUrl = (page: number): string =>
+  `https://explorecourses.stanford.edu/search?q=CS&view=catalog&academicYear=&filter-departmentcode-CS=on&page=${page}&filter-coursestatus-Active=on`;
+
 export const stanford: SiteConfig = {
   id: "stanford",
   name: "Stanford ExploreCourses",
-  startUrls: ["https://explorecourses.stanford.edu/"],
+  startUrls: ["https://explorecourses.stanford.edu/", ...Array.from({ length: STANFORD_CS_PAGES }, (_, page) => stanfordCsResultsUrl(page))],
   allowedHosts: ["explorecourses.stanford.edu"],
   allowedPathPrefixes: ["/"],
   // /about is site information, not catalog data (and timed out at 180 s on Nov 27).
