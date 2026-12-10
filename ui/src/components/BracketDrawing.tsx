@@ -41,12 +41,9 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
   return (
     <div className="row g-3">
       <div className="col-lg-9">
-        <div className="d-flex justify-content-between small text-body-secondary mb-1 px-1">
-          <span>← what {centre?.node.name ?? "it"} requires{l.reach.left === 0 ? " (nothing found)" : ""}</span>
-          <span>what it unlocks{l.reach.right === 0 ? " (nothing found)" : ""} →</span>
-        </div>
-        <div className="small mb-1 px-1" data-testid="bracket-legend">
-          <strong>Read it left to right, in the order a student takes the courses:</strong> each line means the course on its right requires the course on its left.
+        <div className="row text-center fs-5 fw-semibold my-3" data-testid="bracket-sides">
+          <div className="col-6">← What {centre?.node.name ?? "it"} requires{l.reach.left === 0 ? " (nothing found)" : ""}</div>
+          <div className="col-6">What it unlocks{l.reach.right === 0 ? " (nothing found)" : ""} →</div>
         </div>
         <svg viewBox={`0 0 ${BRACKET.width} ${l.height}`} className="border rounded bg-body-tertiary w-100" role="img" aria-label="Graph drawing" data-testid="bracket">
           {l.lines.map((edge) => {
