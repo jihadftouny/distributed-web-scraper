@@ -7,7 +7,7 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 **Phase 2 track: Track 1, GraphRAG** (declared Mon Dec 7, 2026). The Phase 1 submission, as it stood at the deadline, is tagged `phase-1-submission`.
 
 > [!NOTE]
-> **The Phase 1 report is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (20 pages). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
+> **The report, Phases 1 and 2, is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (32 pages: Phase 1 in sections 1 to 7, Phase 2 in sections 8 to 12). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
 
 **Stack:** TypeScript on Node 22 · BullMQ on Redis 7 · Postgres 17 · Playwright (Chromium) for pages rendered by JavaScript · Express with OpenAPI · React, Vite and Bootstrap behind nginx · Docker Compose · GitHub Actions
 
@@ -15,12 +15,12 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 
 | Deliverable | Where |
 |---|---|
-| Report | [`docs/report/report.pdf`](docs/report/report.pdf) |
+| Report (Phases 1 and 2) | [`docs/report/report.pdf`](docs/report/report.pdf); Phase 2 is sections 8 to 12 |
 | Setup and scaling the workers | [Quick start](#quick-start) and [Scale the workers](#scale-the-workers), below |
 | Sample data export | [`export/`](export/): 905 cleaned documents (AUB 200, Stanford 107, Yale 598), and a document with all its versions ([`several-versions.json`](export/several-versions.json)) |
 | CI | the badge above; [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-036 (Phase 1: 001 to 019; Phase 2: 020 to 036), each with the alternative it rejected |
-| Phase 2 report material | [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through): the measured facts for Parts A, B and C (chunking, cost, evaluation, failure cases, the graph); the Phase 2 report is written from them |
+| Phase 2 report material | The report's sections 8 to 12; the measured facts behind them are in [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through) (Parts A, B and C) |
 | Tests | [`docs/testing.md`](docs/testing.md): 534 tests in five layers (Dec 9), and a map from every line of the brief to the test that proves it |
 | Scaling benchmark | [`docs/benchmark/`](docs/benchmark/) (`runs.csv`, `scaling.svg`); the results are in report §6.6 |
 
@@ -126,9 +126,9 @@ docs/          the report, decisions, testing, usage, diagrams and the benchmark
 
 | File | What it holds |
 |---|---|
-| [`docs/report/`](docs/report/) | The Phase 1 report: PDF, HTML and Markdown |
+| [`docs/report/`](docs/report/) | The report, Phases 1 and 2: PDF, HTML and Markdown |
 | [`docs/usage.md`](docs/usage.md) | The full reference: development, crawl options, failures and the dead-letter queue, the web UI, the API, the proofs, the benchmark; Phase 2: indexing, the Ask and Graph pages, `npm run eval` and `npm run graph` |
 | [`docs/decisions.md`](docs/decisions.md) | Architecture decision records, ADR-001 to ADR-036 |
 | [`docs/testing.md`](docs/testing.md) | The test harness and the requirement map |
-| [`docs/report-notes.md`](docs/report-notes.md) | The working notes the Phase 1 report was written from, and the Phase 2 report material (from "Phase 2 notes: Part A" on) |
+| [`docs/report-notes.md`](docs/report-notes.md) | The working notes the report was written from: Phase 1, then Phase 2 (from "Phase 2 notes: Part A" on) |
 | [`export/README.md`](export/README.md) | What the export holds, with counts |
