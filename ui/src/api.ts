@@ -176,5 +176,5 @@ export const api = {
   // Phase 2: questions (answered by a worker; the call waits) and the knowledge graph
   ask: (body: { question: string; mode: AskMode; site?: string }) => apiFetch<AskAnswer>("/ask", { method: "POST", body }),
   graphNodes: (q: string, signal?: AbortSignal) => apiFetch<{ items: GraphNodeHit[] }>(`/graph/nodes${query({ q, limit: 15 })}`, { signal }),
-  neighbors: (id: string, depth: number, signal?: AbortSignal) => apiFetch<Subgraph>(`/graph/nodes/${encodeURIComponent(id)}/neighbors${query({ depth })}`, { signal }),
+  neighbors: (id: string, depth: number, signal?: AbortSignal, view: "around" | "bracket" = "around") => apiFetch<Subgraph>(`/graph/nodes/${encodeURIComponent(id)}/neighbors${query({ depth, view })}`, { signal }),
 };

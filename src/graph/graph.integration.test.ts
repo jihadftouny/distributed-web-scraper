@@ -14,7 +14,7 @@ import { createPool, runMigrations, type Pool } from "../shared/db.js";
 import { answerWithGraph } from "./answer.js";
 import { extractChunk } from "./pipeline.js";
 import type { CourseCatalog } from "./resolve.js";
-import { neighbors, traverse } from "./retrieve.js";
+import { bracket, neighbors, traverse } from "./retrieve.js";
 
 /**
  * Part C end to end on the real Postgres, with fake models: extraction as
@@ -169,6 +169,31 @@ describe.runIf(available)("Part C: extraction, the graph, traversal and updates"
     expect(sub!.nodes.map((n) => n.name).sort()).toEqual(expect.arrayContaining(["GT 210", "GT 310", "GT 450"]));
     expect(sub!.edges.every((e) => (e.sources ?? []).length > 0)).toBe(true);
     expect(await neighbors(pool, "999999999", 1)).toBeNull();
+  });
+
+  it("walks the bracket view: prerequisites down, unlocks up, along REQUIRES only, never turning round", async () => {
+    const names = (sub: Awaited<ReturnType<typeof bracket>>) => new Map(sub!.nodes.map((n) => [n.id, n.name]));
+    const requires = (sub: Awaited<ReturnType<typeof bracket>>) =>
+      sub!.edges
+        .filter((e) => e.type === "REQUIRES")
+        .map((e) => `${names(sub).get(e.src)} > ${names(sub).get(e.dst)}`)
+        .sort();
+    // From the top of the chain: two hops of prerequisites.
+    const top = await bracket(pool, (await nodeId("GT 450"))!, 2);
+    expect(requires(top)).toEqual(expect.arrayContaining(["GT 310 > GT 210", "GT 450 > GT 310"]));
+    // One hop stops after the first prerequisite.
+    const oneHop = await bracket(pool, (await nodeId("GT 450"))!, 1);
+    expect(requires(oneHop)).toContain("GT 450 > GT 310");
+    expect(requires(oneHop)).not.toContain("GT 310 > GT 210");
+    // From the bottom: what it unlocks, upwards.
+    const bottom = await bracket(pool, (await nodeId("GT 210"))!, 2);
+    expect(requires(bottom)).toEqual(expect.arrayContaining(["GT 310 > GT 210", "GT 450 > GT 310"]));
+    // From the middle at one hop: its prerequisite and what it unlocks, and no sibling that only shares a prerequisite.
+    const middle = await bracket(pool, (await nodeId("GT 310"))!, 1);
+    expect(requires(middle)).toEqual(expect.arrayContaining(["GT 310 > GT 210", "GT 450 > GT 310"]));
+    expect(requires(middle).every((r) => r.startsWith("GT 310 >") || r.endsWith("> GT 310"))).toBe(true);
+    expect(middle!.edges.every((e) => (e.sources ?? []).length > 0)).toBe(true);
+    expect(await bracket(pool, "999999999", 1)).toBeNull();
   });
 
   // Found in the Dec 8 eval (q18, q21): a course many others require filled the edge cap with

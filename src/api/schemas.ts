@@ -433,4 +433,7 @@ export const GraphNodeList = z
   .openapi("GraphNodeList");
 
 export const NodeIdParams = z.object({ id: z.string().regex(/^\d{1,18}$/, "is not a node id").openapi({ example: "42" }) });
-export const NeighborsQuery = z.object({ depth: z.coerce.number().int().min(1).max(3).default(1).openapi({ description: "Hops from the node: 1 to 3 (default 1)." }) });
+export const NeighborsQuery = z.object({
+  depth: z.coerce.number().int().min(1).max(3).default(1).openapi({ description: "Hops from the node: 1 to 3 (default 1)." }),
+  view: z.enum(["around", "bracket"]).default("around").openapi({ description: "around (default): every edge type, in both directions. bracket: prerequisites downwards and the courses it unlocks upwards along REQUIRES for depth hops, plus the node's other edges at one hop (the Graph page)." }),
+});

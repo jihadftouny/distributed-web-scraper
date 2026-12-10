@@ -248,7 +248,7 @@ const ENDPOINTS: Endpoint[] = [
     access: "viewer",
     tag: "graph (Phase 2)",
     summary: "The subgraph around a node",
-    description: "A WITH RECURSIVE walk of `depth` hops (departments and topics are reached but not crossed), at most 150 edges, each with every source URL that supports it.",
+    description: "A WITH RECURSIVE walk of `depth` hops (departments and topics are reached but not crossed), at most 150 edges, each with every source URL that supports it. With view=bracket: prerequisites walked downwards and the courses the node unlocks walked upwards along REQUIRES only (never turning round), plus the node's other edges at one hop, at most 600 edges.",
     request: { params: NodeIdParams, query: NeighborsQuery },
     ok: { status: 200, description: "The nodes and edges.", schema: SubgraphBody },
     errors: { 404: "No such node." },

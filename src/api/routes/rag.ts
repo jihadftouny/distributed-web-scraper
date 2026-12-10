@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { neighbors } from "../../graph/retrieve.js";
+import { bracket, neighbors } from "../../graph/retrieve.js";
 import type { Answer } from "../../rag/answer.js";
 import type { ChunkSetting } from "../../rag/chunk.js";
 import type { RetrievedChunk } from "../../rag/retrieve.js";
@@ -18,7 +18,7 @@ const log = createLogger("api-rag");
  *   GET  /search/hybrid?q=        keyword + vector results, with their ranks and scores
  *   POST /ask                     a question in; the cited answer out (mode rag or graph)
  *   GET  /graph/nodes?q=          find a node by name, alias or code (the graph view's search box)
- *   GET  /graph/nodes/:id/neighbors?depth=   the subgraph around a node
+ *   GET  /graph/nodes/:id/neighbors?depth=&view=   the subgraph around a node (view=bracket: the Graph page's left/right prerequisite view)
  *
  * The first two need a model call (the question's embedding, the answer):
  * they run as queued jobs on the workers, never inside the request (the
@@ -78,8 +78,8 @@ export function ragRoutes(deps: Pick<ApiDeps, "pool" | "jwtSecret" | "runModelJo
 
   router.get("/graph/nodes/:id/neighbors", authenticate(deps.jwtSecret), async (req, res) => {
     const { id } = parseInput(NodeIdParams, req.params, "path");
-    const { depth } = parseInput(NeighborsQuery, req.query, "query");
-    const sub = await neighbors(deps.pool, id, depth);
+    const { depth, view } = parseInput(NeighborsQuery, req.query, "query");
+    const sub = view === "bracket" ? await bracket(deps.pool, id, depth) : await neighbors(deps.pool, id, depth);
     if (!sub) throw new HttpError(404, "no such node");
     res.json(sub);
   });

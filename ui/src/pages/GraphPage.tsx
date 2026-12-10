@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 
 import { api } from "../api";
 import { ErrorAlert, Loading } from "../components/Feedback";
-import { GraphDrawing } from "../components/GraphDrawing";
+import { BracketDrawing } from "../components/BracketDrawing";
 import { useApi } from "../hooks";
 
 /**
@@ -19,7 +19,7 @@ export function GraphPage() {
 
   const findNodes = useCallback((signal: AbortSignal) => (q ? api.graphNodes(q, signal) : Promise.resolve(null)), [q]);
   const found = useApi(findNodes);
-  const loadNeighbours = useCallback((signal: AbortSignal) => (node ? api.neighbors(node, depth, signal) : Promise.resolve(null)), [node, depth]);
+  const loadNeighbours = useCallback((signal: AbortSignal) => (node ? api.neighbors(node, depth, signal, "bracket") : Promise.resolve(null)), [node, depth]);
   const around = useApi(loadNeighbours);
 
   const go = (next: { q?: string; node?: string; depth?: number }) => {
@@ -71,7 +71,7 @@ export function GraphPage() {
         </ul>
       )}
       {node && around.loading && <Loading label="Walking the graph…" />}
-      {node && around.data && <GraphDrawing graph={around.data} centreId={node} onNode={(id) => go({ node: id })} />}
+      {node && around.data && <BracketDrawing key={`${node}-${depth}`} graph={around.data} centreId={node} depth={depth} onNode={(id) => go({ node: id })} />}
     </>
   );
 }

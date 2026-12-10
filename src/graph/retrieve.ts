@@ -245,3 +245,65 @@ export async function neighbors(pool: Pool, nodeId: string, depth: number): Prom
     edges: rows.map((e) => ({ id: e.id, type: e.type, src: e.src_id, dst: e.dst_id, props: e.props, evidence: evidenceOf.get(e.id) ?? null, sources: sources.get(e.id) ?? [] })),
   };
 }
+
+/** How far a bracket column can grow before the view caps it (the UI shows "+N more"); the walk itself stops here per hop so a foundation course stays fast. */
+export const BRACKET_EDGE_LIMIT = 600;
+
+/**
+ * The bracket view of one node (GET /graph/nodes/:id/neighbors?view=bracket,
+ * Jihad's call Dec 10): prerequisites walked downwards (the node REQUIRES x,
+ * x REQUIRES y...) and the courses it unlocks walked upwards (z REQUIRES the
+ * node...), each for `depth` hops along REQUIRES only, plus the node's own
+ * other edges (programs, topics, department, instructors) at one hop. Unlike
+ * neighbors(), a walk never turns round, so siblings (other courses that
+ * need the same prerequisite) don't creep in, and programs can't use up the
+ * edge cap before the chain is complete.
+ */
+export async function bracket(pool: Pool, nodeId: string, depth: number): Promise<Subgraph | null> {
+  const startedAt = Date.now();
+  const exists = await pool.query("SELECT 1 FROM kg_node WHERE id = $1", [nodeId]);
+  if (exists.rowCount === 0) return null;
+  const { rows } = await pool.query<{ id: string; type: string; src_id: string; dst_id: string; props: Record<string, unknown> }>(
+    `WITH RECURSIVE
+       down(node_id, depth) AS (
+           SELECT $1::bigint, 0
+         UNION
+           SELECT e.dst_id, d.depth + 1 FROM down d JOIN kg_edge e ON e.src_id = d.node_id AND e.type = 'REQUIRES' WHERE d.depth < $2),
+       up(node_id, depth) AS (
+           SELECT $1::bigint, 0
+         UNION
+           SELECT e.src_id, u.depth + 1 FROM up u JOIN kg_edge e ON e.dst_id = u.node_id AND e.type = 'REQUIRES' WHERE u.depth < $2),
+       chain AS (
+           SELECT e.id FROM kg_edge e WHERE e.type = 'REQUIRES'
+              AND e.src_id IN (SELECT node_id FROM down) AND e.dst_id IN (SELECT node_id FROM down)
+         UNION
+           SELECT e.id FROM kg_edge e WHERE e.type = 'REQUIRES'
+              AND e.src_id IN (SELECT node_id FROM up) AND e.dst_id IN (SELECT node_id FROM up)),
+       around AS (
+           SELECT e.id FROM kg_edge e WHERE (e.src_id = $1 OR e.dst_id = $1) AND e.type NOT IN ('REQUIRES', 'LINKS_TO'))
+     SELECT e.id, e.type, e.src_id, e.dst_id, e.props FROM kg_edge e
+      WHERE e.id IN (SELECT id FROM chain) OR e.id IN (SELECT id FROM around)
+      ORDER BY e.type, e.id LIMIT ${BRACKET_EDGE_LIMIT}`,
+    [nodeId, depth],
+  );
+  const nodeIds = [...new Set([nodeId, ...rows.flatMap((e) => [e.src_id, e.dst_id])])];
+  const [nodes, evidence] = await Promise.all([
+    pool.query<{ id: string; type: string; key: string; name: string; props: Record<string, unknown> }>("SELECT id, type, key, name, props FROM kg_node WHERE id = ANY($1::bigint[])", [nodeIds]),
+    pool.query<{ edge_id: string; chunk_id: string; source_url: string; span: string; document_version: number }>(
+      "SELECT edge_id, chunk_id, source_url, span, document_version FROM kg_evidence WHERE edge_id = ANY($1::bigint[]) ORDER BY edge_id, id",
+      [rows.map((e) => e.id)],
+    ),
+  ]);
+  const evidenceOf = new Map<string, GraphEdge["evidence"]>();
+  for (const v of evidence.rows) if (!evidenceOf.has(v.edge_id)) evidenceOf.set(v.edge_id, { chunkId: v.chunk_id, url: v.source_url, span: v.span, version: v.document_version });
+  const sources = new Map<string, { url: string; span: string }[]>();
+  for (const v of evidence.rows) sources.set(v.edge_id, [...(sources.get(v.edge_id) ?? []), { url: v.source_url, span: v.span }]);
+  const sub: Subgraph = {
+    seeds: [nodeId],
+    // The view places nodes itself (left, right or the band below), so depth here is only "the seed or not".
+    nodes: nodes.rows.map((n) => ({ ...n, depth: n.id === nodeId ? 0 : 1 })),
+    edges: rows.map((e) => ({ id: e.id, type: e.type, src: e.src_id, dst: e.dst_id, props: e.props, evidence: evidenceOf.get(e.id) ?? null, sources: sources.get(e.id) ?? [] })),
+  };
+  log.info("bracket walked", { nodeId, depth, nodes: sub.nodes.length, edges: sub.edges.length, capped: rows.length === BRACKET_EDGE_LIMIT, ms: Date.now() - startedAt });
+  return sub;
+}
