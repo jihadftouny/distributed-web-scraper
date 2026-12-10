@@ -443,7 +443,7 @@ Figure 6 shows what Phase 2 adds to the Phase 1 containers. Nothing new runs in 
 | pgvector in Postgres | `chunks` with 1,536-number embeddings and an HNSW index (cosine distance), searched next to Phase 1's keyword index | ADR-023 |
 | Graph tables in Postgres | nodes, aliases, edges and evidence (every node and edge links to its chunk, version, URL and supporting sentence), plus the extraction cache, rejections, merges and the waiting list. A CHECK constraint holds the ontology's types. | ADR-025 |
 | Gemini (hosted) | embeddings, answers, extraction, re-ranking and the judge, behind one model interface | ADR-024 |
-| Ask and Graph pages | Ask: a question, RAG or GraphRAG, the answer with numbered citations, a "No source for this" badge on a refusal, and in GraphRAG the subgraph used. Graph: find a node, show 1 or 2 hops, click an edge to see its sentence and page. | |
+| Ask and Graph pages | Ask: a question, RAG or GraphRAG, the answer with numbered citations, a "No source for this" badge on a refusal, and in GraphRAG the subgraph used. Graph: find a node; a course shows what it requires on the left and what it unlocks on the right, 1 to 3 hops each way, with its programs, topics, department and instructor listed below; click a line to see its sentence and page. | |
 
 *Rejected for the vector store: Qdrant* (ADR-023): one more container, and a second copy of every chunk to keep in step whenever a page gets a new version.
 
@@ -627,23 +627,25 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 3. `npm run eval -- --mode rag --setting 1` and `npm run eval -- --mode graph --setting 1` (results land in `eval/results/`).
 4. `npm run demo:changed-page` (the live demo, §9).
 
-**The video:** [VIDEO LINK]
+**The video** (10:41): [VIDEO LINK]
 
 | Time | What it shows | Report section |
 |---|---|---|
-| 0:00 | What this is, and the track | §8 |
-| 0:35 | The Phase 1 base: crawler, workers, queues, failures | §2, §3 |
-| 1:30 | Chunking and models | §10, §11 |
-| 2:37 | Retrieval: the two modes | §9 |
-| 3:17 | The graph: ontology, extraction, merges | §12 |
-| 3:55 | Demo: a single fact (RAG) | §13 |
-| 4:22 | Demo: two universities (RAG) | §13 |
-| 4:49 | Demo: multi-hop, RAG then GraphRAG, an edge's sentence | §14 |
-| 5:26 | Demo: an unanswerable question (GraphRAG) | §13 |
-| 5:43 | The Graph page: CPSC 4370, 2 hops | §12 |
-| 6:20 | A changed page, live (`npm run demo:changed-page`) | §9 |
-| 7:07 | Evaluation results | §13 |
-| 8:04 | Failure analysis | §14 |
-| 8:55 | What I switched off, and next steps | §15, §16 |
+| 0:00 | What this is: the goal, the track, and why both modes stay | §8 |
+| 1:05 | The Phase 1 base: the dashboard, scope and robots.txt, retries and the dead-letter queue | §2, §6, §7 |
+| 1:58 | Documents: versions, hash, source, keyword search | §4 |
+| 3:02 | The architecture: Nginx, Express, Postgres, Redis and BullMQ, stateless workers | §2, §5 |
+| 3:57 | Chunking and models | §10, §11 |
+| 5:14 | Retrieval: hybrid search and re-ranking | §9, §15 |
+| 6:12 | The graph: ontology and extraction | §12 |
+| 6:32 | The Graph page: what a course requires and unlocks, 1 to 3 hops | §12 |
+| 7:00 | Demo: a single fact (RAG) | §13 |
+| 7:19 | Demo: two universities (RAG) | §13 |
+| 7:39 | Demo: multi-hop, RAG then GraphRAG | §14 |
+| 8:13 | Demo: an unanswerable question | §13 |
+| 8:27 | A changed page, live (`npm run demo:changed-page`) | §9 |
+| 9:11 | Evaluation results, and a router as the next step | §13, §16 |
+| 10:13 | Failure: the AUB chair question, GraphRAG against RAG | §14 |
+| 10:23 | The bonuses: what was kept and what was switched off | §15 |
 
 **Appendix pointers.** Prompts: `src/rag/prompts.ts` (answers), `src/graph/prompts.ts` (extraction; versions 2 and 3 were measured and not used), `src/rag/rerank.ts` (re-ranking). Questions and expected answers: `eval/questions.json`. Every run's answers, grades and costs: `eval/results/`. Decisions: `docs/decisions.md`, ADR-020 to ADR-036. The ontology: `graph/ontology.md`. Database dump with the index and the graph: [DUMP].

@@ -545,7 +545,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <tr><td>pgvector in Postgres</td><td><code>chunks</code> with 1,536-number embeddings and an HNSW index (cosine distance), searched next to Phase 1's keyword index</td><td>ADR-023</td></tr>
 <tr><td>Graph tables in Postgres</td><td>nodes, aliases, edges and evidence (every node and edge links to its chunk, version, URL and supporting sentence), plus the extraction cache, rejections, merges and the waiting list. A CHECK constraint holds the ontology's types.</td><td>ADR-025</td></tr>
 <tr><td>Gemini (hosted)</td><td>embeddings, answers, extraction, re-ranking and the judge, behind one model interface</td><td>ADR-024</td></tr>
-<tr><td>Ask and Graph pages</td><td>Ask: a question, RAG or GraphRAG, the answer with numbered citations, a &quot;No source for this&quot; badge on a refusal, and in GraphRAG the subgraph used. Graph: find a node, show 1 or 2 hops, click an edge to see its sentence and page.</td><td></td></tr>
+<tr><td>Ask and Graph pages</td><td>Ask: a question, RAG or GraphRAG, the answer with numbered citations, a &quot;No source for this&quot; badge on a refusal, and in GraphRAG the subgraph used. Graph: find a node; a course shows what it requires on the left and what it unlocks on the right, 1 to 3 hops each way, with its programs, topics, department and instructor listed below; click a line to see its sentence and page.</td><td></td></tr>
 </tbody>
 </table>
 <p><em>Rejected for the vector store: Qdrant</em> (ADR-023): one more container, and a second copy of every chunk to keep in step whenever a page gets a new version.</p>
@@ -748,26 +748,28 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <li><code>npm run eval -- --mode rag --setting 1</code> and <code>npm run eval -- --mode graph --setting 1</code> (results land in <code>eval/results/</code>).</li>
 <li><code>npm run demo:changed-page</code> (the live demo, §9).</li>
 </ol>
-<p><strong>The video:</strong> [VIDEO LINK]</p>
+<p><strong>The video</strong> (10:41): [VIDEO LINK]</p>
 <table>
 <thead>
 <tr><th>Time</th><th>What it shows</th><th>Report section</th></tr>
 </thead>
 <tbody>
-<tr><td>0:00</td><td>What this is, and the track</td><td>§8</td></tr>
-<tr><td>0:35</td><td>The Phase 1 base: crawler, workers, queues, failures</td><td>§2, §3</td></tr>
-<tr><td>1:30</td><td>Chunking and models</td><td>§10, §11</td></tr>
-<tr><td>2:37</td><td>Retrieval: the two modes</td><td>§9</td></tr>
-<tr><td>3:17</td><td>The graph: ontology, extraction, merges</td><td>§12</td></tr>
-<tr><td>3:55</td><td>Demo: a single fact (RAG)</td><td>§13</td></tr>
-<tr><td>4:22</td><td>Demo: two universities (RAG)</td><td>§13</td></tr>
-<tr><td>4:49</td><td>Demo: multi-hop, RAG then GraphRAG, an edge's sentence</td><td>§14</td></tr>
-<tr><td>5:26</td><td>Demo: an unanswerable question (GraphRAG)</td><td>§13</td></tr>
-<tr><td>5:43</td><td>The Graph page: CPSC 4370, 2 hops</td><td>§12</td></tr>
-<tr><td>6:20</td><td>A changed page, live (<code>npm run demo:changed-page</code>)</td><td>§9</td></tr>
-<tr><td>7:07</td><td>Evaluation results</td><td>§13</td></tr>
-<tr><td>8:04</td><td>Failure analysis</td><td>§14</td></tr>
-<tr><td>8:55</td><td>What I switched off, and next steps</td><td>§15, §16</td></tr>
+<tr><td>0:00</td><td>What this is: the goal, the track, and why both modes stay</td><td>§8</td></tr>
+<tr><td>1:05</td><td>The Phase 1 base: the dashboard, scope and robots.txt, retries and the dead-letter queue</td><td>§2, §6, §7</td></tr>
+<tr><td>1:58</td><td>Documents: versions, hash, source, keyword search</td><td>§4</td></tr>
+<tr><td>3:02</td><td>The architecture: Nginx, Express, Postgres, Redis and BullMQ, stateless workers</td><td>§2, §5</td></tr>
+<tr><td>3:57</td><td>Chunking and models</td><td>§10, §11</td></tr>
+<tr><td>5:14</td><td>Retrieval: hybrid search and re-ranking</td><td>§9, §15</td></tr>
+<tr><td>6:12</td><td>The graph: ontology and extraction</td><td>§12</td></tr>
+<tr><td>6:32</td><td>The Graph page: what a course requires and unlocks, 1 to 3 hops</td><td>§12</td></tr>
+<tr><td>7:00</td><td>Demo: a single fact (RAG)</td><td>§13</td></tr>
+<tr><td>7:19</td><td>Demo: two universities (RAG)</td><td>§13</td></tr>
+<tr><td>7:39</td><td>Demo: multi-hop, RAG then GraphRAG</td><td>§14</td></tr>
+<tr><td>8:13</td><td>Demo: an unanswerable question</td><td>§13</td></tr>
+<tr><td>8:27</td><td>A changed page, live (<code>npm run demo:changed-page</code>)</td><td>§9</td></tr>
+<tr><td>9:11</td><td>Evaluation results, and a router as the next step</td><td>§13, §16</td></tr>
+<tr><td>10:13</td><td>Failure: the AUB chair question, GraphRAG against RAG</td><td>§14</td></tr>
+<tr><td>10:23</td><td>The bonuses: what was kept and what was switched off</td><td>§15</td></tr>
 </tbody>
 </table>
 <p><strong>Appendix pointers.</strong> Prompts: <code>src/rag/prompts.ts</code> (answers), <code>src/graph/prompts.ts</code> (extraction; versions 2 and 3 were measured and not used), <code>src/rag/rerank.ts</code> (re-ranking). Questions and expected answers: <code>eval/questions.json</code>. Every run's answers, grades and costs: <code>eval/results/</code>. Decisions: <code>docs/decisions.md</code>, ADR-020 to ADR-036. The ontology: <code>graph/ontology.md</code>. Database dump with the index and the graph: [DUMP].</p>
