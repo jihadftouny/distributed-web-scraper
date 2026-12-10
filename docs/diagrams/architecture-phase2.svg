@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 720" width="1000" height="720" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 740" width="1000" height="740" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
 <title id="t">Phase 2 architecture: the Phase 1 containers plus the model queue, pgvector, the graph tables, Gemini, and the Ask and Graph pages</title>
 <desc id="d">docker compose runs ui, api, N stateless workers, redis, db (Postgres with pgvector) and the testserver. Phase 2 adds a second queue in Redis for model jobs (index, ask, search, extract, judge), taken by the same workers; chunks with their embeddings and the knowledge graph tables in Postgres; Gemini as the hosted model, called only by the workers and by the host's graph batch command; and the Ask and Graph pages in the UI. The api queues model jobs and waits for their result; it never calls a model itself.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606D"/></marker></defs>
-<rect x="0" y="0" width="1000" height="720" fill="#FFFFFF"/>
+<rect x="0" y="0" width="1000" height="740" fill="#FFFFFF"/>
 <rect x="160" y="20" width="680" height="560" rx="8" fill="#F0F4F8" stroke="#D9E2EC" stroke-width="1.3" stroke-dasharray="6 4"/>
 <text x="172" y="40" font-size="13" font-weight="700" text-anchor="start" fill="#102A43">docker compose: one container each</text>
 <rect x="10" y="62" width="135" height="66" rx="26" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
@@ -75,33 +75,34 @@
 <text x="530" y="668.75" font-size="13.5" text-anchor="middle" fill="#0E7C7B">index, graph (batch), eval (through the api)</text>
 <path d="M145,95 L185,95" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
 <path d="M280,164 L280,236" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="288" y="204" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">/api/*</text>
+<text x="288" y="204" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">HTTP: /api/*</text>
 <path d="M375,262 L440,200" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="432" y="186" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">jobs, waits for</text>
-<text x="432" y="199" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">the answer</text>
+<text x="432" y="186" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">BullMQ: jobs, waits</text>
+<text x="432" y="199" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">for the answer</text>
 <path d="M300,348 L300,420 L440,420" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="306" y="440" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">documents, search,</text>
+<text x="306" y="440" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">SQL: documents, search,</text>
 <text x="306" y="453" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">graph view</text>
 <path d="M665,140 L620,140" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
 <path d="M620,156 L665,156" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="642" y="104" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">jobs,</text>
+<text x="642" y="104" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">BullMQ: jobs,</text>
 <text x="642" y="117" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">tokens</text>
 <path d="M665,380 L620,420" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="642" y="440" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">pages, chunks,</text>
+<text x="642" y="440" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">SQL: pages, chunks,</text>
 <text x="642" y="453" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">vectors, graph</text>
 <path d="M825,105 L868,105" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="929" y="158" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">plain HTTP or</text>
+<text x="929" y="158" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">HTTPS: plain fetch or</text>
 <text x="929" y="171" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">headless browser</text>
 <path d="M825,260 L860,260" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
-<text x="926" y="218" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">model calls</text>
+<text x="926" y="218" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">HTTPS: model calls</text>
 <path d="M745,400 L745,470" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
 <text x="738" y="440" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">proofs</text>
 <path d="M530,612 L530,556" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
 <path d="M660,650 L926,650 L926,348" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
-<text x="800" y="642" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">graph batch (half price)</text>
+<text x="800" y="642" font-size="11.5" font-style="italic" text-anchor="middle" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">HTTPS: graph batch (half price)</text>
 <path d="M400,650 L395,650 L395,240 L440,240" fill="none" stroke="#52606D" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
 <text x="389" y="590" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">crawl, dlq,</text>
 <text x="389" y="603" font-size="11.5" font-style="italic" text-anchor="end" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">index</text>
 <text x="536" y="590" font-size="11.5" font-style="italic" text-anchor="start" fill="#102A43" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">export, graph</text>
-<text x="10" y="708" font-size="11.5" text-anchor="start" fill="#52606D">Teal: new in Phase 2. Solid: the system's own traffic. Dashed: the host's commands and the local test site.</text>
+<text x="10" y="708" font-size="11.5" text-anchor="start" fill="#52606D">Legend. Teal: new in Phase 2 (the model queue, model jobs, chunks and embeddings, the graph tables, Gemini, the Ask and Graph pages).</text>
+<text x="10" y="728" font-size="11.5" text-anchor="start" fill="#52606D">Solid arrow: the system's own traffic, one way, from caller to callee, labelled with its technology. Dashed: the host's commands and the local test site.</text>
 </svg>

@@ -2,18 +2,25 @@
 
 **Jihad Ftouny** · OnRamp, Phases 1 and 2 · December 2026
 
-Part 1 (sections 1 to 7) is the Phase 1 report as submitted. Part 2 (sections 8 to 12) adds Phase 2: RAG and GraphRAG.
+**Summary.** I built a distributed crawler for three university course catalogs (AUB, Stanford and Yale: how AI and computer science are taught), then turned what it collected into a system that answers questions with a citation to the page behind every claim. **Phase 1** (sections 1 to 7): stateless workers share a Redis queue, a per-site rate limit and Postgres; 845 pages and 905 documents were crawled with none left failed (308 recovered from the dead-letter queue after a network outage), a killed worker's job comes back in under a minute, and 4 workers crawl 3.85 times faster than 1 when the site's limit allows. **Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,203 nodes and 31,416 edges is built from the chunks, each edge tied to a sentence on its page. On 30 hand-checked questions (Dec 9), RAG with re-ranking scored 82.5% on average over four runs and GraphRAG 76.5% over two: GraphRAG beats plain search on prerequisite chains (multi-hop 75% against 63% for RAG without re-ranking), RAG wins single facts (95% in three of four runs against 65% to 75%), and both refused every unanswerable question. Every failed answer had a right page in its top 5 sources: the losses happen after retrieval (§14). Phase 2 cost **$11.24** in model calls, under the $20 cap.
 
-- Repository: https://github.com/jihadftouny/distributed-web-scraper (setup and scaling in `README.md`)
-- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-036 for Phase 2)
-- Tests: `docs/testing.md` · Sample data export: `export/`
-- This report, in three formats in `docs/report/`: `report.pdf`, `report.html` (open it in a browser) and `report.md` (readable on GitHub)
+| Phase 2 brief item | Section |
+|---|---|
+| Updated architecture diagram, and one sequence diagram from URL to cited answer | §9 (Figures 6 and 7) |
+| Chunking choice, and the comparison of two settings | §10 |
+| Models, one alternative each, and the total cost | §11 |
+| Ontology, and the merge check | §12 |
+| Evaluation per category, RAG against GraphRAG | §13 |
+| Three failures examined | §14 |
+| The Phase 1 gap fixed | §8.3 |
+| Both bonuses, with their measured effect | §15 |
+| The live changed-page demo | §9, and the video (§17) |
 
-The diagrams are SVG files in `docs/diagrams/`; Phase 2 adds `architecture-phase2.svg` and `ask-sequence.svg`. §6's chart is `docs/benchmark/scaling.svg`, drawn by `npm run bench`.
+- Repository: https://github.com/jihadftouny/distributed-web-scraper (setup in `README.md`, usage in `docs/usage.md`)
+- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-036 for Phase 2) · Tests: `docs/testing.md`
+- This report in three formats in `docs/report/`: `report.pdf`, `report.html` and `report.md`; the diagrams are SVG files in `docs/diagrams/`
 
-**Contents, Part 1 (Phase 1):** 1. Theme and the three sites · 2. Architecture and the life of a URL · 3. A worker crashes mid-job · 4. Data model and versioning · 5. Technology choices · 6. Fault tolerance and the scaling benchmark · 7. Compliance
-
-**Contents, Part 2 (Phase 2):** 8. What Phase 2 adds, its architecture, and one question from URL to cited answer · 9. Chunking, and the two settings compared · 10. Models, one alternative each, and the total cost · 11. The ontology (Track 1) and the merge check · 12. Evaluation, RAG against GraphRAG, three failures, and what's next
+**Contents:** sections 1 to 7 are the Phase 1 report as submitted; sections 8 to 17 add Phase 2.
 
 ---
 
@@ -400,210 +407,239 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 ---
 
-## 8. What Phase 2 adds, its architecture, and one question from URL to cited answer
+## 8. Phase 2: scope, the track and the Phase 1 gap
 
-Phase 2 turns the crawled catalogs into a system that answers questions with citations: plain retrieval (RAG) and, for Track 1, a knowledge graph (GraphRAG). Every number below comes from `docs/report-notes.md` (Phase 2 parts), `docs/decisions.md` (ADR-020 to ADR-036) or the result files in `eval/results/`. The questions are in `eval/questions.json`.
+Phase 2 turns the crawled catalogs into a system that answers questions about courses, with a citation to the page behind every claim. It has two modes: **RAG** (retrieval-augmented generation: search the chunks, then answer from them) and **GraphRAG** (the same, plus facts from a knowledge graph built from the chunks). Every number in sections 8 to 17 comes from `docs/report-notes.md` (its block "Phase 2: the state today", checked Dec 10), `docs/decisions.md` (ADR-020 to ADR-036), the result files in `eval/results/`, or a read-only query of the database on Dec 10.
 
-### 8.1 The track, and the Phase 1 gap I fixed
+### 8.1 Scope and non-scope
 
-**The track: Track 1, GraphRAG (ADR-020).** *Rejected: Track 2, structured extraction.* A lower ceiling, and declaring it closes the way back to Track 1. I kept Track 2 as the fallback if the graph could not be finished.
+**In scope:** the three Phase 1 sites (AUB, Stanford, Yale) as crawled; chunking and embedding every current document in two settings; cited answers in both modes through `POST /ask` and the Ask page; a knowledge graph of the whole catalog (Track 1); a 30-question evaluation of both modes; the two Track 1 bonuses; a live demo of a changed page.
 
-**The Phase 1 gap fixed: one document per Yale course (ADR-021).** In Phase 1 a Yale subject page was one document: the Computer Science page is one heading over 139 blocks, about 70 courses. Phase 2 answers questions about courses, so I made each course its own document, the way Stanford's already were. The split ran on the stored pages (`npm run split-courses -- --site yale`, 21 s), with no re-crawl: **2,712 course documents from 108 subject pages, 0 rejected**, 1,387 of them cross-listed. A changed course now makes a new version of that course alone. AUB stays one document per page, because its pages hold requirement lists, not course descriptions.
-*Rejected: keep one document per page and make each chunk one course.* No change to Phase 1, but a change to one course would still make a new version of a page of 70.
+**Not in scope:** new sites (LAU stays the next site to add, §6.7); a re-crawl of Stanford (§8.3); model providers other than Gemini (§11); a per-question router between the two modes (§16); answers in languages other than English.
 
-**The database image** moved from `postgres:17-alpine` to `pgvector/pgvector:pg17`: the same Postgres major version, the data volume kept, the indexes rebuilt once.
+### 8.2 The track
 
-**A Phase 1 gap not fixed.** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not re-crawled: Stanford still holds its 107 courses from Phase 1, so Stanford questions are about the departments it has (for example energy and chemical engineering).
+**I chose Track 1, GraphRAG (ADR-020).** A graph can follow chains of prerequisites that plain search cannot, and it has the higher ceiling. *Rejected: Track 2, structured extraction.* A lower ceiling, and declaring it closes the way back to Track 1. I kept Track 2 as the fallback if the graph could not be finished.
 
-### 8.2 What the architecture adds
+### 8.3 The Phase 1 gap: one fixed, one not
 
-![Phase 2 architecture: the Phase 1 containers plus the model queue on the same workers, pgvector and the graph tables in Postgres, Gemini, and the Ask and Graph pages](../diagrams/architecture-phase2.svg)
+**Fixed: one document per Yale course (ADR-021).** In Phase 1 a Yale subject page was one document: the Computer Science page is one heading over about 70 courses. Phase 2 answers questions about courses, so I made each course its own document, the way Stanford's already were. The split ran on the stored pages with no re-crawl (`npm run split-courses -- --site yale`, 21 s): **2,712 course documents from 108 subject pages, 0 rejected**, 1,387 of them cross-listed. A changed course now makes a new version of that course alone. *Rejected: keep one document per page and make each chunk one course.* No change to Phase 1, but a change to one course would still make a new version of a page of 70.
+
+**Not fixed: Stanford was not re-crawled.** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [JIHAD: Stanford re-crawl: report it as a gap not fixed (A), or re-crawl from the CS and AI departments before Friday (B)?]
+
+The database image moved from `postgres:17-alpine` to `pgvector/pgvector:pg17`: the same Postgres major version, the data volume kept, the indexes rebuilt once.
+
+## 9. Architecture, and one question from URL to cited answer
+
+Figure 6 shows what Phase 2 adds to the Phase 1 containers. Nothing new runs in its own container: the model work is a second queue taken by the same stateless workers, and the vectors and the graph are tables in the same Postgres.
+
+![Phase 2 adds no container: model jobs ride a second BullMQ queue on the same stateless workers, and the vectors and the graph live in the Postgres that already holds the pages, so one SQL query can join search, versions and graph](../diagrams/architecture-phase2.svg)
 
 | Part | What it does | Decision |
 |---|---|---|
-| Model queue (`models`, BullMQ) | A second queue beside the crawl queue, taken by the same worker containers. Job kinds: `index` (chunk and embed one version), `ask`, `search`, `extract` (one chunk into the graph), `judge`. The API never calls a model: it queues a job and waits for its result. Phase 1's retries, backoff and dead-letter queue apply as they are: Gemini answered 429 at the start of the full index, and the queue retried. | Brief |
-| pgvector in Postgres | `chunks` with their 1,536-number embeddings, an HNSW index (cosine distance), searched next to Phase 1's keyword index. | ADR-023 |
-| Graph tables in Postgres | `kg_node`, `kg_alias`, `kg_edge`, `kg_evidence` (every node and edge links to its chunk, version, URL and supporting sentence), plus `kg_extractions` (the cache), `kg_rejections`, `kg_merges`, `kg_pending` and the batch tables. A CHECK constraint holds the ontology's types. | ADR-025 |
-| Gemini (hosted) | Embeddings, answers, extraction, re-ranking and the judge, behind one model interface. The full graph was extracted through the Gemini Batch API, from `npm run graph` on the host. | ADR-024, ADR-027 |
-| UI: Ask and Graph pages | Ask: a question, RAG or GraphRAG, the answer with numbered citations and their sources, a "No source for this" badge on a refusal, and in GraphRAG the subgraph the answer used. Graph: find a node, show 1 or 2 hops, click an edge to see its sentence and page. | |
+| Model queue (BullMQ on Redis) | Job kinds `index` (chunk and embed one version), `ask`, `search`, `extract` (one chunk into the graph) and `judge`. The API never calls a model: it queues a job and waits. Phase 1's retries, backoff and dead-letter queue apply as they are: Gemini answered 429 at the start of the full index, and the queue retried. | Brief |
+| pgvector in Postgres | `chunks` with 1,536-number embeddings and an HNSW index (cosine distance), searched next to Phase 1's keyword index | ADR-023 |
+| Graph tables in Postgres | nodes, aliases, edges and evidence (every node and edge links to its chunk, version, URL and supporting sentence), plus the extraction cache, rejections, merges and the waiting list. A CHECK constraint holds the ontology's types. | ADR-025 |
+| Gemini (hosted) | embeddings, answers, extraction, re-ranking and the judge, behind one model interface | ADR-024 |
+| Ask and Graph pages | Ask: a question, RAG or GraphRAG, the answer with numbered citations, a "No source for this" badge on a refusal, and in GraphRAG the subgraph used. Graph: find a node, show 1 or 2 hops, click an edge to see its sentence and page. | |
 
-*Rejected for the vector store: Qdrant* (ADR-023). One more container, and a second copy of every chunk to keep in step whenever a page gets a new version. With pgvector one query joins the vector search, the keyword search, the site filter and "latest version only".
+*Rejected for the vector store: Qdrant* (ADR-023): one more container, and a second copy of every chunk to keep in step whenever a page gets a new version.
 
-**Where the prompts live.** The answer prompt is `src/rag/prompts.ts` (static rules first, the question last); the extraction prompts are `src/graph/prompts.ts` (version 1 builds the graph; versions 2 and 3 were measured, §10); the re-ranking prompt is in `src/rag/rerank.ts`.
+Figure 7 follows one page from the crawl to a cited answer, in both modes.
 
-### 8.3 Sequence: from a crawled URL to a cited answer
+![One page from crawl to cited answer: a new version is re-chunked and re-embedded at once while its graph facts wait for a batch; a question is scoped, searched and answered only from numbered sources, and an answer with no valid citation becomes a refusal](../diagrams/ask-sequence.svg)
 
-![Sequence: a crawled page gets a new version, which queues an index job (chunk, embed, store) and puts its chunks on the graph's waiting list; later a question goes from the Ask page through the API and the model queue to hybrid search, optional re-ranking, the graph's facts in GraphRAG mode, and the cited answer or a refusal](../diagrams/ask-sequence.svg)
+- **Indexing (steps 1 to 7).** A new version queues one `index` job per chunking setting. The job chunks the version (§10), embeds only texts with no vector yet (a cache by content hash), and writes the vectors before the chunks, so a chunk never exists without its vector. Search reads only the latest version. In the graph, a new version loses its old facts at once and its chunks wait on a list that `npm run graph -- reextract-pending` sends as one half-price batch. I chose to send it by hand until the change-rate log shows how often pages change (ADR-030). *Rejected: re-extract every new version at once,* which spends money on every re-crawl without asking.
+- **A question (steps 8 to 14).** The worker scopes the question (one university named, one university searched; ADR-026), embeds it, and runs the hybrid search: vector and keyword lists of 40 candidates each, merged by reciprocal rank fusion; a university the question covers but the top results miss gets its 2 best chunks added. RAG: one Gemini call re-orders 20 candidates and the best 8 go on (ADR-035). GraphRAG: the question's course codes and names find the seed nodes, one recursive query walks 2 hops (the prerequisite chain forward up to 4), and the model gets the facts, their chunks and the 5 best search chunks as a safety net (ADR-029).
+- **The answer (steps 15 to 18).** The model answers from the numbered sources only, citing [n]. The code then removes citations to sources not given, replaces a quoted snippet not found in its source, and turns an answer left with no valid citation into the refusal. A partial answer is allowed when the sources hold part of it (ADR-026).
 
-- **Indexing.** When a crawl saves a new version of a page from AUB, Stanford or Yale, the worker queues one `index` job per chunking setting. The job chunks the version (§9), embeds only the texts that have no vector yet (a cache by content hash), and writes the vectors before the chunks, so a chunk never exists without its vector. Only the changed page is re-chunked; search reads only the latest version. `npm run demo:changed-page` shows it end to end: it crawls the test site's copy of AUB's admissions page through the queue and workers, indexes it and asks for the fall 2027-28 regular admission deadline ("December 20, 2026", cited from version 1); then it edits the date on the test server, re-crawls (version 2), re-indexes and asks again ("January 10, 2027", cited from version 2 only). On Dec 10, 8 of 9 full runs passed, at about 5 s and under one cent a run; the one failure was the model leaving out the inline [n], so the citation check refused the answer.
-- **The graph.** A new version removes its old facts at once (free, no model call) and puts its chunks on a waiting list; `npm run graph -- reextract-pending` sends the list as one half-price batch. I chose to send it by hand until the change-rate log shows how often pages change, because cost is my top priority (ADR-030). *Rejected: re-extract every new version at once,* which spends money on every re-crawl without asking.
-- **A question.** The API queues an `ask` job and waits. The worker scopes the question (a question that names one university searches only that one, ADR-026), embeds it, and runs the hybrid search: vector and keyword lists of 40 candidates each, merged by reciprocal rank fusion. A university the question covers but the top results miss gets its 2 best chunks added. In RAG mode, a Gemini call re-orders 20 candidates and the best 8 go on (ADR-035). In GraphRAG mode, the question's course codes and names find the seed nodes, one recursive query walks 2 hops (and the prerequisite chain forward up to 4), and the model gets the facts, the chunks they came from, and the 5 best search chunks as a safety net (ADR-029).
-- **The answer.** The model answers from the numbered sources only, citing [n]. Then the code checks it: a citation to a source not given is removed, a quoted snippet not found in its source is replaced, and an answer left with no valid citation becomes the refusal. A partial answer is allowed when the sources hold part of it (ADR-026).
+**The changed-page demo.** `npm run demo:changed-page` runs Figure 7 end to end on the test site's copy of AUB's admissions page: crawl, index, ask the fall 2027-28 regular admission deadline ("December 20, 2026", cited from version 1), change the date on the test server, crawl and index again, ask again ("January 10, 2027", cited from version 2 only), then clean up. On Dec 10, **8 of 9 full runs passed**, about 5 s and under one cent a run; the one failure was the model leaving out the inline [n], so the citation check refused the answer (the question now ends "Cite the source."). The demo is on branch `p2-live-demo`, merged before submission.
 
----
+## 10. Chunking: two settings compared
 
-## 9. Chunking, and the two settings compared
+**Setting 1, the default (ADR-022):** one course is one chunk; other pages split on their headings; anything still too big is cut into pieces of about 500 tokens, each starting with the last one or two sentences of the one before; tables stay whole as Markdown and are split by rows (header row repeated, a caption) only above 1,500 tokens. Each chunk stores its document ID, version, source URL and heading path. **Setting 2** is the same rules with pieces of about 200 tokens.
 
-**My choice (ADR-022), setting 1, the default:** one course is one chunk; other pages split on their headings; anything still too big is cut into pieces of about 500 tokens, each starting with the last one or two sentences of the one before; tables stay whole as Markdown, and a table too big for one chunk is split by rows with the header row repeated and a caption. Nothing goes over 1,500 tokens. Each chunk stores its document ID, version, source URL and heading path. **Setting 2** is the same rules with pieces of about 200 tokens, to test size and overlap.
+*Rejected: semantic chunking as the second setting* (my first pick): it would mostly find the boundaries the structure already gives. *Rejected: one chunk per page:* a Yale subject page is up to 22,000 words, and one embedding would blur 70 courses together.
 
-*Rejected: semantic chunking as the second setting* (my first pick). It would mostly find the boundaries the structure already gives, between courses and at headings. *Rejected: one chunk per page:* a Yale subject page is up to 22,000 words, and one embedding would blur 70 courses together.
+**What was indexed** (Dec 7): 3,509 current documents (AUB 200, Stanford 107, Yale 3,202). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs.
 
-**What was indexed:** 3,509 current documents (AUB 200, Stanford 107, Yale 3,202: 2,712 courses and 490 other pages). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs.
+**The comparison** (Dec 9; RAG mode with re-ranking, the 30 questions, k = 8, each setting run twice; `eval/results/rag-s1-chunking-*.json`, `rag-s2-chunking-*.json`). Each cell gives the two runs.
 
-**The comparison** (Dec 9, RAG mode, the 30 questions, k = 8, each setting run twice; `eval/results/rag-s1-chunking-*.json`, `rag-s2-chunking-*.json`):
-
-| | Setting 1 (500 tokens) | Setting 2 (200 tokens) |
+| Measure (n) | Setting 1: 500 tokens, 1 to 2 sentences overlap | Setting 2: 200 tokens, 1 to 2 sentences overlap |
 |---|---|---|
 | Single fact (10) | 95%, 85% | 80%, 80% |
 | Several universities (6) | 67%, 67% | 75%, 75% |
 | Multi-hop (8) | 69%, 81% | 75%, 69% |
 | Listing (2) | 100%, 100% | 100%, 100% |
-| Unanswerable (4) | 100%, 100% | 100%, 100% |
-| **All 30** | **83%, 83%** | **82%, 80%** |
-| Recall@5 | 100%, 100% | 100%, 100% |
-| Tokens sent to the answer model, per question | about 3,140 | about 2,020 |
-| Cost per question (answer and re-ranking) | $0.0026 | $0.0022 |
-| Time per answer (median) | 1.9 s | 1.9 s and 2.0 s |
+| Unanswerable, refused (4) | 100%, 100% | 100%, 100% |
+| **All (30)** | **83%, 83%** | **82%, 80%** |
+| Recall@5 (26 answerable) | 100%, 100% | 100%, 100% |
+| Tokens sent to the answer model, a question | about 3,140 | about 2,020 |
+| Cost a question (answer and re-ranking) | $0.0026 | $0.0022 |
 
-- **Overall it is a tie inside the noise** (runs of one setting move by about two questions).
-- **Setting 1 wins single facts,** in both runs: setting 2 refused q05 and q17 both times. A 200-token piece can hold the answering sentence without the lines around it that the model needs to be sure.
-- **Setting 2 wins questions across universities** (75% against 67%): eight small pieces leave room for both universities' pages.
-- **Setting 2 is cheaper,** about 15% per question. **I kept setting 1 as the default** (Dec 9): single facts are the most common question, and the cost difference is a fraction of a cent.
+- **Overall a tie inside the noise:** runs of one setting move by about two questions.
+- **Setting 1 wins single facts in both runs:** setting 2 refused q05 and q17 both times. A 200-token piece can hold the answering sentence without the lines around it that the model needs to be sure.
+- **Setting 2 wins questions across universities** (75% against 67%): eight small pieces leave room for both universities' pages. It is also about 15% cheaper a question.
+- **I kept setting 1 as the default (Dec 9).** [JIHAD: your reason for keeping setting 1, in one sentence; the draft's "single facts are the most common question, and the cost difference is a fraction of a cent" is not confirmed.] *Rejected: setting 2 as the default.*
 
----
+## 11. Models, one alternative each, and the total cost
 
-## 10. Models, one alternative each, and the total cost
+Every model sits behind one interface, with the provider chosen by a setting (ADR-024). Gemini is the only provider built: I already had the account, and the local models that fit the laptop's GPU are weaker, most of all at valid JSON. The measured columns are sums of `model_calls` for all of Phase 2 (read-only query, Dec 10).
 
-Every model sits behind one interface, with the provider chosen by a setting (ADR-024). Gemini is the only provider built; I chose hosted Gemini because I already had the account, and the local models that fit the laptop's GPU are weaker, most of all at valid JSON.
+| Role | Model (version) | Used | Calls | Tokens in / out | Cost | Rejected alternative, and why |
+|---|---|---|---|---|---|---|
+| Embeddings | `gemini-embedding-001`, 1,536 dimensions | Dec 7 to 10 (full index Dec 7) | 4,919 + 1,179 | 2.89 M + 0.03 M / 0 | $0.44 | OpenAI embeddings: my fallback if Google had none, and it has one |
+| Answers | `gemini-3.5-flash-lite` | Dec 7 to 10 | 1,180 | 5.12 M / 0.18 M | $1.98 | Local models through Ollama: free, but weaker, and a large download on a mobile data line |
+| Building the graph | `gemini-3.5-flash-lite`, prompt v1, response schema; Batch API for the full graph | Dec 8 | 6,892 | 6.18 M / 3.33 M | $5.74 | `gemini-3.1-flash-lite` with prompt v2: 45% cheaper a text, but 39% fewer program requirement edges on the same chunks (ADR-027) |
+| Extraction tests | `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` | Dec 8 | 651 | 0.71 M / 0.95 M | $1.71 | (the measurements behind the row above) |
+| Re-ranking (bonus 1) | `gemini-3.5-flash-lite` | Dec 9 to 10 | 344 | 1.19 M / 0.03 M | $0.42 | A local re-ranking model on the GPU: a download, and another service to run (ADR-035) |
+| Judge (evaluation) | `gemini-3.8-flash` | Dec 8 to 9 | 986 | 0.40 M / 0.17 M | $0.94 | Gemini 3.5 Flash: too close to the model it grades (ADR-026) |
+| **Total** | | | | | **$11.23** | |
 
-| Role | Model | Rejected alternative, and why |
-|---|---|---|
-| Embeddings | `gemini-embedding-001`, asked for 1,536 numbers (a pgvector index takes at most 2,000; the default is 3,072) | OpenAI embeddings with Gemini answers: my fallback if Google had no embedding model, and it has one |
-| Answers | `gemini-3.5-flash-lite` | Local models through Ollama: free, but weaker, and the download is a real cost on a mobile data line |
-| Graph extraction | `gemini-3.5-flash-lite`, prompt version 1, through the Batch API | `gemini-3.1-flash-lite` with prompt v2: 45% cheaper a text, but 39% fewer program requirement edges on the same chunks (it dropped elective lists); prompt v3 still stayed 41% under on the densest listings (ADR-027) |
-| Judge (evaluation) | `gemini-3.8-flash`, a different model from the one that answers (ADR-026) | Gemini 3.5 Flash: too close to the model it grades |
-| Re-ranking (bonus) | `gemini-3.5-flash-lite`, one extra call per question (ADR-035) | A local re-ranking model on the GPU: a download, and another service to run |
+**Total spend for Phase 2: $11.24**: $11.23 in `model_calls` (Dec 7 $0.45, Dec 8 $8.07, Dec 9 $2.61, Dec 10 $0.10 for the demo runs) plus $0.0143 of early judge calls recorded only in a result file. Under the project's $20 cap. Prices: Google's pricing page, read Dec 7, 2026 (`gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 in and $2.50 out; the Batch API 50% off).
 
-**Prices** (Google's pricing page, read Dec 7, 2026): `gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 per million in and $2.50 out; the Batch API is 50% off.
+**Estimate first, then measured.** Embedding both settings: estimated $0.43, measured $0.43. The full graph: synchronous extraction was projected at $24.40, over the cap, so I measured four options (thinking off: no saving; the cheaper 3.1 model: a thinner graph; a local Qwen model: not run, a download of 4.5 to 7.2 GB; the Batch API: the same request at half price) and chose the Batch API. A 40-text pilot first, then the 6,457 remaining texts, projected at $11.61 and measured at **$4.44** ($0.00069 a text). Extraction in all, with the eval subset run earlier: **$5.54**.
 
-**Cost, estimated first, then measured:**
+**A question** costs $0.0026 in RAG with re-ranking and $0.0019 in GraphRAG (answer model; the judge adds about $0.0009). The median answer took 2.1 s in RAG with re-ranking and 1.5 s in GraphRAG (the `ms` field of today's result files).
 
-| Item | Estimate | Measured |
-|---|---|---|
-| Embedding both settings (2.86 M tokens embedded, the rest cache hits; 8.3 min) | $0.43 | **$0.43** |
-| Graph extraction, eval subset (292 texts, synchronous) | | $1.09 |
-| Graph extraction, the rest of the catalog (6,457 texts, Batch API) | $11.61 | **$4.44** ($0.00069 a text) |
-| **Graph extraction in all** | | **$5.54** (synchronous at the subset's rate: $24.40) |
-| One question, RAG with re-ranking / GraphRAG (answer model; the judge adds about $0.0009) | | $0.0026 / $0.0019 |
-| **Everything the project sent to Gemini** (indexing, extraction, the cost tests, every evaluation run and the judge), to Dec 10 | | **$11.15** |
-
-The total is the sum of `model_calls` on Dec 10 ($11.13) plus $0.0143 of judge calls recorded only in a result file. About half of it is the graph; most of the rest is measurement: the cost tests before the full graph and every evaluation run, each run twice.
-
-**How the extraction got cheaper (ADR-027).** Synchronous extraction of the whole catalog was projected at $24.40, over the project's $20 cap. I measured four options first: thinking off (no saving: the model already thinks at "minimal"), the cheaper 3.1 Flash-Lite (a thinner requirements graph), a local Qwen model (not tried: the download, and a smaller model than the one that had already failed) and the Batch API (the same model and request at half price; a 40-text pilot landed inside the synchronous path's own run-to-run spread). I chose the Batch API.
-
-**Speed.** The median answer takes about 1.4 to 1.5 s in GraphRAG mode and 2.1 to 2.2 s in RAG mode with re-ranking (the extra call), from the `ms` field of the result files.
-
----
-
-## 11. The ontology (Track 1) and the merge check
+## 12. The ontology and the merge check
 
 **Five node types and eight edge types** (`graph/ontology.md`, ADR-025). I kept what each site has instead of forcing one shape on all three: AUB has programs and requirement lists, Yale has course descriptions, instructors and prerequisites, Stanford has courses.
 
 | Node | Same entity when | Edge | From → To |
 |---|---|---|---|
-| Course | same university + same code (Yale's old numbers below) | REQUIRES | Course → Course |
-| Instructor (Yale only) | same university + same name without titles | CROSS_LISTED_AS | Course → Course |
-| Department | same university + same code | TEACHES | Instructor → Course |
-| Program (major, minor, other) | same university + same name | BELONGS_TO, OFFERED_BY | Course → Department, Program → Department |
-| Topic | same name, lower-cased | MEMBER_OF, COVERS, PROGRAM_REQUIRES | Instructor → Department, Course → Topic, Program → Course |
+| Course | same university + same code | REQUIRES, CROSS_LISTED_AS | Course → Course |
+| Instructor (Yale only) | same university + same name without titles | TEACHES | Instructor → Course |
+| Department | same university + same code | BELONGS_TO | Course → Department |
+| Program (major, minor, other) | same university + same name | OFFERED_BY, PROGRAM_REQUIRES | Program → Department, Program → Course |
+| Topic | same name, lower-cased | COVERS, MEMBER_OF | Course → Topic, Instructor → Department |
 
 - *Rejected: the brief's example ontology as is* (Course, Instructor, Department, Topic): it has no place for AUB's programs, the one kind of graph data AUB holds.
-- *Rejected: instructors for all three sites:* Stanford's names would come back into the graph, against my Dec 4 call (its terms restrict republishing). Stanford's instructors' names are removed before chunking.
-- **Topics in the model's own words** (ADR-034). *Rejected: a fixed list of about 30,* which has to be written and kept, and loses any topic not on it. The price: near-duplicates such as "ML" and "machine learning".
-- **The walk reaches departments and topics but does not walk through them** (ADR-031). One department links to hundreds of courses. *Rejected: walking through them,* which floods the model with loosely related courses that only a bigger, pricier model could sort out.
+- *Rejected: instructors for all three sites:* Stanford's terms restrict republishing, so its instructors' names are removed before chunking.
+- **Topics in the model's own words** (ADR-034). *Rejected: a fixed list of about 30,* which has to be kept and loses any topic not on it. The price: near-duplicates such as "ML" and "machine learning".
+- **The walk reaches departments and topics but does not walk through them** (ADR-031): one department links to hundreds of courses.
 
-**Extraction.** Each chunk is an `extract` job. Phase 1's fields give the course, its department, cross-listings and, on Yale, instructors and terms, with no model call. The LLM adds prerequisites, program requirements, topics and offering departments, as JSON. Every LLM item is checked against the ontology before it is stored: an unknown type, a relation the model may not produce, a prerequisite that is not a course code, or a supporting sentence not found word for word in the chunk is rejected and logged with its reason. One extraction per distinct text, model and prompt version (the cache).
+**Extraction.** Phase 1's fields give the course, its department, cross-listings and, on Yale, instructors, with no model call. The LLM adds prerequisites, program requirements, topics and offering departments as JSON. Every LLM item is checked against the ontology before it is stored; an unknown type, a relation the model may not produce, a prerequisite that is not a course code, or a supporting sentence not found word for word in the chunk is rejected and logged with its reason. **Exact quotes stay (ADR-033):** I built a close match for reworded sentences, measured it on four GraphRAG runs (77% average against 76.5% without it) and switched it off, because the gain is inside the noise and exact quotes keep the promise that every edge shows a sentence really on its page.
 
-**A failure found and fixed: invalid JSON (ADR-028).** 65 of the 6,457 batch replies (1.0%) were not valid JSON, so those texts lost all their LLM facts. The cause: the request named the format but never gave Google the shape, so the model wrote JSON word by word and sometimes dropped a key's quotes (`span:` for `"span":`), almost always on its first Topic node; at temperature 0 the same input repeated the same slip. The fix: a response schema on every extraction request, which constrains the output on Google's side, plus a small repair for a bare key as a safety net. All 65 are now valid, and so are the 7 older failures: no JSON failure is left in the cache. On the 13 heaviest requirement lists the schema gave 686 requirement edges against 695 without it: level.
+**A failure found and fixed in extraction: invalid JSON (ADR-028).** 65 of 6,457 batch replies (1.0%) were not valid JSON, mostly a key that lost its quotes (`span:` for `"span":`) on the first Topic node. The cause: the request named the format but never gave Google the shape, and at temperature 0 the same input repeated the same slip. The fix: a response schema on every extraction request, plus a small repair for a bare key. All 65 are now valid, and no JSON failure is left in the cache. On the 13 heaviest requirement lists the schema gave 686 requirement edges against 695 without it: level.
 
-**Exact quotes stay (ADR-033).** 1,955 items were refused only because the model reworded the supporting sentence. I built a close match (80% of the words in one sentence of the chunk), measured it on four GraphRAG runs (77% average against 76.5% without it, inside the noise) and in a sample of 10 admitted facts, 9 were true. I switched it off: the gain is inside the noise, and exact quotes keep the promise that every link shows a sentence really on the page.
-
-**Identity and the merge check.** The same course is the same university and the same code, exactly, unless the data proves otherwise. Yale's titles use four-digit numbers ("CPSC 2010") while its prerequisite text uses the old three ("CPSC 201"), so two rules join them: a course's "Formerly X" line (certain), and otherwise an old code with a 0 added, if that course exists (looser). *Rejected: exact codes only,* which would leave every Yale prerequisite pointing at a course that doesn't exist.
+**Identity and merges.** The same course is the same university and the same code, unless the data proves otherwise. Yale's titles use four-digit numbers while its prerequisite text uses the old three, so two rules join them: a course's own "Formerly X" line (certain), and otherwise the old code with a 0 added, if that course exists (looser). **A worked merge:** CPSC 2230's prerequisite line names "CPSC 201"; there is no course CPSC 201, and CPSC 2010 exists, so the mention joins CPSC 2010, recorded in `kg_merges` as rule add-a-0, not certain, "no course CPSC 201; CPSC 2010 exists". *Rejected: exact codes only,* which would leave every Yale prerequisite pointing at a course that does not exist.
 
 | Merge check | Result |
 |---|---|
-| Merges by the add-a-0 rule | 138, over 38 Yale subjects |
+| Merges by the add-a-0 rule (database, Dec 10) | 140 |
 | Merges by the "Formerly" rule | 2 (ENGL 255 and ENGL 429 into ENGL 3459), certain by the catalog's own line |
-| **Hand check: 20 add-a-0 merges drawn evenly across the full graph** | **20 of 20 correct (100%)**; none undone |
+| **Hand check: 20 add-a-0 merges drawn evenly across the full graph (of the 138 there were then)** | **20 of 20 correct**; none undone |
 
-**The graph today** (counted in the database, read-only, Dec 10):
+Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on, and stayed after it was removed. [JIHAD: that merge: keep it (A, 142 merges) or undo it (B, 141)?]
 
-| Nodes | Count | Edges | Count |
+**The graph today** (read-only query, Dec 10): **14,203 nodes** (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and **31,416 edges** (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,303 evidence rows. Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
+
+## 13. Evaluation: RAG against GraphRAG
+
+**The question set** (`eval/questions.json`): 30 questions, each checked by hand against its pages: 10 single facts, 6 across two universities, 8 multi-hop, 2 listings by instructor, 4 unanswerable. **Procedure:** `npm run eval` sends each question to `POST /ask` (setting 1, k = 8). **Metrics:** Recall@5, an expected source URL among the first 5 sources (26 answerable questions); correctness, graded by the judge `gemini-3.8-flash` against the expected answer (right 1, partly right 0.5, wrong 0), seeing the question, the expected answer and the system's answer, never the sources. **I hand-graded 10 of the judge's grades and agreed with all 10.** Every configuration ran at least twice: one run moves by one to two questions.
+
+**Results per category** (Dec 9). Each cell lists one score per run; n is the number of questions in the category, per run. Today's RAG is re-ranking on (four runs). Today's GraphRAG is the baseline graph: everything tried on it later (close match, re-ranking, link edges) is off, so the runs labelled "final", made with close match on, are not today's GraphRAG.
+
+| Category (n per run) | RAG, no re-ranking (2 runs) | RAG with re-ranking, today (4 runs) | GraphRAG, today (2 runs) |
 |---|---|---|---|
-| Course | 5,609 | COVERS | 10,155 |
-| Topic | 5,587 | PROGRAM_REQUIRES | 8,113 |
-| Program | 1,401 | BELONGS_TO | 3,139 |
-| Instructor | 1,162 | TEACHES | 2,833 |
-| Department | 444 | CROSS_LISTED_AS | 2,798 |
-| | | REQUIRES | 1,936 |
-| | | MEMBER_OF | 1,876 |
-| | | OFFERED_BY | 566 |
-| **Ontology total** | **14,203** | **Ontology total** | **31,416** |
-| Page (bonus 2, off) | 710 | LINKS_TO (bonus 2, off) | 13,334 |
+| Single fact (10) | 80%, 80% | 95%, 95%, 75%, 95% | 75%, 65% |
+| Several universities (6) | 67%, 67% | 67%, 67%, 67%, 67% | 67%, 67% |
+| Multi-hop (8) | 63%, 63% | 81%, 81%, 88%, 63% | 75%, 75% |
+| Listing (2) | 100%, 100% | 50%, 100%, 100%, 50% | 100%, 100% |
+| Unanswerable, refused (4) | 100%, 100% | 100% in all 4 | 100%, 100% |
+| **All (30)** | **77%, 77%** | **83%, 87%, 82%, 78% (mean 82.5%)** | **78%, 75% (mean 76.5%)** |
+| Recall@5 (26) | 96%, 96% | 100% in all 4 | 100%, 100% |
+| Answerable questions refused (of 26) | 1, 1 | 1, 0, 2, 3 | 2, 3 |
 
-Evidence rows: 188,303. The ontology totals match the count recorded after the last JSON fix (14,203 nodes, 31,416 edges). The Page nodes and LINKS_TO edges stay in the graph, reached by nothing while the bonus is off.
+Files in `eval/results/`: `rag-s1-baseline-*`, `rag-s1-rerank-*`, `rag-s1-final-*`, `graph-s1-baseline-*`.
 
----
+**What it means.**
+- **GraphRAG beats plain search on chains:** multi-hop 75% in both runs against 63% for RAG without re-ranking. The graph walks "CPSC 4370 needs CPSC 2230, which needs CPSC 2000 or 2010"; search finds chunks that look like the question, not the step after (§14, failure 2).
+- **RAG wins single facts:** 95% in three of four runs against 65% to 75%. The graph's facts take source slots, and the one chunk that holds a plain fact can drop out (§14, failure 1).
+- **Re-ranking closed the chain gap for RAG,** so today RAG leads overall: 82.5% against 76.5% over their runs, about two questions in 30, close to the run-to-run noise.
+- **Neither mode invented an answer:** all 4 unanswerable questions were refused in every run, and no failed answer was a confident wrong one (§14).
 
-## 12. Evaluation, RAG against GraphRAG, three failures, and what's next
+## 14. Failure analysis
 
-**How it is measured.** 30 questions (`eval/questions.json`), each checked against its pages: 10 single facts, 6 across two universities, 8 multi-hop, 2 listings by instructor and 4 unanswerable. `npm run eval` sends each one to `POST /ask`. Recall@5: an expected source URL among the first 5 sources. Correctness: graded by the judge, `gemini-3.8-flash`, against the expected answer (right 1, partly right 0.5, wrong 0); the judge sees the question, the expected answer and the system's answer, never the sources. **I hand-graded 10 of the judge's grades and agreed with all 10.** Setting 1, k = 8, every configuration run twice, because one run moves by about two questions.
+**Every failed answer, by type.** I read every answer below "right" in today's runs of both modes (`eval/results/`, the six files of §13's two "today" columns) and sorted them:
 
-**Results per category** (Dec 9). RAG without re-ranking is the baseline; RAG with re-ranking is today's RAG. Today's GraphRAG is the baseline graph: the close match was on in the runs labelled "final" and was switched off afterwards (ADR-033), so the baseline runs are the ones that match today's setup.
-
-| Category | RAG, no re-ranking | RAG, re-ranked (today) | GraphRAG (today) |
-|---|---|---|---|
-| Single fact (10) | 80%, 80% | 75%, 95% | 75%, 65% |
-| Several universities (6) | 67%, 67% | 67%, 67% | 67%, 67% |
-| Multi-hop (8) | 63%, 63% | 88%, 63% | 75%, 75% |
-| Listing (2) | 100%, 100% | 100%, 50% | 100%, 100% |
-| Unanswerable (4, refused) | 100%, 100% | 100%, 100% | 100%, 100% |
-| **All 30** | **77%, 77%** | **82%, 78%** | **78%, 75%** |
-| Recall@5 | 96%, 96% | 100%, 100% | 100%, 100% |
-| Answerable questions refused (of 26) | 1, 1 | 2, 3 | 2, 3 |
-
-Files: `rag-s1-baseline-*`, `rag-s1-final-*` and `graph-s1-baseline-*` in `eval/results/`. Over its four runs (these two and the two re-ranking runs, 83% and 87%), RAG with re-ranking averages 82.5%.
-
-**RAG against GraphRAG.**
-- **GraphRAG wins chains:** multi-hop 75% and 75% against plain RAG's 63% and 63%. The graph walks "CPSC 4370 needs CPSC 2230, which needs CPSC 2000 or 2010, which need CPSC 100 or 112"; search finds passages that look like the question, not the step after.
-- **RAG wins single facts:** 80% against 65% to 75%. Graph facts and their chunks take source slots, and the one chunk that holds a plain fact can drop out (failure 1).
-- **Re-ranking closed most of the gap for RAG** (multi-hop 63% to 81% in its two runs; q23, RAG's missing second hop, fixed in both), so today the two modes are close overall: RAG 82.5% on average, GraphRAG 75% to 78%.
-- **Both refused all 4 unanswerable questions in every run,** and retrieval found a right page for 96% to 100% of the questions.
-
-**The bonuses and the other switches, each measured twice and kept only if it helped** (my rule for every switch: "if it stayed the same, then we're not going to keep it"):
-
-| Change | Measured | Kept? |
+| Failure type | RAG with re-ranking (4 runs, 104 answers) | GraphRAG (2 runs, 52 answers) |
 |---|---|---|
-| Re-ranking with Gemini, bonus 1 (ADR-035) | RAG 83% and 87% against 77% and 77%; GraphRAG 78% and 73% against 80% and 78%, multi-hop 81% and 75% down to 63% and 63% | **RAG only** |
-| Link-table edges, bonus 2 (ADR-036): 710 Page nodes, 13,420 LINKS_TO edges when built | GraphRAG 72% and 77% against 80% and 78%; several universities 67% down to 50% and 58% | Built, **off** |
-| 12 sources instead of 8 (ADR-032) | RAG 77% and 80% against 82% and 81%; GraphRAG 78% and 80% against 82% and 78%; about 30% more cost | **8** |
-| Close match for reworded sentences (ADR-033) | 77% over four runs against 76.5%; about 1 in 10 admitted facts looked wrong | Built, **off** |
+| Partly right: part of the expected answer missing | 30 (16 several universities, 10 multi-hop, 4 single fact) | 18 (8 several universities, 6 single fact, 4 multi-hop) |
+| Refused, though the answer is in the catalog | 6 | 5 |
+| Wrong answer given without a refusal | 0 | 0 |
+| Right page missing from the top 5 (in a failed answer) | 0 | 0 |
+| Unanswerable question answered | 0 of 16 | 0 of 8 |
 
-### Three failures, and why
+Retrieval found a right page for every failed answer: the losses happen after retrieval. The most common failure is a partial answer to a question across universities: q11, q12, q13 and q15 were partly right in every run of both modes. The three cases below cover the three groups.
 
-Retrieval found the right page in every failing case. The losses happen after retrieval.
+**Failure 1: GraphRAG cannot name AUB's computer science chair (q05, single fact).**
+- *Expected:* Shady Elbassuoni. *Actual (GraphRAG, both runs):* "The sources I found don't contain the answer to this question." RAG with re-ranking answers "Shady Elbassuoni chairs the Department of Computer Science [1][2]".
+- *Trace:* GraphRAG gave the model 46 graph facts, and its top 5 sources were all chunks of the right page (`fas-dcs.aspx`), so Recall@5 counts a hit. RAG with re-ranking cited `facultylist.aspx` and `fas-dcs.aspx`; without re-ranking the name was in RAG's 7th chunk.
+- *Root cause:* my ontology has no "chair" relation, so the graph cannot carry the fact, and the graph's facts and their chunks crowd the 5-chunk safety net, so the one chunk naming the chair no longer reaches the model.
+- *Mitigation:* with re-ranking in GraphRAG the chunk came back and q05 was right in both runs, but multi-hop fell from 81% and 75% to 63% and 63%, so I kept re-ranking off there (ADR-035). The next step is a router that sends single facts to RAG (§16).
 
-**1. GraphRAG cannot name AUB's computer science chair; RAG can (q05).** GraphRAG refused in both runs; RAG answered "Shady Elbassuoni", cited. The chair's name was in RAG's 7th chunk. In GraphRAG the graph's facts and their chunks fill the sources, and the 5 safety-net chunks no longer reach that one; my ontology has no "chair" relation, so the graph cannot carry the fact either. With re-ranking in GraphRAG the chunk came back and q05 was right in both runs, but re-ranking broke the chains, so I kept the safety net and left re-ranking off there. The safety net is still my choice (ADR-029): without it, every gap in the graph becomes a refusal. *Rejected: the graph's facts and their pages only,* which shows the graph's own value most clearly.
+**Failure 2: RAG stops after the first prerequisite (q18, multi-hop).**
+- *Question:* "Which chain of courses leads to Yale's CPSC 4370, Database Systems?" *Expected:* CPSC 2230, then CPSC 2000 or 2010, then CPSC 100 or 112. *Actual (RAG, partly right in 3 of 4 runs, refused in 1):* "To take CPSC 4370, Database Systems, students must have completed CPSC 2230 [1]."
+- *Trace:* RAG's top 5 were all Yale `cpsc/` and `computer-science/` chunks, so the page was found; the chunk with CPSC 2230's own prerequisites does not look like the question, so it never ranked. GraphRAG answered right in both runs from the path CPSC 4370 REQUIRES CPSC 2230 REQUIRES CPSC 2000 or CPSC 2010 REQUIRES CPSC 100 or CPSC 112 (21 facts), citing `cpsc/`.
+- *Root cause:* similarity search ranks chunks by how much they look like the question; the second hop shares no words with it.
+- *Fix:* this is the gap GraphRAG fills. An earlier version of the walk had the same problem from the other side: CPSC 2230 is required by about 40 courses, and those links filled the walk's 60-edge cap before the second hop. I made the forward chain come first, and an integration test pins it (65 courses requiring the seed, the chain still returned).
 
-**2. RAG stops after the first prerequisite (q18, q23).** "Which chain of courses leads to Yale's CPSC 4370?": RAG finds CPSC 2230 and stops, because nothing in the question looks like the step after it. This is the gap the graph fills: GraphRAG answered q18 right in both runs. An earlier version of the walk had the same problem from the other side: CPSC 2230 is required by about 40 other courses, and those links filled the walk's 60-edge cap before the second hop. I fixed it by walking the forward chain first, and an integration test pins it (65 courses requiring the seed, the chain still returned).
+**Failure 3: half the list on a question across universities (q13, several universities).**
+- *Question:* "What degrees and minors in computer science do AUB and Yale offer?" *Expected:* AUB's BS, BS/MS, MS and five minors; Yale's B.S., B.A., four combined majors and more. *Actual (RAG with re-ranking):* AUB's BS and MS and the computer science minor, and Yale's degrees and combined majors; the judge: "misses several AUB minors (computational science, data science, software development and design, gaming), the BS/MS programs at both schools".
+- *Trace:* the AUB half alone is spread over seven setting-1 chunks of one page, one per heading (chunks 779 to 785 of `fas-dcs.aspx`: BS, BS/MS, and the five "Minor in ..." sections). The top 5 sources were that page's first chunk and four Yale pages; the answer cited `fas-dcs.aspx`, `computer-science/` and `fas-main.aspx`.
+- *Root cause:* a list that a page splits by heading needs more chunks than 8 sources leave for each of two universities, and similarity ranks the first chunk of a section above its siblings.
+- *Mitigation (not built):* for a listing question, pass all chunks under one heading together. More sources is not the fix: at 12 sources the scores were the same or lower, for about 30% more cost (ADR-032).
 
-**3. An AUB-only question got Yale facts (q05, q22): a bug, found and fixed.** A question that names one university must search only that university (ADR-026), but in GraphRAG mode q05 and q22 had Yale and Stanford pages among their facts. The cause: a Topic node belongs to no university, and the walk from a topic stepped onto every university's courses (q05's evidence: 44 AUB, 15 Yale and 1 Stanford before; 60 AUB after). Now the walk steps only onto nodes of the question's universities (topics excepted), and the fact chunks are filtered the same way. `src/graph/scope.integration.test.ts` fails before the fix and passes after.
+**Fixed earlier, on the way:** the AUB "data structures" question, refused because its chunks ranked #40 and lower (fixed by the one-university scope and phrase matching: refused before, partly right after, ADR-026); an AUB-only question that received Yale facts through Topic nodes (the walk now steps only onto the question's universities; `src/graph/scope.integration.test.ts` fails before and passes after); and the invalid JSON in extraction (§12).
 
-**Two more found and fixed on the way:** the AUB "data structures" question, refused because its chunks ranked #40 and lower (fixed by the one-university scope and phrase matching; refused before, partly right after, ADR-026), and the invalid JSON in extraction (§11, ADR-028).
+## 15. The bonuses, with their measured effect
 
-**Limits I know of.** q22 (the AUB minor's courses in the focus area) is a borderline refusal that flips between runs. The graph cannot hold "or permission of the instructor" (a REQUIRES edge needs a course at its end), so q19 relies on the chunk. One AUB program is missed because its page is the 10th result and 8 reach the model (ADR-032).
+My rule for every switch: "if it stayed the same, then we're not going to keep it". Each was measured on two runs of the 30 questions against the two runs just before it.
 
-### What's next
+| Bonus | Measured (Dec 9) | Kept? |
+|---|---|---|
+| **1. Re-ranking with Gemini** (ADR-035): 20 candidates, one extra call, the best 8 go on | RAG 83% and 87% against 77% and 77% (single fact 80% to 95%, multi-hop 63% to 81%; q09, q19 and q23 fixed in both runs). GraphRAG 78% and 73% against 80% and 78% (multi-hop 81% and 75% down to 63% and 63%). Cost $0.00125 a question. | **RAG only** |
+| **2. Phase 1's links as edges** (ADR-036): 710 Page nodes and LINKS_TO edges, no model call; GraphRAG follows one hop and adds up to 2 linked chunks | GraphRAG 72% and 77% against 80% and 78%; several universities 67% down to 50% and 58% | Built, **off** |
 
-- **A router that picks RAG or GraphRAG per question** (ADR-032). Simulated from the real runs: RAG alone 81%, GraphRAG alone 78%, a perfect router by question type 84%. That is a ceiling: a real router has to guess the type and would land lower, within about one run's noise. At best about 3 points, for a second model call per question, so I left it as the next step.
-- **Backup model providers** (ADR-024): OpenAI and DeepSeek behind the same interface, one adapter and one setting each, so one outage never stops the system.
+The link edges stay in the graph, reached by nothing while the switch is off. **13,420 LINKS_TO edges when built** (Dec 9; the edge ids run without a gap over 13,420), **13,334 in the database today** (Dec 10). The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted; this is not proven edge by edge. [JIHAD: the 86 lost link edges: leave the graph as it is and state both numbers (A), or rebuild the link edges (B)?]
+
+## 16. Limitations and future work
+
+- **Stanford holds no computer science courses** (§8.3): the Phase 1 promise to start its crawl from the CS and AI departments was not kept.
+- **The AUB "data structures" question is only partly right.** RAG now names the BE in Computer and Communications Engineering but misses the BE in Electrical and Computer Engineering, whose chunk ranks 10th with 8 sources given; GraphRAG refused it at k = 8 and k = 12 in a sweep run before the scope fix and was not asked again.
+- **The graph cannot hold "or permission of the instructor"** (a REQUIRES edge needs a course at its end), so that part of q19 comes from the chunk or not at all. q22 (an AUB minor's courses) is a borderline refusal that flips between runs.
+- **A router per question** (ADR-032), simulated from the real runs: RAG alone 81%, GraphRAG alone 78%, a perfect router by question type 84%. That is a ceiling; a real router has to guess the type and would land lower, within about one run's noise, so I left it as the next step.
+- **Backup model providers** (ADR-024): OpenAI and DeepSeek behind the same interface, one adapter and one setting each. Not built.
+
+## 17. Reproducibility, the video, and where the rest lives
+
+**Run conditions.** One laptop, Docker Compose, the stack of §2. Models: `gemini-embedding-001` (1,536 dimensions), `gemini-3.5-flash-lite` (answers, extraction with prompt version 1 and the response schema, re-ranking), `gemini-3.8-flash` (judge); prices read Dec 7, 2026. Index built Dec 7, graph Dec 8, evaluation runs Dec 9, demo runs Dec 10. Settings in use: chunking setting 1, 8 sources, re-ranking on in RAG only, close match off (`GRAPH_SPAN_MATCH=exact`), link edges off (`LINK_EDGES` unset). Tests: `npm run verify` on Dec 10 passed 534 (332 unit, 23 ui, 114 integration, 30 smoke, 35 e2e) on `main`. This report is built from the commit that holds it on branch `p2-report`.
+
+**Commands, in order** (flags and settings in `docs/usage.md`, the tests in `docs/testing.md`):
+1. `npm run split-courses -- --site yale`; `npm run index -- --estimate-only`, then `npm run index`.
+2. `npm run graph -- batch-plan`, `batch-submit`, `batch-poll`, `batch-write` (the full graph through the Batch API); `npm run graph -- link-edges` (bonus 2).
+3. `npm run eval -- --mode rag --setting 1` and `npm run eval -- --mode graph --setting 1` (results land in `eval/results/`).
+4. `npm run demo:changed-page` (the live demo, §9).
+
+**The video:** [VIDEO LINK]
+
+| Time | What it shows | Report section |
+|---|---|---|
+| 0:00 | What this is, and the track | §8 |
+| 0:35 | The Phase 1 base: crawler, workers, queues, failures | §2, §3 |
+| 1:30 | Chunking and models | §10, §11 |
+| 2:37 | Retrieval: the two modes | §9 |
+| 3:17 | The graph: ontology, extraction, merges | §12 |
+| 3:55 | Demo: a single fact (RAG) | §13 |
+| 4:22 | Demo: two universities (RAG) | §13 |
+| 4:49 | Demo: multi-hop, RAG then GraphRAG, an edge's sentence | §14 |
+| 5:26 | Demo: an unanswerable question (GraphRAG) | §13 |
+| 5:43 | The Graph page: CPSC 4370, 2 hops | §12 |
+| 6:20 | A changed page, live (`npm run demo:changed-page`) | §9 |
+| 7:07 | Evaluation results | §13 |
+| 8:04 | Failure analysis | §14 |
+| 8:55 | What I switched off, and next steps | §15, §16 |
+
+**Appendix pointers.** Prompts: `src/rag/prompts.ts` (answers), `src/graph/prompts.ts` (extraction; versions 2 and 3 were measured and not used), `src/rag/rerank.ts` (re-ranking). Questions and expected answers: `eval/questions.json`. Every run's answers, grades and costs: `eval/results/`. Decisions: `docs/decisions.md`, ADR-020 to ADR-036. The ontology: `graph/ontology.md`. Database dump with the index and the graph: [DUMP].

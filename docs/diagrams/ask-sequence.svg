@@ -1,24 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1216" width="840" height="1216" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 1236" width="840" height="1236" role="img" aria-labelledby="t d" font-family="'Segoe UI', system-ui, -apple-system, Helvetica, Arial, sans-serif">
 <title id="t">Sequence: from a crawled URL to a cited answer</title>
 <desc id="d">A crawl job saves a new version and queues index jobs on the model queue; a worker chunks the version, embeds only new texts with Gemini, writes vectors and chunks to Postgres, removes the page's old graph facts and puts its chunks on the graph's waiting list. Later, the Ask page sends POST /ask; the api queues an ask job and waits; a worker embeds the question, runs the scoped hybrid search, then either re-ranks the candidates (RAG) or walks the graph and adds the facts and 5 search chunks (GraphRAG), asks Gemini for an answer citing its numbered sources, checks the citations (no valid citation means a refusal) and returns the result to the api and the page.</desc>
 <defs><marker id="arrow" viewBox="0 0 10 10" refX="9.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#52606D"/></marker></defs>
-<rect x="0" y="0" width="840" height="1216" fill="#FFFFFF"/>
-<path d="M60,52 L60,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<rect x="0" y="0" width="840" height="1236" fill="#FFFFFF"/>
+<path d="M60,52 L60,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="15.600000000000001" y="14" width="88.8" height="38" rx="5" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
 <text x="60" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">Ask page</text>
-<path d="M175,52 L175,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<path d="M175,52 L175,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="133" y="14" width="84" height="38" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
 <text x="175" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">api</text>
-<path d="M300,52 L300,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<path d="M300,52 L300,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="238.4" y="14" width="123.19999999999999" height="38" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
 <text x="300" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">Redis queues</text>
-<path d="M440,52 L440,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<path d="M440,52 L440,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="398" y="14" width="84" height="38" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
 <text x="440" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">worker</text>
-<path d="M600,52 L600,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<path d="M600,52 L600,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="555.6" y="14" width="88.8" height="38" rx="5" fill="#F0F4F8" stroke="#52606D" stroke-width="1.3"/>
 <text x="600" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">Postgres</text>
-<path d="M755,52 L755,1208" stroke="#D9E2EC" stroke-width="1.3"/>
+<path d="M755,52 L755,1186" stroke="#D9E2EC" stroke-width="1.3"/>
 <rect x="713" y="14" width="84" height="38" rx="5" fill="#FFFFFF" stroke="#52606D" stroke-width="1.3"/>
 <text x="755" y="38" font-size="13.5" font-weight="700" text-anchor="middle" fill="#102A43">Gemini</text>
 <rect x="12" y="74" width="816" height="22" fill="#F0F4F8" stroke="#0E7C7B" stroke-width="1"/><text x="20" y="90" font-size="12" font-weight="700" text-anchor="start" fill="#102A43">A. Indexing: a crawl saves a new version of a page</text>
@@ -96,4 +96,6 @@
 <path d="M175,1166 L61,1166" fill="none" stroke="#52606D" stroke-width="1.4" marker-end="url(#arrow)"/>
 <circle cx="175" cy="1166" r="8" fill="#102A43"/><text x="175" y="1169.8" font-size="10" font-weight="700" text-anchor="middle" fill="#FFFFFF">18</text>
 
+<text x="16" y="1206" font-size="11.5" text-anchor="start" fill="#52606D">Legend. Arrows run one way, from the sender to the receiver; the numbers give the order of the steps.</text>
+<text x="16" y="1222" font-size="11.5" text-anchor="start" fill="#52606D">The dashed box "alt: by mode" holds two paths: RAG (step 13) or GraphRAG (step 14); one runs per question.</text>
 </svg>
