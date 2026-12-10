@@ -13,19 +13,6 @@ import type { GraphEdge, Subgraph } from "../types";
  * band item shows the sentence and the page behind it (the brief: "clicking
  * an edge shows its source"); clicking a course re-centres on it.
  */
-/** Room under the drawing for the two sides' titles (drawing units). */
-const SIDES_H = 40;
-
-/** A thick arrow beside a side's title (drawn, so it is the same weight on every system font). */
-function SideArrow({ left = false }: { left?: boolean }) {
-  return (
-    <svg width="28" height="14" viewBox="0 0 44 22" aria-hidden="true" style={{ transform: left ? "scaleX(-1)" : undefined }}>
-      <line x1="2" y1="11" x2="30" y2="11" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
-      <polygon points="28,2 42,11 28,20" fill="currentColor" />
-    </svg>
-  );
-}
-
 /** A column's header: how far it is from the course in the middle, and which way. */
 export function columnHeader(side: "left" | "centre" | "right", hop: number): string {
   if (side === "centre") return "this course";
@@ -40,7 +27,6 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
   const l = bracketLayout(graph.nodes, graph.edges, centreId, depth, opened);
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
   const name = (id: string) => byId.get(id)?.name ?? id;
-  const centre = l.boxes.get(centreId);
   const fit = (box: BracketBox) => {
     const max = Math.max(6, Math.floor(box.w / 7));
     return box.node.name.length > max ? `${box.node.name.slice(0, max - 1)}…` : box.node.name;
@@ -54,8 +40,7 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
   return (
     <div className="row g-3">
       <div className="col-lg-9">
-        <div className="position-relative border rounded bg-body-tertiary">
-        <svg viewBox={`0 0 ${BRACKET.width} ${l.height + SIDES_H}`} className="w-100 d-block" role="img" aria-label="Graph drawing" data-testid="bracket">
+        <svg viewBox={`0 0 ${BRACKET.width} ${l.height}`} className="border rounded bg-body-tertiary w-100 d-block" role="img" aria-label="Graph drawing" data-testid="bracket">
           {l.lines.map((edge) => {
             const a = l.boxes.get(edge.src)!;
             const b = l.boxes.get(edge.dst)!;
@@ -108,18 +93,6 @@ export function BracketDrawing({ graph, centreId, depth, onNode }: { graph: Subg
             </g>
           ))}
         </svg>
-        {/* The two sides' titles, inside the frame at the bottom (Jihad, Dec 10). */}
-        <div className="row position-absolute bottom-0 start-0 end-0 m-0 pb-2 text-center fw-semibold" style={{ fontSize: "0.95rem" }} data-testid="bracket-sides">
-          <div className="col-6 d-flex align-items-center justify-content-center gap-2">
-            <SideArrow left />
-            <span>What {centre?.node.name ?? "it"} requires{l.reach.left === 0 ? " (nothing found)" : ""}</span>
-          </div>
-          <div className="col-6 d-flex align-items-center justify-content-center gap-2">
-            <span>What it unlocks{l.reach.right === 0 ? " (nothing found)" : ""}</span>
-            <SideArrow />
-          </div>
-        </div>
-        </div>
         {l.band.length > 0 && (
           <div className="mt-2 small" data-testid="band">
             {l.band.map((group) => {
