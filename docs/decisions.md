@@ -1723,3 +1723,46 @@ right in both runs).
   55 s, no model call, 710 Page nodes and 13,420 LINKS_TO edges with 13,420
   evidence rows, 2,654 links skipped (no chunk). The database holds 13,420
   again; the ontology's 14,203 nodes and 31,416 edges are unchanged.
+
+# ADR-037: Stanford re-crawled from its Computer Science department
+
+Date: 2026-12-10
+Status: accepted
+
+## Context
+
+The Phase 1 report promised that the Stanford crawl would start from its
+computer science and AI departments in Phase 2. Phase 1's crawl started at
+the home page only and, within 45 pages, reached no CS course: Stanford's
+107 courses were chemical engineering, energy, management and others.
+
+## Decision
+
+Jihad's call on Dec 10 ("3 B"): re-crawl Stanford from CS, adding to the
+107 courses, never removing. The site config keeps the home page and adds
+the CS department's 38 results pages for this year (377 active courses,
+all terms, 10 a page), listed one by one and crawled at depth 0. Stanford's
+AI courses sit in CS, so no second department. Limits: 150 pages, $1.00,
+the Phase 1 compliance rules and rate limit unchanged. Result: 19 of the 38
+pages answered (the rest were sent to the login page under load, three runs
+in a row), 187 new courses (294 in all), indexed and added to the graph
+by one half-price batch; $0.31 (`docs/report-notes.md`, the state block).
+
+## Alternatives considered (and why rejected)
+
+- **Report the gap as not fixed.** The report's position until Dec 10.
+  Rejected: the promise was cheap to keep, and an honest partial fix beats
+  an open gap.
+- **Start at CS page 0 and follow links at depth 1.** A results page links
+  to older years, other views and one-course searches; they would spend the
+  page budget on copies.
+- **Add DATASCI or SYMSYS.** Not clearly AI, and the cost cap favoured one
+  department done well.
+
+## Consequences
+
+- Half of CS is in: CS 221 and CS 231N, but not CS 224N, CS 229 or CS 230.
+  Future work: the missing pages one at a time, at a quiet hour.
+- The 6 Stanford eval questions ask about Phase 1's departments; their
+  verdicts did not change.
+

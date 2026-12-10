@@ -2,7 +2,7 @@
 
 **Jihad Ftouny** · OnRamp, Phases 1 and 2 · December 2026
 
-**Summary.** I built a distributed crawler for three university course catalogs (AUB, Stanford and Yale: how AI and computer science are taught), then turned what it collected into a system that answers questions with a citation to the page behind every claim. **Phase 1** (sections 1 to 7): stateless workers share a Redis queue, a per-site rate limit and Postgres; 845 pages and 905 documents were crawled with none left failed (308 recovered from the dead-letter queue after a network outage), a killed worker's job comes back in under a minute, and 4 workers crawl 3.85 times faster than 1 when the site's limit allows. **Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,203 nodes and 31,416 edges is built from the chunks, each edge tied to a sentence on its page. On 30 hand-checked questions (Dec 9), RAG with re-ranking scored 82.5% on average over four runs and GraphRAG 76.5% over two: GraphRAG beats plain search on prerequisite chains (multi-hop 75% against 63% for RAG without re-ranking), RAG wins single facts (95% in three of four runs against 65% to 75%), and both refused every unanswerable question. Every failed answer had a right page in its top 5 sources: the losses happen after retrieval (§14). Phase 2 cost **$11.24** in model calls, under the $20 cap.
+**Summary.** I built a distributed crawler for three university course catalogs (AUB, Stanford and Yale: how AI and computer science are taught), then turned what it collected into a system that answers questions with a citation to the page behind every claim. **Phase 1** (sections 1 to 7): stateless workers share a Redis queue, a per-site rate limit and Postgres; 845 pages and 905 documents were crawled with none left failed (308 recovered from the dead-letter queue after a network outage), a killed worker's job comes back in under a minute, and 4 workers crawl 3.85 times faster than 1 when the site's limit allows. **Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,834 nodes and 32,448 edges is built from the chunks, each edge tied to a sentence on its page. Stanford was re-crawled from its Computer Science department (Dec 10), adding 187 CS courses to its 107. On 30 hand-checked questions (Dec 9), RAG with re-ranking scored 82.5% on average over four runs and GraphRAG 76.5% over two: GraphRAG beats plain search on prerequisite chains (multi-hop 75% against 63% for RAG without re-ranking), RAG wins single facts (95% in three of four runs against 65% to 75%), and both refused every unanswerable question. Every failed answer had a right page in its top 5 sources: the losses happen after retrieval (§14). Phase 2 cost **$11.55** in model calls, under the $20 cap.
 
 | Phase 2 brief item | Section |
 |---|---|
@@ -17,7 +17,7 @@
 | The live changed-page demo | §9, and the video (§17) |
 
 - Repository: https://github.com/jihadftouny/distributed-web-scraper (setup in `README.md`, usage in `docs/usage.md`)
-- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-036 for Phase 2) · Tests: `docs/testing.md`
+- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-037 for Phase 2) · Tests: `docs/testing.md`
 - This report in three formats in `docs/report/`: `report.pdf`, `report.html` and `report.md`; the diagrams are SVG files in `docs/diagrams/`
 
 **Contents:** sections 1 to 7 are the Phase 1 report as submitted; sections 8 to 17 add Phase 2.
@@ -359,7 +359,7 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 - **The per-site browser setting misses silently** (ADR-007's price). If one page of a site set to `static` needed JavaScript, it would be fetched plainly and saved without that content, and nothing flags it. A person sets the setting by looking at the site, and fixes it if the site changes.
 - **The versioning's limits** are in §4: links aren't in the hash, and a Stanford course that drops out of the results is never marked removed.
 - **Two container gaps I left open:** the base images aren't pinned by digest, and compose sets no memory or CPU limits. The memory limit is what would keep one worker's browser from taking the whole machine.
-- **Stanford's sample has no computer science courses.** The crawl starts at Stanford's home page and follows department links in page order, so within the 45-page limit its 13 results pages came from chemical engineering, energy, management and sustainability, among others. The brief's 100+ documents are met, and AUB and Yale cover computer science. For Phase 2, where the data gets used, the Stanford crawl will start from its computer science and AI departments.
+- **Stanford's sample has no computer science courses.** The crawl starts at Stanford's home page and follows department links in page order, so within the 45-page limit its 13 results pages came from chemical engineering, energy, management and sustainability, among others. The brief's 100+ documents are met, and AUB and Yale cover computer science. For Phase 2, where the data gets used, the Stanford crawl will start from its computer science and AI departments. (Done on Dec 10: 187 CS courses added, §8.3.)
 - **The bonus, autoscaling on queue length,** isn't built.
 - **More Lebanese universities.** LAU first (adding a site is settings plus selectors), then the other Lebanese catalogues, toward one place where a student in Lebanon can compare programmes across universities.
 - **Future work:** stop retrying a URL that failed in two or three crawls at separate times (today each new crawl tries every URL again, because the job id includes the crawl id); search inside older versions, shown as their own section (today the document page lists every version); fuzzy search for typos (ADR-012); a hash of only the links inside the page's content.
@@ -409,23 +409,25 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 ## 8. Phase 2: scope, the track and the Phase 1 gap
 
-Phase 2 turns the crawled catalogs into a system that answers questions about courses, with a citation to the page behind every claim. It has two modes: **RAG** (retrieval-augmented generation: search the chunks, then answer from them) and **GraphRAG** (the same, plus facts from a knowledge graph built from the chunks). Every number in sections 8 to 17 comes from `docs/report-notes.md` (its block "Phase 2: the state today", checked Dec 10), `docs/decisions.md` (ADR-020 to ADR-036), the result files in `eval/results/`, or a read-only query of the database on Dec 10.
+Phase 2 turns the crawled catalogs into a system that answers questions about courses, with a citation to the page behind every claim. It has two modes: **RAG** (retrieval-augmented generation: search the chunks, then answer from them) and **GraphRAG** (the same, plus facts from a knowledge graph built from the chunks). Every number in sections 8 to 17 comes from `docs/report-notes.md` (its block "Phase 2: the state today", checked Dec 10), `docs/decisions.md` (ADR-020 to ADR-037), the result files in `eval/results/`, or a read-only query of the database on Dec 10.
 
 ### 8.1 Scope and non-scope
 
 **In scope:** the three Phase 1 sites (AUB, Stanford, Yale) as crawled; chunking and embedding every current document in two settings; cited answers in both modes through `POST /ask` and the Ask page; a knowledge graph of the whole catalog (Track 1); a 30-question evaluation of both modes; the two Track 1 bonuses; a live demo of a changed page.
 
-**Not in scope:** new sites (LAU stays the next site to add, §6.7); a re-crawl of Stanford (§8.3); model providers other than Gemini (§11); a per-question router between the two modes (§16); answers in languages other than English.
+**Not in scope:** new sites (LAU stays the next site to add, §6.7); model providers other than Gemini (§11); a per-question router between the two modes (§16); answers in languages other than English.
 
 ### 8.2 The track
 
 **I chose Track 1, GraphRAG (ADR-020).** A graph can follow chains of prerequisites that plain search cannot, and it has the higher ceiling. *Rejected: Track 2, structured extraction.* A lower ceiling, and declaring it closes the way back to Track 1. I kept Track 2 as the fallback if the graph could not be finished.
 
-### 8.3 The Phase 1 gap: one fixed, one not
+### 8.3 The Phase 1 gaps: both fixed
 
 **Fixed: one document per Yale course (ADR-021).** In Phase 1 a Yale subject page was one document: the Computer Science page is one heading over about 70 courses. Phase 2 answers questions about courses, so I made each course its own document, the way Stanford's already were. The split ran on the stored pages with no re-crawl (`npm run split-courses -- --site yale`, 21 s): **2,712 course documents from 108 subject pages, 0 rejected**, 1,387 of them cross-listed. A changed course now makes a new version of that course alone. *Rejected: keep one document per page and make each chunk one course.* No change to Phase 1, but a change to one course would still make a new version of a page of 70.
 
-**Not fixed: Stanford was not re-crawled.** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [STANFORD RE-CRAWL: in progress, numbers to update]
+**Fixed: Stanford re-crawled from its Computer Science department (Dec 10, ADR-037).** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2; Phase 1's 107 courses held none (chemical engineering, energy, management and sustainability among them). Stanford's AI courses (CS 221, CS 231N and the rest) sit in Computer Science, so one department covers both. The crawl now also starts from the department's 38 results pages for this year (377 active courses, 10 a page), listed one by one at depth 0, because a results page also links to older years and one-course searches that would spend the page budget on copies. The home page stays a start URL. The rate limit (2 s) and the rules of §7 are unchanged.
+
+I ran the list 3 times (117 page fetches, in a 150-page budget). Stanford again sent most searches to its login page under load (§6.7), and the redirect check refused them, so **19 of the 38 pages** came back: **187 CS courses, all new**. Stanford now holds **294 courses** (107 + 187); none of the 107 was removed or changed. They gave 402 chunks in setting 1 and 1,145 in setting 2. Instructors' names were removed before chunking: 248 distinct surnames on the new pages, none in a chunk. The graph's waiting list was sent as one half-price batch (402 texts, about 3 minutes): **+631 nodes** (236 Course, 393 Topic, 1 Program, 1 Department) and **+1,032 edges** (699 COVERS, 186 BELONGS_TO, 147 REQUIRES); no new Instructor node. CS 221 and CS 231N are in; CS 224N, CS 229 and CS 230 are on pages that redirected. The whole step cost **$0.31**. The 6 Stanford questions of the evaluation, asked again once in each mode, got the same verdict as on Dec 9 in both modes (3 right, 3 partly right, none changed): they ask about the Phase 1 departments, which stayed as they were. *Rejected: report the gap as not fixed*, the report's position until Dec 10.
 
 The database image moved from `postgres:17-alpine` to `pgvector/pgvector:pg17`: the same Postgres major version, the data volume kept, the indexes rebuilt once.
 
@@ -461,7 +463,7 @@ Figure 7 follows one page from the crawl to a cited answer, in both modes.
 
 *Rejected: semantic chunking as the second setting* (my first pick): it would mostly find the boundaries the structure already gives. *Rejected: one chunk per page:* a Yale subject page is up to 22,000 words, and one embedding would blur 70 courses together.
 
-**What was indexed** (Dec 7): 3,509 current documents (AUB 200, Stanford 107, Yale 3,202). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs.
+**What was indexed** (Dec 7): 3,509 current documents (AUB 200, Stanford 107, Yale 3,202). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs. The Stanford re-crawl of Dec 10 (§8.3) added 187 documents (3,696 in all) and 402 + 1,145 chunks: 8,569 and 16,755 chunks in the database today.
 
 **The comparison** (Dec 9; RAG mode with re-ranking, the 30 questions, k = 8, each setting run twice; `eval/results/rag-s1-chunking-*.json`, `rag-s2-chunking-*.json`). Each cell gives the two runs.
 
@@ -494,9 +496,10 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 | Extraction tests | `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` | Dec 8 | 651 | 0.71 M / 0.95 M | $1.71 | (the measurements behind the row above) |
 | Re-ranking (bonus 1) | `gemini-3.5-flash-lite` | Dec 9 to 10 | 344 | 1.19 M / 0.03 M | $0.42 | A local re-ranking model on the GPU: a download, and another service to run (ADR-035) |
 | Judge (evaluation) | `gemini-3.8-flash` | Dec 8 to 9 | 986 | 0.40 M / 0.17 M | $0.94 | Gemini 3.5 Flash: too close to the model it grades (ADR-026) |
-| **Total** | | | | | **$11.23** | |
+| Stanford re-crawl (Dec 10, §8.3) | the models above | Dec 10 | about 810 | about 1.0 M / 0.11 M | $0.31 | (embeddings $0.05, the graph batch $0.22, the 6-question check with its judge $0.05) |
+| **Total** | | | | | **$11.54** | |
 
-**Total spend for Phase 2: $11.24**: $11.23 in `model_calls` (Dec 7 $0.45, Dec 8 $8.07, Dec 9 $2.61, Dec 10 $0.10 for the demo runs) plus $0.0143 of early judge calls recorded only in a result file. Under the project's $20 cap. Prices: Google's pricing page, read Dec 7, 2026 (`gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 in and $2.50 out; the Batch API 50% off).
+**Total spend for Phase 2: $11.55**: $11.54 in `model_calls` (Dec 7 $0.45, Dec 8 $8.07, Dec 9 $2.61, Dec 10 $0.10 for the demo runs and $0.31 for the Stanford re-crawl) plus $0.0143 of early judge calls recorded only in a result file. Under the project's $20 cap. Prices: Google's pricing page, read Dec 7, 2026 (`gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 in and $2.50 out; the Batch API 50% off).
 
 **Estimate first, then measured.** Embedding both settings: estimated $0.43, measured $0.43. The full graph: synchronous extraction was projected at $24.40, over the cap, so I measured four options (thinking off: no saving; the cheaper 3.1 model: a thinner graph; a local Qwen model: not run, a download of 4.5 to 7.2 GB; the Batch API: the same request at half price) and chose the Batch API. A 40-text pilot first, then the 6,457 remaining texts, projected at $11.61 and measured at **$4.44** ($0.00069 a text). Extraction in all, with the eval subset run earlier: **$5.54**.
 
@@ -534,7 +537,7 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 
 Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on; it follows the same rule, so I kept it.
 
-**The graph today** (read-only query, Dec 10): **14,203 nodes** (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and **31,416 edges** (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,499 evidence rows in all (Dec 10, after the link-edge rebuild of §15). Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
+**The graph today** (read-only query, Dec 10, after the Stanford re-crawl of §8.3): **14,834 nodes** (5,980 Topic, 5,845 Course, 1,402 Program, 1,162 Instructor, 445 Department) and **32,448 edges** (10,854 COVERS, 8,113 PROGRAM_REQUIRES, 3,325 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 2,083 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 194,114 evidence rows in all. Before the re-crawl: 14,203 nodes and 31,416 edges, 188,499 evidence rows (after the link-edge rebuild of §15). Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
 
 ## 13. Evaluation: RAG against GraphRAG
 
@@ -608,7 +611,7 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 
 ## 16. Limitations and future work
 
-- **Stanford holds no computer science courses** (§8.3): the Phase 1 promise to start its crawl from the CS and AI departments was not kept.
+- **Stanford holds half of its Computer Science courses** (§8.3): 187 of 377, because 19 of the 38 results pages were sent to the login page under load, three runs in a row. CS 224N, CS 229 and CS 230 are among the missing. Future work: crawl the missing pages one at a time, at an hour when the site is quiet.
 - **The AUB "data structures" question is only partly right.** RAG now names the BE in Computer and Communications Engineering but misses the BE in Electrical and Computer Engineering, whose chunk ranks 10th with 8 sources given; GraphRAG refused it at k = 8 and k = 12 in a sweep run before the scope fix and was not asked again.
 - **The graph cannot hold "or permission of the instructor"** (a REQUIRES edge needs a course at its end), so that part of q19 comes from the chunk or not at all. q22 (an AUB minor's courses) is a borderline refusal that flips between runs.
 - **A router per question** (ADR-032), simulated from the real runs: RAG alone 81%, GraphRAG alone 78%, a perfect router by question type 84%. That is a ceiling; a real router has to guess the type and would land lower, within about one run's noise, so I left it as the next step.
@@ -616,7 +619,7 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 
 ## 17. Reproducibility, the video, and where the rest lives
 
-**Run conditions.** One laptop, Docker Compose, the stack of §2. Models: `gemini-embedding-001` (1,536 dimensions), `gemini-3.5-flash-lite` (answers, extraction with prompt version 1 and the response schema, re-ranking), `gemini-3.8-flash` (judge); prices read Dec 7, 2026. Index built Dec 7, graph Dec 8, evaluation runs Dec 9, demo runs Dec 10. Settings in use: chunking setting 1, 8 sources, re-ranking on in RAG only, close match off (`GRAPH_SPAN_MATCH=exact`), link edges off (`LINK_EDGES` unset). Tests: `npm run verify` on Dec 10 passed 534 (332 unit, 23 ui, 114 integration, 30 smoke, 35 e2e) on `main`. This report is built from the commit that holds it on branch `p2-report`.
+**Run conditions.** One laptop, Docker Compose, the stack of §2. Models: `gemini-embedding-001` (1,536 dimensions), `gemini-3.5-flash-lite` (answers, extraction with prompt version 1 and the response schema, re-ranking), `gemini-3.8-flash` (judge); prices read Dec 7, 2026. Index built Dec 7, graph Dec 8 (Stanford's CS courses added to both on Dec 10, §8.3), evaluation runs Dec 9, demo runs Dec 10. Settings in use: chunking setting 1, 8 sources, re-ranking on in RAG only, close match off (`GRAPH_SPAN_MATCH=exact`), link edges off (`LINK_EDGES` unset). Tests: `npm run verify` on Dec 10 passed 534 (332 unit, 23 ui, 114 integration, 30 smoke, 35 e2e) on `main`. This report is built from the commit that holds it on branch `p2-report`.
 
 **Commands, in order** (flags and settings in `docs/usage.md`, the tests in `docs/testing.md`):
 1. `npm run split-courses -- --site yale`; `npm run index -- --estimate-only`, then `npm run index`.
