@@ -15,6 +15,7 @@
     "dev:api": "tsx watch --env-file-if-exists=.env src/api/index.ts",
     "dev:worker": "tsx watch src/worker/index.ts",
     "dev:worker:models": "tsx --env-file-if-exists=.env src/worker/index.ts",
+    "demo:changed-page": "tsx --env-file-if-exists=.env src/cli/demo-changed-page.ts",
     "dlq": "tsx src/cli/dlq.ts",
     "eval": "tsx --env-file-if-exists=.env src/cli/eval.ts",
     "export": "tsx src/cli/export.ts",
