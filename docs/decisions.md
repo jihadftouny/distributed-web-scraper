@@ -932,7 +932,7 @@ so most courses become two or more pieces. It tests size and overlap.
 
 ## The comparison, and the default (Dec 9)
 
-Measured on the 30 questions in RAG mode, two runs each (`eval/results/rag-s1-chunking-*`, `rag-s2-chunking-*`): setting 1 scored 83% and 83%, setting 2 82% and 80%, a tie inside the run-to-run noise. Setting 1 wins single facts (95% and 85% against 80% and 80%: a 200-token piece can hold the answering sentence without the lines around it, so the model refuses); setting 2 wins questions across two universities (75% against 67%) and is about 15% cheaper per question. **Jihad, Dec 9: setting 1 stays the default.**
+Measured on the 30 questions in RAG mode, two runs each (`eval/results/rag-s1-chunking-*`, `rag-s2-chunking-*`): setting 1 scored 83% and 83%, setting 2 82% and 80%, a tie inside the run-to-run noise. Setting 1 wins single facts (95% and 85% against 80% and 80%: a 200-token piece can hold the answering sentence without the lines around it, so the model refuses); setting 2 wins questions across two universities (75% against 67%) and is about 15% cheaper per question. **Jihad, Dec 9: setting 1 stays the default.** His reason (confirmed Dec 10): "single facts are the most common question, and the cost difference is a fraction of a cent."
 
 ## Consequences
 
@@ -1719,3 +1719,7 @@ right in both runs).
   most likely lost when close match was removed (ADR-033), since writing a
   chunk again deletes all evidence on it, link evidence included, and an
   edge with no evidence is deleted (`docs/report-notes.md`, the state block).
+  Rebuilt on Dec 10 at 08:57 UTC (Jihad's call): `npm run graph -- link-edges`,
+  55 s, no model call, 710 Page nodes and 13,420 LINKS_TO edges with 13,420
+  evidence rows, 2,654 links skipped (no chunk). The database holds 13,420
+  again; the ontology's 14,203 nodes and 31,416 edges are unchanged.

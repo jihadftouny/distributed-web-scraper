@@ -425,7 +425,7 @@ Phase 2 turns the crawled catalogs into a system that answers questions about co
 
 **Fixed: one document per Yale course (ADR-021).** In Phase 1 a Yale subject page was one document: the Computer Science page is one heading over about 70 courses. Phase 2 answers questions about courses, so I made each course its own document, the way Stanford's already were. The split ran on the stored pages with no re-crawl (`npm run split-courses -- --site yale`, 21 s): **2,712 course documents from 108 subject pages, 0 rejected**, 1,387 of them cross-listed. A changed course now makes a new version of that course alone. *Rejected: keep one document per page and make each chunk one course.* No change to Phase 1, but a change to one course would still make a new version of a page of 70.
 
-**Not fixed: Stanford was not re-crawled.** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [JIHAD: Stanford re-crawl: report it as a gap not fixed (A), or re-crawl from the CS and AI departments before Friday (B)?]
+**Not fixed: Stanford was not re-crawled.** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [STANFORD RE-CRAWL: in progress, numbers to update]
 
 The database image moved from `postgres:17-alpine` to `pgvector/pgvector:pg17`: the same Postgres major version, the data volume kept, the indexes rebuilt once.
 
@@ -480,7 +480,7 @@ Figure 7 follows one page from the crawl to a cited answer, in both modes.
 - **Overall a tie inside the noise:** runs of one setting move by about two questions.
 - **Setting 1 wins single facts in both runs:** setting 2 refused q05 and q17 both times. A 200-token piece can hold the answering sentence without the lines around it that the model needs to be sure.
 - **Setting 2 wins questions across universities** (75% against 67%): eight small pieces leave room for both universities' pages. It is also about 15% cheaper a question.
-- **I kept setting 1 as the default (Dec 9).** [JIHAD: your reason for keeping setting 1, in one sentence; the draft's "single facts are the most common question, and the cost difference is a fraction of a cent" is not confirmed.] *Rejected: setting 2 as the default.*
+- **I kept setting 1 as the default (Dec 9):** single facts are the most common question, and the cost difference is a fraction of a cent. *Rejected: setting 2 as the default.*
 
 ## 11. Models, one alternative each, and the total cost
 
@@ -530,10 +530,11 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 | Merges by the add-a-0 rule (database, Dec 10) | 140 |
 | Merges by the "Formerly" rule | 2 (ENGL 255 and ENGL 429 into ENGL 3459), certain by the catalog's own line |
 | **Hand check: 20 add-a-0 merges drawn evenly across the full graph (of the 138 there were then)** | **20 of 20 correct**; none undone |
+| Full check against Yale's text (all 142, Dec 10) | 4 confirmed by a "formerly" line (the 2 Formerly merges, plus CPSC 200 to 2000 and CPSC 365 to 3650 from other courses' prerequisite lines); 138 with no such line either way; **0 contradicted** |
 
-Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on, and stayed after it was removed. [JIHAD: that merge: keep it (A, 142 merges) or undo it (B, 141)?]
+Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on; it follows the same rule, so I kept it.
 
-**The graph today** (read-only query, Dec 10): **14,203 nodes** (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and **31,416 edges** (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,303 evidence rows. Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
+**The graph today** (read-only query, Dec 10): **14,203 nodes** (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and **31,416 edges** (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,499 evidence rows in all (Dec 10, after the link-edge rebuild of §15). Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
 
 ## 13. Evaluation: RAG against GraphRAG
 
@@ -603,7 +604,7 @@ My rule for every switch: "if it stayed the same, then we're not going to keep i
 | **1. Re-ranking with Gemini** (ADR-035): 20 candidates, one extra call, the best 8 go on | RAG 83% and 87% against 77% and 77% (single fact 80% to 95%, multi-hop 63% to 81%; q09, q19 and q23 fixed in both runs). GraphRAG 78% and 73% against 80% and 78% (multi-hop 81% and 75% down to 63% and 63%). Cost $0.00125 a question. | **RAG only** |
 | **2. Phase 1's links as edges** (ADR-036): 710 Page nodes and LINKS_TO edges, no model call; GraphRAG follows one hop and adds up to 2 linked chunks | GraphRAG 72% and 77% against 80% and 78%; several universities 67% down to 50% and 58% | Built, **off** |
 
-The link edges stay in the graph, reached by nothing while the switch is off. **13,420 LINKS_TO edges when built** (Dec 9; the edge ids run without a gap over 13,420), **13,334 in the database today** (Dec 10). The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted; this is not proven edge by edge. [JIHAD: the 86 lost link edges: leave the graph as it is and state both numbers (A), or rebuild the link edges (B)?]
+The link edges stay in the graph, reached by nothing while the switch is off. **A loss found and fixed:** 13,420 LINKS_TO edges were built on Dec 9, but on Dec 10 the database held 13,334. The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted (not proven edge by edge). I rebuilt them on Dec 10 (`npm run graph -- link-edges`, 55 s, no model call): **710 Page nodes and 13,420 LINKS_TO edges** again, 2,654 links skipped because no chunk holds them, the ontology's nodes and edges unchanged.
 
 ## 16. Limitations and future work
 

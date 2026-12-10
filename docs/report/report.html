@@ -528,7 +528,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <p><strong>I chose Track 1, GraphRAG (ADR-020).</strong> A graph can follow chains of prerequisites that plain search cannot, and it has the higher ceiling. <em>Rejected: Track 2, structured extraction.</em> A lower ceiling, and declaring it closes the way back to Track 1. I kept Track 2 as the fallback if the graph could not be finished.</p>
 <h3>8.3 The Phase 1 gap: one fixed, one not</h3>
 <p><strong>Fixed: one document per Yale course (ADR-021).</strong> In Phase 1 a Yale subject page was one document: the Computer Science page is one heading over about 70 courses. Phase 2 answers questions about courses, so I made each course its own document, the way Stanford's already were. The split ran on the stored pages with no re-crawl (<code>npm run split-courses -- --site yale</code>, 21 s): <strong>2,712 course documents from 108 subject pages, 0 rejected</strong>, 1,387 of them cross-listed. A changed course now makes a new version of that course alone. <em>Rejected: keep one document per page and make each chunk one course.</em> No change to Phase 1, but a change to one course would still make a new version of a page of 70.</p>
-<p><strong>Not fixed: Stanford was not re-crawled.</strong> The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [JIHAD: Stanford re-crawl: report it as a gap not fixed (A), or re-crawl from the CS and AI departments before Friday (B)?]</p>
+<p><strong>Not fixed: Stanford was not re-crawled.</strong> The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2. It was not done: Stanford still holds its 107 courses from Phase 1 (chemical engineering, energy, management and sustainability among them, no computer science), so Stanford questions are about those departments. [STANFORD RE-CRAWL: in progress, numbers to update]</p>
 <p>The database image moved from <code>postgres:17-alpine</code> to <code>pgvector/pgvector:pg17</code>: the same Postgres major version, the data volume kept, the indexes rebuilt once.</p>
 </section>
 <section class="sec s9 flow" id="s9">
@@ -583,7 +583,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <li><strong>Overall a tie inside the noise:</strong> runs of one setting move by about two questions.</li>
 <li><strong>Setting 1 wins single facts in both runs:</strong> setting 2 refused q05 and q17 both times. A 200-token piece can hold the answering sentence without the lines around it that the model needs to be sure.</li>
 <li><strong>Setting 2 wins questions across universities</strong> (75% against 67%): eight small pieces leave room for both universities' pages. It is also about 15% cheaper a question.</li>
-<li><strong>I kept setting 1 as the default (Dec 9).</strong> [JIHAD: your reason for keeping setting 1, in one sentence; the draft's &quot;single facts are the most common question, and the cost difference is a fraction of a cent&quot; is not confirmed.] <em>Rejected: setting 2 as the default.</em></li>
+<li><strong>I kept setting 1 as the default (Dec 9):</strong> single facts are the most common question, and the cost difference is a fraction of a cent. <em>Rejected: setting 2 as the default.</em></li>
 </ul>
 </section>
 <section class="sec s11 flow" id="s11">
@@ -639,10 +639,11 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <tr><td>Merges by the add-a-0 rule (database, Dec 10)</td><td>140</td></tr>
 <tr><td>Merges by the &quot;Formerly&quot; rule</td><td>2 (ENGL 255 and ENGL 429 into ENGL 3459), certain by the catalog's own line</td></tr>
 <tr><td><strong>Hand check: 20 add-a-0 merges drawn evenly across the full graph (of the 138 there were then)</strong></td><td><strong>20 of 20 correct</strong>; none undone</td></tr>
+<tr><td>Full check against Yale's text (all 142, Dec 10)</td><td>4 confirmed by a &quot;formerly&quot; line (the 2 Formerly merges, plus CPSC 200 to 2000 and CPSC 365 to 3650 from other courses' prerequisite lines); 138 with no such line either way; <strong>0 contradicted</strong></td></tr>
 </tbody>
 </table>
-<p>Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on, and stayed after it was removed. [JIHAD: that merge: keep it (A, 142 merges) or undo it (B, 141)?]</p>
-<p><strong>The graph today</strong> (read-only query, Dec 10): <strong>14,203 nodes</strong> (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and <strong>31,416 edges</strong> (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,303 evidence rows. Bonus 2's Page nodes and LINKS_TO edges come on top (§15).</p>
+<p>Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on; it follows the same rule, so I kept it.</p>
+<p><strong>The graph today</strong> (read-only query, Dec 10): <strong>14,203 nodes</strong> (5,609 Course, 5,587 Topic, 1,401 Program, 1,162 Instructor, 444 Department) and <strong>31,416 edges</strong> (10,155 COVERS, 8,113 PROGRAM_REQUIRES, 3,139 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 1,936 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 188,499 evidence rows in all (Dec 10, after the link-edge rebuild of §15). Bonus 2's Page nodes and LINKS_TO edges come on top (§15).</p>
 </section>
 <section class="sec s13 flow" id="s13">
 <div class="keep"><div class="band"><div class="num">13</div><div class="bt"><div class="label">Section</div><h2>Evaluation: RAG against GraphRAG</h2></div></div>
@@ -723,7 +724,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <tr><td><strong>2. Phase 1's links as edges</strong> (ADR-036): 710 Page nodes and LINKS_TO edges, no model call; GraphRAG follows one hop and adds up to 2 linked chunks</td><td>GraphRAG 72% and 77% against 80% and 78%; several universities 67% down to 50% and 58%</td><td>Built, <strong>off</strong></td></tr>
 </tbody>
 </table>
-<p>The link edges stay in the graph, reached by nothing while the switch is off. <strong>13,420 LINKS_TO edges when built</strong> (Dec 9; the edge ids run without a gap over 13,420), <strong>13,334 in the database today</strong> (Dec 10). The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted; this is not proven edge by edge. [JIHAD: the 86 lost link edges: leave the graph as it is and state both numbers (A), or rebuild the link edges (B)?]</p>
+<p>The link edges stay in the graph, reached by nothing while the switch is off. <strong>A loss found and fixed:</strong> 13,420 LINKS_TO edges were built on Dec 9, but on Dec 10 the database held 13,334. The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted (not proven edge by edge). I rebuilt them on Dec 10 (<code>npm run graph -- link-edges</code>, 55 s, no model call): <strong>710 Page nodes and 13,420 LINKS_TO edges</strong> again, 2,654 links skipped because no chunk holds them, the ontology's nodes and edges unchanged.</p>
 </section>
 <section class="sec s16 flow" id="s16">
 <div class="band"><div class="num">16</div><div class="bt"><div class="label">Section</div><h2>Limitations and future work</h2></div></div>
