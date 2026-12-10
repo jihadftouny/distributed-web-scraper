@@ -845,7 +845,9 @@ noted in the report.
 ## Decision
 
 1. **Each course on a Yale subject page becomes its own document**, the way
-   Stanford's already are: about 966 course documents from the 126 pages. In
+   Stanford's already are: 2,712 course documents, found on 108 subject
+   pages (measured by the split; the 966 counted on the export before it was
+   an estimate). In
    his words: "it would be more organized and more structured if we split the
    data in the database... go ahead and do A. In the report or the video, or
    both, we point out the decision and why."
@@ -853,17 +855,16 @@ noted in the report.
    HTML), so nothing is crawled again.
 3. **AUB stays one document per page:** its crawled pages hold no course
    descriptions, only program requirement lists that mention course codes.
-4. **A cross-listed course** ("CPSC 1230a / PLSC 3508a / S&DS 1230a", 401 of
-   the 966) appears on each of its subject pages: one document per course per
+4. **A cross-listed course** ("CPSC 1230a / PLSC 3508a / S&DS 1230a", 1,387 of
+   the 2,712) appears on each of its subject pages: one document per course per
    page, keyed by the page and the first code on its title line. The graph
    merges the copies into one Course node (ADR-025), and identical text is
    embedded only once (cache by content hash).
 
-> **Measured after the split (Dec 7, night, Claude; to confirm with Jihad):**
-> the split found **2,712 course blocks on 108 subject pages, 0 rejected**
-> (1,387 of them cross-listed), not about 966 and 401. The 966 was counted on
-> the export before the split; the report uses the measured numbers. The
-> decision itself is unchanged.
+> **Measured after the split (Dec 7, night):** 2,712 course blocks on 108
+> subject pages, 0 rejected (1,387 of them cross-listed). The 966 and 401
+> first written here were counted on the export before the split; the
+> numbers above are the measured ones (Dec 10). The decision is unchanged.
 
 ## Alternatives considered (and why rejected)
 
@@ -997,9 +998,6 @@ million tokens.
    the paid tier when its daily cap was reached; the project went onto a
    billing account with $22 of prepaid credit, so it runs on the paid tier from
    the start, with no daily cap to wait on. Tested Dec 7: both models answer.
-5. **Embeddings of 1,536 numbers.** `gemini-embedding-001` returns 3,072 by
-   default, more than a pgvector index takes (2,000); the model can be asked
-   for 1,536 (the size of the handbook's reference model) instead.
 3. **One interface, the provider chosen by a setting; Gemini is the only
    provider built** (Dec 8). OpenAI and DeepSeek adapters were planned, then
    dropped: "Go with B, but mention that we could, as a potential add, the
@@ -1008,6 +1006,9 @@ million tokens.
    work: one new adapter and one setting each. No automatic fallback.
 4. **No second embedding model:** vectors from two models can't be compared,
    so a switch means re-embedding every chunk.
+5. **Embeddings of 1,536 numbers.** `gemini-embedding-001` returns 3,072 by
+   default, more than a pgvector index takes (2,000); the model can be asked
+   for 1,536 (the size of the handbook's reference model) instead.
 
 ## Alternatives considered (and why rejected)
 
@@ -1714,3 +1715,7 @@ right in both runs).
   touches one). They show in the graph's node counts as a sixth type.
 - A page's new version drops its links' evidence like any other fact, so
   `link-edges` is run again after a crawl if the setting is ever turned on.
+- The database held 13,334 LINKS_TO edges on Dec 10, 86 fewer than built:
+  most likely lost when close match was removed (ADR-033), since writing a
+  chunk again deletes all evidence on it, link evidence included, and an
+  edge with no evidence is deleted (`docs/report-notes.md`, the state block).

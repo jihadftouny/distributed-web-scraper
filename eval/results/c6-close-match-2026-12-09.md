@@ -25,7 +25,7 @@ By span length (passes / total): 1 to 2 words 862 / 878, 3 to 5 words 270 / 300,
 
 What this shows: most rejections are not reworded sentences. Over half the passes are short course codes the model expanded from a shorthand list ("ENGL 205, 207, and 209" gave "ENGL 207"), or table rows where the pipes broke the exact match. The reworded-sentence case is mostly in the 6+ words group, where 485 of 777 would pass.
 
-Note: the brief mentioned about 245 reworded-sentence rejections on Dec 8; the table holds 1,955 for the full run. The 245 figure isn't reproduced here (it likely came from an earlier, smaller run).
+Note: the brief mentioned about 245 reworded-sentence rejections on Dec 8; the table holds 1,955 for the full run. The 245 figure isn't reproduced here: it was the eval subset's count from the Dec 8 subset extraction (336 chunks; `docs/report-notes.md`, "Rejected and logged: 412 items"), not the full graph's.
 
 A looser rule (80% of the span's words anywhere in the chunk, not in one sentence) would pass 1,950 of 1,955: too loose to mean anything, so it wasn't used.
 

@@ -56,6 +56,9 @@ Reply with one JSON object and nothing else:
  * rule made explicit for every edge, table rows included. gemini-3.1-flash-lite
  * sent 24 edges with no span on two AUB requirement tables under version 1
  * (docs/report-notes.md), which the validator rightly refuses.
+ * Not used for the graph: on the eval subset it dropped elective lists (39%
+ * fewer requirement edges), so version 1 stays (docs/report-notes.md,
+ * "Alternatives measured for extraction and dropped").
  */
 export const EXTRACT_SYSTEM_V2 = EXTRACT_SYSTEM.replace(
   `4. "span" is copied word for word from the chunk (at most 30 words): the text that shows the fact.`,
@@ -69,6 +72,8 @@ export const EXTRACT_SYSTEM_V2 = EXTRACT_SYSTEM.replace(
  * one rule on requirement lists. With version 2, gemini-3.1-flash-lite kept a
  * program's required courses and dropped its elective lists on dense listing
  * pages (AUB's minors page: 82 PROGRAM_REQUIRES edges to 3; docs/report-notes.md).
+ * Not used for the graph: on the 13 heaviest lists it still gave 41% fewer
+ * requirement edges than version 1 on gemini-3.5-flash-lite, so version 1 stays.
  */
 export const EXTRACT_SYSTEM_V3 = EXTRACT_SYSTEM_V2.replace(
   `7. Nothing to extract: return {"nodes": [], "edges": []}.`,
