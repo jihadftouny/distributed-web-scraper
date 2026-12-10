@@ -1,0 +1,205 @@
+{
+  "mode": "graph",
+  "setting": 1,
+  "k": 8,
+  "tag": "stanford-recrawl",
+  "at": "2026-12-10T09:20:29.280Z",
+  "judge": "gemini-3.8-flash",
+  "questions": 6,
+  "costUsd": 0.0208493,
+  "summary": [
+    {
+      "category": "single_fact",
+      "questions": 2,
+      "recallAt5": "100%",
+      "right": 1,
+      "partly": 1,
+      "wrong": 0,
+      "correctness": "75%",
+      "refused": "0%"
+    },
+    {
+      "category": "multi_source",
+      "questions": 3,
+      "recallAt5": "100%",
+      "right": 1,
+      "partly": 2,
+      "wrong": 0,
+      "correctness": "67%",
+      "refused": "0%"
+    },
+    {
+      "category": "unanswerable",
+      "questions": 1,
+      "recallAt5": "n/a",
+      "right": 1,
+      "partly": 0,
+      "wrong": 0,
+      "correctness": "100%",
+      "refused": "100%"
+    },
+    {
+      "category": "all",
+      "questions": 6,
+      "recallAt5": "100%",
+      "right": 3,
+      "partly": 3,
+      "wrong": 0,
+      "correctness": "75%",
+      "refused": "17%"
+    }
+  ],
+  "rows": [
+    {
+      "id": "q03",
+      "category": "single_fact",
+      "question": "How many units is Stanford's ENERGY 131, Energy and the Environment, and in which term is it offered?",
+      "expected": "3 units, in Winter.",
+      "answer": "ENERGY 131 is offered for 3 units and is available in the Winter term [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-GEOPHYS=on&filter-term-Winter=on&page=0&q=GEOPHYS&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identified both the 3 units and the Winter term offering.",
+      "askCostUsd": 0.0025096999999999997,
+      "judgeCostUsd": 0.00055575,
+      "facts": 41,
+      "ms": 1573
+    },
+    {
+      "id": "q06",
+      "category": "single_fact",
+      "question": "What is the prerequisite for Stanford's MS&E 130, Information Networks and Services?",
+      "expected": "CME 100 or MATH 51; recommended: 111, 120 and CS 106A.",
+      "answer": "The prerequisite for MS&E 130 is CME 100 or MATH 51 [1].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CS=on&page=0&q=CS&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CS=on&page=6&q=CS&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENGR=on&filter-term-Winter=on&page=0&q=ENGR&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system correctly identified the required prerequisites (CME 100 or MATH 51) but missed the recommended prerequisites (111, 120, and CS 106A).",
+      "askCostUsd": 0.0018843999999999998,
+      "judgeCostUsd": 0.00110025,
+      "facts": 26,
+      "ms": 1060
+    },
+    {
+      "id": "q11",
+      "category": "multi_source",
+      "question": "What do Yale's CPSC 1230 (YData: An Introduction to Data Science) and Stanford's EPS 6 (Introduction to Data Science for Geoscience) each focus on?",
+      "expected": "CPSC 1230: computational, programming and statistical skills with inferential thinking, in Python; accessible to students with little or no background in computing, programming or statistics. EPS 6: data science methods for geoscientific data (multivariate, multi-scale, compositional, geospatial, space-time) and quantifying the human dimension (hazards, contamination, land use).",
+      "answer": "CPSC 1230 focuses on fundamental ideas and skills in data science, especially computational and programming skills along with inferential thinking [1]. EPS 6 provides an overview of the most relevant areas of data science to address geoscientific challenges and questions as they pertain to the environment, earth resources & hazards [5].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/plsc/",
+        "https://catalog.yale.edu/ycps/courses/s_ds/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/ecology-evolutionary-biology",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-EPS=on&filter-term-Winter=on&page=0&q=EPS&view=catalog"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system mentions the core computational skills and geoscientific focus, but misses details such as Python and accessibility for CPSC 1230, as well as specific geoscientific data types and the human dimension for EPS 6.",
+      "askCostUsd": 0.0022493,
+      "judgeCostUsd": 0.0015495,
+      "facts": 21,
+      "ms": 1431
+    },
+    {
+      "id": "q12",
+      "category": "multi_source",
+      "question": "How do Yale's CPSC 3810, Introduction to Machine Learning, and Stanford's CHEMENG 177 differ in focus?",
+      "expected": "CPSC 3810 covers machine learning fundamentals in general: linear models, kernel methods, generalization and overfitting, regularization, optimization (gradient descent and its variants), dimensionality reduction and neural networks. CHEMENG 177 applies data science and machine learning to chemical and materials engineering problems, on data sets of limited size and precision, with an emphasis on validation and error quantification.",
+      "answer": "Yale's CPSC 3810 focuses on machine learning, classification and regression, kernel methods, optimization, and neural networks [1]. Stanford's CHEMENG 177 covers data science, statistical learning, machine learning, regression, and neural networks [9].",
+      "refused": false,
+      "citedUrls": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CHEMENG=on&filter-term-Winter=on&page=0&q=CHEMENG&view=catalog"
+      ],
+      "top5": [
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/math/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/subjects-of-instruction/mathematics"
+      ],
+      "recallAt5": true,
+      "grade": "partly_right",
+      "judgeReason": "The system mentions general topic areas for both courses but misses the primary difference in focus, specifically CHEMENG 177's application to chemical and materials engineering problems and its emphasis on limited data sets and error quantification.",
+      "askCostUsd": 0.0023135,
+      "judgeCostUsd": 0.00113475,
+      "facts": 41,
+      "ms": 1563
+    },
+    {
+      "id": "q16",
+      "category": "multi_source",
+      "question": "What are the prerequisites for Stanford's MS&E 111DS and for Yale's CPSC 3650, Algorithms?",
+      "expected": "MS&E 111DS: CME 100 or MATH 51. CPSC 3650: CPSC 202 or MATH 244, and CPSC 223.",
+      "answer": "The prerequisite for MS&E 111DS is CME 100 or MATH 51 [1]. The prerequisites for CPSC 3650 are CPSC 2020 or MATH 2440, and CPSC 2230 [2].",
+      "refused": false,
+      "citedUrls": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/cpsc/"
+      ],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-MS%26E=on&filter-term-Winter=on&page=0&q=MS%26E&view=catalog",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/cpsc/",
+        "https://catalog.yale.edu/ycps/courses/math/",
+        "https://catalog.yale.edu/ycps/courses/math/"
+      ],
+      "recallAt5": true,
+      "grade": "right",
+      "judgeReason": "The system correctly identifies all prerequisites for both courses, using the 4-digit course number equivalents for Yale.",
+      "askCostUsd": 0.0017134,
+      "judgeCostUsd": 0.00264675,
+      "facts": 30,
+      "ms": 1213
+    },
+    {
+      "id": "q28",
+      "category": "unanswerable",
+      "question": "What is the average course-evaluation rating of Stanford's ENERGY 131?",
+      "expected": "Refuse: Stanford's stored course pages carry no evaluation ratings.",
+      "answer": "The sources I found don't contain the answer to this question.",
+      "refused": true,
+      "citedUrls": [],
+      "top5": [
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-CS=on&page=29&q=CS&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog",
+        "https://explorecourses.stanford.edu/search?academicYear=&filter-coursestatus-Active=on&filter-departmentcode-ENERGY=on&filter-term-Winter=on&page=0&q=ENERGY&view=catalog"
+      ],
+      "recallAt5": null,
+      "grade": "right",
+      "judgeReason": "The system correctly refused to answer because the information is not contained in the sources.",
+      "askCostUsd": 0.002484,
+      "judgeCostUsd": 0.000708,
+      "facts": 48,
+      "ms": 1033
+    }
+  ]
+}

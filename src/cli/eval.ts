@@ -23,7 +23,8 @@ import { createLogger, setLogLevel } from "../shared/logger.js";
  *
  *   npm run eval -- [--mode rag|graph|both] [--setting 1|2] [--only q01,q17] [--k 8] [--no-judge] [--api http://localhost:3000] [--tag baseline]
  *
- * Signs in with EVAL_USERNAME and EVAL_PASSWORD (never printed) and sends
+ * Signs in with EVAL_USERNAME and EVAL_PASSWORD, else the API's viewer account
+ * (VIEWER_USERNAME, VIEWER_PASSWORD), never printed, and sends
  * the login cookie with each question, the way the web UI does (ADR-016).
  * --k: how many sources reach the model (RAG: the hybrid top k; graph:
  * graphSourceBudget in graph/answer.ts). The default 8 names files as before;
@@ -55,9 +56,12 @@ interface AskReply {
 
 /** Signs in; returns the cookie to send back (the API sets it on login). */
 async function login(api: string): Promise<string> {
-  const username = process.env.EVAL_USERNAME;
-  const password = process.env.EVAL_PASSWORD;
-  if (!username || !password) throw new Error("EVAL_USERNAME and EVAL_PASSWORD must be set (a viewer account is enough)");
+  // EVAL_* first; otherwise the API's own viewer account from .env (VIEWER_PASSWORD, Dec 10). Never printed.
+  const fromEval = Boolean(process.env.EVAL_USERNAME && process.env.EVAL_PASSWORD);
+  const username = fromEval ? process.env.EVAL_USERNAME : (process.env.VIEWER_USERNAME ?? "viewer");
+  const password = fromEval ? process.env.EVAL_PASSWORD : process.env.VIEWER_PASSWORD;
+  if (!username || !password) throw new Error("EVAL_USERNAME and EVAL_PASSWORD (or VIEWER_PASSWORD) must be set (a viewer account is enough)");
+  log.info("signing in", { username, from: fromEval ? "EVAL_USERNAME/EVAL_PASSWORD" : "VIEWER_USERNAME/VIEWER_PASSWORD" });
   const res = await fetch(`${api}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
   log.info("POST /auth/login", { status: res.status });
   if (!res.ok) throw new Error(`login failed: HTTP ${res.status}`);
