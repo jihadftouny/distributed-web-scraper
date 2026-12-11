@@ -24,7 +24,7 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 | CI | the badge above; [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-038 (Phase 1: 001 to 019; Phase 2: 020 to 038), each with the alternative it rejected |
 | Phase 2 report material | The report's sections 8 to 17; the measured facts behind them are in [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through) (Parts A, B and C) |
-| Tests | [`docs/testing.md`](docs/testing.md): 534 tests in five layers (Dec 9), and a map from every line of the brief to the test that proves it |
+| Tests | [`docs/testing.md`](docs/testing.md): 554 tests in five layers (Dec 11), and a map from every line of the brief to the test that proves it |
 | Scaling benchmark | [`docs/benchmark/`](docs/benchmark/) (`runs.csv`, `scaling.svg`); the results are in report §6.6 |
 
 The video and the dump are stored with [Git LFS](https://git-lfs.com): run `git lfs install` once before cloning to get them (without it they arrive as small pointer files), or download them from their pages on GitHub.
