@@ -68,7 +68,11 @@ figcaption b { font-family: var(--label); font-weight: 600; font-size: 6.2pt; le
 .cband .by p { margin: 0; font-size: 10pt; color: #E1E5F1; }
 .cband .by strong { color: #fff; }
 .cbody { padding: 12mm 20mm 0; }
-.cbody .toc-h { color: var(--teal); margin: 8mm 0 3mm; }
+.toc-h { color: var(--teal); margin: 8mm 0 3mm; }
+/* the contents on page 2 (Jihad, Dec 11: "throw contents all into page 2, aligned like it currently is on page 1"):
+   the page's 18 mm side margins are cancelled and the cover's 20 mm put back, so the list sits where page 1's did */
+.tocpage { break-before: page; margin: 0 -18mm; padding: 0 20mm; }
+.tocpage .toc-h { margin-top: 8mm; }
 .toc { list-style: none; padding: 0; margin: 0; border-top: .25mm solid var(--line); }
 .toc li { margin: 0; border-bottom: .25mm solid var(--line); }
 .toc a { display: flex; align-items: baseline; gap: 5mm; padding: 2.4mm 0; color: var(--navy); font-family: var(--head); font-weight: 600; font-size: 12.5pt; }
@@ -96,6 +100,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
   .doc { max-width: 210mm; margin: 0 auto; background: #fff; box-shadow: 0 0 0 .3mm var(--line); }
   section.sec { padding: 12mm 18mm 8mm; }
   .cbody { padding-bottom: 10mm; }
+  .tocpage { margin: 0; padding: 0 20mm 10mm; border-top: .3mm solid var(--line); }
 }
 
 .cband::after { background: #7B86FF; }
@@ -136,6 +141,8 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <li>The video: <code>docs/video/phase2-video.mp4</code> · The database dump: <code>docs/dump/scraper.dump</code> (both stored with Git LFS, §17)</li>
 </ul>
 
+  </div>
+  <div class="tocpage">
     <div class="label toc-h">Contents</div>
     <ol class="toc"><li><a href="#s1"><span class="tn">01</span>Theme and the three sites</a></li>
 <li><a href="#s2"><span class="tn">02</span>Architecture and the life of a URL</a></li>
