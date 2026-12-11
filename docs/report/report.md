@@ -8,18 +8,6 @@
 
 **Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,834 nodes and 32,448 edges is built from the chunks, each edge tied to a sentence on its page. On 30 hand-checked questions, RAG with re-ranking scored 82.5% on average and GraphRAG 76.5%: GraphRAG wins prerequisite chains, RAG wins single facts, and both refused every unanswerable question. Phase 2 cost **$11.55** in model calls, under the $20 cap.
 
-| Phase 2 brief item | Section |
-|---|---|
-| Updated architecture diagram, and one sequence diagram from URL to cited answer | §9 (Figures 6 and 7) |
-| Chunking choice, and the comparison of two settings | §10 |
-| Models, one alternative each, and the total cost | §11 |
-| Ontology, and the merge check | §12 |
-| Evaluation per category, RAG against GraphRAG | §13 |
-| Three failures examined | §14 |
-| The Phase 1 gaps fixed | §8.2 |
-| Both bonuses, with their measured effect | §15 |
-| The live changed-page demo | §9, and the video (§17) |
-
 - Repository: https://github.com/jihadftouny/distributed-web-scraper (setup in `README.md`, usage in `docs/usage.md`)
 - Decisions in full, each with its context and rejected alternatives: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-038 for Phase 2) · Tests: `docs/testing.md`
 - The video: `docs/video/phase2-video.mp4` · The database dump: `docs/dump/scraper.dump` (both stored with Git LFS, §17)
