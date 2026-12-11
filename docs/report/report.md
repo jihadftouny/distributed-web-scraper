@@ -72,6 +72,7 @@ One `docker-compose.yml` starts every component in its own container: `api` (Exp
 ![The database: pages_raw, versions, blocks, links and rejections, with the foreign keys as arrows and the UNIQUE rules and indexes under each table](../diagrams/data-model.svg)
 
 - **`pages_raw`** keeps every fetched page, one row per URL (a second save updates it). **`versions`** holds each document at each moment, only ever added to; **`blocks`** its content in page order (headings, paragraphs, lists and tables, my extra content type, with header row and cells); **`links`** every link it contains; **`rejections`** every document that failed validation, with the reason.
+- **The brief's document fields:** ID (site + document key), URL, site, title, content blocks, content hash, crawl time, version, and a site-specific field (Stanford's course code).
 - **Validation:** Zod checks every cleaned document before it is saved; an invalid one becomes a rejection row, never a version.
 - **Search:** a Postgres full-text index on each version, searched on the latest version only, with highlighted snippets.
 
@@ -190,13 +191,14 @@ Phase 2 adds no container: model work is a second queue on the same stateless wo
 | Model queue | Indexing, asking, extraction and judging as queued jobs; the API never calls a model. Phase 1's retries and dead-letter queue apply (Gemini answered 429 during the full index, and the queue retried). | Brief |
 | pgvector in Postgres | Chunks with 1,536-number embeddings and an HNSW index, next to Phase 1's keyword index. *Rejected: Qdrant,* one more container and a second copy of every chunk to keep in step | ADR-023 |
 | Graph tables | Nodes, edges and evidence: every node and edge links to its chunk, version, URL and supporting sentence | ADR-025 |
-| Ask and Graph pages | Ask: a question, RAG or GraphRAG, numbered citations, a refusal badge. Graph: a course with what it requires and what it unlocks, 1 to 3 hops each way, each line showing its sentence and page | |
+| API | `GET /search/hybrid` (keyword plus vector results with scores, a site filter), `POST /ask` (mode `rag` or `graph`; the answer with citations, and in graph mode the subgraph used), `GET /graph/nodes/:id/neighbors?depth=` | Brief |
+| Ask and Graph pages | Ask: a question, RAG or GraphRAG, numbered citations that open the source page, a refusal badge, and in GraphRAG the subgraph used. Graph: find a node; a course shows what it requires and what it unlocks, 1 to 3 hops each way; clicking a line shows its sentence and source page | |
 
 ![One page from crawl to cited answer: a new version is re-chunked and re-embedded at once while its graph facts wait for a batch; a question is scoped, searched and answered only from numbered sources, and an answer with no valid citation becomes a refusal](../diagrams/ask-sequence.svg)
 
-- **Re-indexing:** a new version is chunked and embedded at once (a cache by content hash skips texts already embedded), and search reads only the latest version. Its graph facts are dropped at once and re-extracted in a half-price batch I send by hand (ADR-030). *Rejected:* re-extracting every new version automatically, which spends money on every re-crawl.
-- **Retrieval:** the question is scoped to the universities it names, then a hybrid search merges vector and keyword results (reciprocal rank fusion); a university the top results miss gets its 2 best chunks added. RAG re-ranks 20 candidates and keeps 8. GraphRAG finds the question's courses in the graph, walks 2 hops (prerequisite chains up to 4) and adds the 5 best search chunks.
-- **The answer:** the model answers only from numbered sources and cites [n]. Citations to sources not given are removed, and an answer left with no valid citation becomes a refusal. A partial answer is allowed when the sources hold part of it (ADR-026).
+- **Re-indexing:** a new version is chunked and embedded at once, and search reads only the latest version, so the old chunks stop being retrieved. A cache by content hash means no unchanged text is embedded or extracted twice. In the graph, the old version's evidence is removed at once, edges no page supports any more are deleted, and its chunks are re-extracted in a half-price batch I send by hand (ADR-030). *Rejected:* re-extracting every new version automatically, which spends money on every re-crawl.
+- **Retrieval:** the question is scoped to the universities it names (a site filter, ADR-026), then a hybrid search merges vector and keyword results (reciprocal rank fusion); a university the top results miss gets its 2 best chunks added. RAG re-ranks 20 candidates and keeps 8. GraphRAG finds the courses and names the question mentions, walks 2 hops with one `WITH RECURSIVE` query (prerequisite chains up to 4), and gives the model the facts, the chunks behind them and the 5 best search chunks (ADR-029). The walk reaches departments and topics but does not walk through them, since one department links to hundreds of courses (ADR-031).
+- **The answer:** the model answers only from numbered sources; each citation gives the source URL and a short snippet. Citations to sources not retrieved are removed, a snippet not found in its source is replaced, and an answer left with no valid citation becomes the refusal ("The sources I found don't contain the answer to this question."). A question about two universities cites both sites. A partial answer is allowed when the sources hold part of it (ADR-026).
 
 **The changed-page demo** (`npm run demo:changed-page`, in the video): crawl a copy of AUB's admissions page, ask its deadline ("December 20, 2026", cited from version 1), change the date, crawl again, ask again ("January 10, 2027", cited from version 2 only). 8 of 9 runs passed on Dec 10; the one failure was refused by the citation check.
 
@@ -250,9 +252,9 @@ All models sit behind one interface, the provider chosen by a setting (ADR-024).
 
 *Rejected:* the brief's example ontology as is (no place for AUB's programs); instructors for Stanford (its terms restrict republishing); a fixed topic list (ADR-034).
 
-**Extraction with provenance.** Phase 1's fields give courses, departments and cross-listings without a model; the LLM adds prerequisites, program requirements and topics as JSON. Every item is checked against the ontology and must quote a sentence found word for word in its chunk; anything else is rejected and logged with its reason. I built a looser match for reworded sentences, measured it (77% against 76.5%, inside the noise) and switched it off, so every edge shows a sentence really on its page (ADR-033). **A failure found and fixed:** 65 of 6,457 batch replies (1%) were invalid JSON; a response schema on every request fixed all of them (ADR-028).
+**Extraction with provenance,** one queued job per chunk. Phase 1's fields give courses, departments and cross-listings without a model; the LLM adds prerequisites, program requirements and topics as JSON. Every item is checked against the ontology and must quote a sentence found word for word in its chunk; anything else is rejected and logged with its reason. I built a looser match for reworded sentences, measured it (77% against 76.5%, inside the noise) and switched it off, so every edge shows a sentence really on its page (ADR-033). **A failure found and fixed:** 65 of 6,457 batch replies (1%) were invalid JSON; a response schema on every request fixed all of them (ADR-028).
 
-**Merges.** Yale's courses use four-digit codes while prerequisite text uses the old three, so a mention joins a course by its own "Formerly" line (certain) or by adding a 0 when that course exists (looser). Example: "CPSC 201" has no course, CPSC 2010 exists, so the mention joins CPSC 2010, logged in `kg_merges`.
+**Merges.** Yale's courses use four-digit codes while prerequisite text uses the old three, so a mention joins a course by its own "Formerly" line (certain) or by adding a 0 when that course exists (looser). Example: "CPSC 201" has no course, CPSC 2010 exists, so the mention joins CPSC 2010, logged in `kg_merges`. Names are normalized (titles dropped) and the original names kept as aliases.
 
 | Merge check | Result |
 |---|---|
@@ -278,7 +280,7 @@ All models sit behind one interface, the provider chosen by a setting (ADR-024).
 
 - **GraphRAG beats plain search on chains** (multi-hop 75% against 63%): the graph walks "CPSC 4370 needs CPSC 2230, which needs CPSC 2000 or 2010"; search finds chunks that look like the question, not the next step.
 - **RAG wins single facts** (95% in three of four runs): the graph's facts take source slots from the one chunk that holds a plain fact.
-- **Re-ranking closed the chain gap for RAG,** so RAG leads overall, by about two questions in 30.
+- **Re-ranking closed the chain gap for RAG,** so RAG leads overall, by about two questions in 30: GraphRAG wins multi-hop against plain hybrid RAG, not against RAG with re-ranking (81% or more in three of four runs).
 - **Neither mode invented an answer:** every unanswerable question was refused in every run.
 
 ## 14. Failure analysis
