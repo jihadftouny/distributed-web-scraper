@@ -191,6 +191,64 @@ export function removeNamesFromProse(text: string, matcher: NameMatcher | null):
 }
 
 /**
+ * One stored block's text without people (pure): null when the block is an
+ * "Instructors:" paragraph (dropped whole); otherwise its lines, a schedule
+ * list's names cut out, and the prose rules applied. Used by the export, the
+ * indexer and the database dump, so the three can't disagree.
+ */
+export function redactBlockText(type: string, text: string, matcher: NameMatcher | null): { text: string; names: number; emails: number } | null {
+  if (type === "paragraph" && INSTRUCTORS_PARAGRAPH.test(text)) return null;
+  let names = 0;
+  let emails = 0;
+  const lines = text.split("\n").map((line) => {
+    const prose = removeNamesFromProse(type === "list" ? removeInstructorNames(line) : line, matcher);
+    names += prose.names;
+    emails += prose.emails;
+    return prose.text;
+  });
+  const out = lines.join("\n");
+  return { text: out === text ? text : out, names, emails };
+}
+
+/** A link to an instructor's page or to an email address (pure). */
+export function isPersonLink(targetUrl: string, text: string): boolean {
+  return INSTRUCTOR_PAGE.test(targetUrl) || /^mailto:/i.test(targetUrl) || new RegExp(EMAIL, "u").test(text);
+}
+
+/** An instructor page's address, its id included, wherever it appears in a page's HTML. */
+const INSTRUCTOR_PAGE_IN_HTML = /(\/instructor\/)[^"'\s<>?#]+/gi;
+
+/**
+ * A crawled page's HTML without people (pure), for the database dump: the
+ * listed instructors' names (in any form the matcher knows) become "the
+ * instructor(s)", emails and mailto links go, and instructor page ids become
+ * "removed". The markup is otherwise left as it was; it is no longer the
+ * page as crawled, so it is for the dump only.
+ */
+export function redactRawHtml(html: string, matcher: NameMatcher | null): { html: string; names: number; emails: number } {
+  let names = 0;
+  let emails = 0;
+  let out = html.replace(/&nbsp;|&#160;/gi, " ");
+  out = out.replace(/mailto:[^"'\s<>]+/gi, () => (emails++, "mailto:removed"));
+  out = out.replace(new RegExp(EMAIL, "gu"), () => (emails++, "removed"));
+  out = out.replace(INSTRUCTOR_PAGE_IN_HTML, "$1removed");
+  if (matcher) out = out.replace(matcher.mention, () => (names++, "the instructor"));
+  return { html: out === html ? html : out, names, emails };
+}
+
+/**
+ * Listed names, instructor page ids and (with `emails`) email addresses still
+ * in a text (pure): the dump's final check. Emails are checked on Stanford's
+ * own rows only; other sites' public contact addresses are theirs to publish.
+ */
+export function peopleLeftIn(text: string, matcher: NameMatcher | null, emails = true): string[] {
+  const found = emails ? [...text.matchAll(new RegExp(EMAIL, "gu"))].map((m) => m[0]).filter((e) => !/\.(png|jpe?g|gif|svg|webp|css|js)$/i.test(e)) : [];
+  if (matcher) found.push(...[...text.matchAll(matcher.mention)].map((m) => m[0]));
+  for (const m of text.matchAll(INSTRUCTOR_PAGE_IN_HTML)) if (!/\/instructor\/removed$/i.test(m[0])) found.push(m[0]);
+  return found;
+}
+
+/**
  * A document without its people (pure; unit-tested): the "Instructors:"
  * paragraphs dropped, the names cut out of each schedule line, names and
  * emails taken out of the prose, the links to instructor pages and email
@@ -206,22 +264,18 @@ export function redactInstructorNames(doc: ExportDocument, names: KnownName[] | 
   let emailsRemoved = 0;
   const blocks: ExportBlock[] = [];
   for (const block of doc.blocks) {
-    if (block.type === "paragraph" && INSTRUCTORS_PARAGRAPH.test(block.text)) {
+    const result = redactBlockText(block.type, block.text, matcher);
+    if (result === null) {
       blocksDropped++;
       continue;
     }
-    const lines = block.text.split("\n").map((line) => {
-      const prose = removeNamesFromProse(block.type === "list" ? removeInstructorNames(line) : line, matcher);
-      namesReplaced += prose.names;
-      emailsRemoved += prose.emails;
-      return prose.text;
-    });
-    const text = lines.join("\n");
-    if (text !== block.text) {
+    namesReplaced += result.names;
+    emailsRemoved += result.emails;
+    if (result.text !== block.text) {
       blocksChanged++;
-      blocks.push({ ...block, text });
+      blocks.push({ ...block, text: result.text });
     } else blocks.push(block);
   }
-  const links = doc.links.filter((link) => !INSTRUCTOR_PAGE.test(link.targetUrl) && !/^mailto:/i.test(link.targetUrl) && !new RegExp(EMAIL, "u").test(link.text));
+  const links = doc.links.filter((link) => !isPersonLink(link.targetUrl, link.text));
   return { document: { ...doc, blocks, links }, blocksDropped, blocksChanged, linksDropped: doc.links.length - links.length, namesReplaced, emailsRemoved };
 }

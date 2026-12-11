@@ -7,7 +7,7 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 **Phase 2 track: Track 1, GraphRAG** (declared Mon Dec 7, 2026). The Phase 1 submission, as it stood at the deadline, is tagged `phase-1-submission`.
 
 > [!NOTE]
-> **The report, Phases 1 and 2, is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (32 pages: Phase 1 in sections 1 to 7, Phase 2 in sections 8 to 12). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
+> **The report, Phases 1 and 2, is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (33 pages: Phase 1 in sections 1 to 7, Phase 2 in sections 8 to 17). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
 
 **Stack:** TypeScript on Node 22 · BullMQ on Redis 7 · Postgres 17 · Playwright (Chromium) for pages rendered by JavaScript · Express with OpenAPI · React, Vite and Bootstrap behind nginx · Docker Compose · GitHub Actions
 
@@ -15,14 +15,19 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 
 | Deliverable | Where |
 |---|---|
-| Report (Phases 1 and 2) | [`docs/report/report.pdf`](docs/report/report.pdf); Phase 2 is sections 8 to 12 |
+| Report (Phases 1 and 2) | [`docs/report/report.pdf`](docs/report/report.pdf); Phase 2 is sections 8 to 17 |
+| Phase 2 video (10:41) | [`docs/video/phase2-video.mp4`](docs/video/phase2-video.mp4) (Git LFS, see below) |
+| Database dump (index and graph) | [`docs/dump/scraper.dump`](docs/dump/scraper.dump) (Git LFS; restore steps in report §17 and [`docs/usage.md`](docs/usage.md#the-database-dump)) |
+| Phase 2 evaluation, ontology, prompts | [`eval/questions.json`](eval/questions.json) and [`eval/results/`](eval/results/) · [`graph/ontology.md`](graph/ontology.md) · [`src/rag/prompts.ts`](src/rag/prompts.ts), [`src/graph/prompts.ts`](src/graph/prompts.ts) |
 | Setup and scaling the workers | [Quick start](#quick-start) and [Scale the workers](#scale-the-workers), below |
 | Sample data export | [`export/`](export/): 905 cleaned documents (AUB 200, Stanford 107, Yale 598), and a document with all its versions ([`several-versions.json`](export/several-versions.json)) |
 | CI | the badge above; [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-036 (Phase 1: 001 to 019; Phase 2: 020 to 036), each with the alternative it rejected |
-| Phase 2 report material | The report's sections 8 to 12; the measured facts behind them are in [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through) (Parts A, B and C) |
+| Design decisions | [`docs/decisions.md`](docs/decisions.md): ADR-001 to ADR-038 (Phase 1: 001 to 019; Phase 2: 020 to 038), each with the alternative it rejected |
+| Phase 2 report material | The report's sections 8 to 17; the measured facts behind them are in [`docs/report-notes.md`](docs/report-notes.md#phase-2-notes-part-a-built-dec-7-night-not-yet-walked-through) (Parts A, B and C) |
 | Tests | [`docs/testing.md`](docs/testing.md): 534 tests in five layers (Dec 9), and a map from every line of the brief to the test that proves it |
 | Scaling benchmark | [`docs/benchmark/`](docs/benchmark/) (`runs.csv`, `scaling.svg`); the results are in report §6.6 |
+
+The video and the dump are stored with [Git LFS](https://git-lfs.com): run `git lfs install` once before cloning to get them (without it they arrive as small pointer files), or download them from their pages on GitHub.
 
 ## Architecture
 

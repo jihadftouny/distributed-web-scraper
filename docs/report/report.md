@@ -17,8 +17,9 @@
 | The live changed-page demo | §9, and the video (§17) |
 
 - Repository: https://github.com/jihadftouny/distributed-web-scraper (setup in `README.md`, usage in `docs/usage.md`)
-- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-037 for Phase 2) · Tests: `docs/testing.md`
+- Decisions in full: `docs/decisions.md` (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-038 for Phase 2) · Tests: `docs/testing.md`
 - This report in three formats in `docs/report/`: `report.pdf`, `report.html` and `report.md`; the diagrams are SVG files in `docs/diagrams/`
+- The video: `docs/video/phase2-video.mp4` · The database dump: `docs/dump/scraper.dump` (both stored with Git LFS, §17)
 
 **Contents:** sections 1 to 7 are the Phase 1 report as submitted; sections 8 to 17 add Phase 2.
 
@@ -627,7 +628,7 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 3. `npm run eval -- --mode rag --setting 1` and `npm run eval -- --mode graph --setting 1` (results land in `eval/results/`).
 4. `npm run demo:changed-page` (the live demo, §9).
 
-**The video** (10:41): [VIDEO LINK]
+**The video** (10:41): [`docs/video/phase2-video.mp4`](../video/phase2-video.mp4) in this repository (stored with Git LFS: run `git lfs install` once before cloning, or download it from the file's page on GitHub).
 
 | Time | What it shows | Report section |
 |---|---|---|
@@ -648,4 +649,6 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 | 10:13 | Failure: the AUB chair question, GraphRAG against RAG | §14 |
 | 10:23 | The bonuses: what was kept and what was switched off | §15 |
 
-**Appendix pointers.** Prompts: `src/rag/prompts.ts` (answers), `src/graph/prompts.ts` (extraction; versions 2 and 3 were measured and not used), `src/rag/rerank.ts` (re-ranking). Questions and expected answers: `eval/questions.json`. Every run's answers, grades and costs: `eval/results/`. Decisions: `docs/decisions.md`, ADR-020 to ADR-036. The ontology: `graph/ontology.md`. Database dump with the index and the graph: [DUMP].
+**Appendix pointers.** Prompts: `src/rag/prompts.ts` (answers), `src/graph/prompts.ts` (extraction; versions 2 and 3 were measured and not used), `src/rag/rerank.ts` (re-ranking). Questions and expected answers: `eval/questions.json`. Every run's answers, grades and costs: `eval/results/`. Decisions: `docs/decisions.md`, ADR-020 to ADR-038. The ontology: `graph/ontology.md`.
+
+**The database dump** with the index and the graph: [`docs/dump/scraper.dump`](../dump/scraper.dump) (160 MB, Postgres custom format, Git LFS; ADR-038). Restore it into the stack's database with `docker compose exec -T db createdb -U postgres scraper_restored` and `docker compose exec -T db pg_restore -U postgres --no-owner -d scraper_restored < docs/dump/scraper.dump`, then point `DATABASE_URL` at it. It is made by `npm run dump`, which leaves Stanford's instructors out: the names, instructor page ids and emails are taken out of a copy of the database (raw pages, blocks and links), and every text column of every table is scanned before the file is written. The Dec 11 dump: 490 listed names, 1,668 mentions replaced, 8 emails removed, 205 "Instructors:" blocks and 920 instructor or email links left out; every other table restores with the same row counts.

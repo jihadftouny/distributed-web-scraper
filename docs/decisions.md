@@ -1766,3 +1766,51 @@ by one half-price batch; $0.31 (`docs/report-notes.md`, the state block).
 - The 6 Stanford eval questions ask about Phase 1's departments; their
   verdicts did not change.
 
+
+# ADR-038: The database dump without people, the dump and the video in Git LFS
+
+Date: 2026-12-11
+Status: accepted
+
+## Context
+
+The brief asks for a database dump and the video link. A full dump of the
+database is 160 MB compressed, and it holds Stanford's pages as crawled:
+the raw HTML, blocks and links name about 490 instructors, with a few
+emails. On Dec 4 those names were taken out of every commit of this public
+repository (Stanford's terms restrict republishing); chunks and the graph
+never held them (ADR-025). The video is 86 MB. GitHub refuses files over
+100 MB and warns over 50 MB.
+
+## Decision
+
+Jihad's call on Dec 11 ("C"): a full dump, with the names taken out of a
+throwaway copy of the database first. `npm run dump` copies the database,
+removes the listed instructors' names, instructor page ids and emails from
+Stanford's raw pages, blocks and links with the export's own rules
+(`src/export/redact.ts`), rebuilds those versions' search words, then scans
+every text column of every table: a name, an id or (on Stanford's rows) an
+email left anywhere stops it before a file is written. The live database
+is only read. The dump (`docs/dump/scraper.dump`) and the video
+(`docs/video/phase2-video.mp4`) are stored with Git LFS, so they sit at
+plain paths in the repository.
+
+## Alternatives considered (and why rejected)
+
+- **A: a full dump without Stanford's raw pages.** Clean and quick, but
+  Stanford's Phase 1 data would not restore; a grader would re-crawl.
+- **B: a full dump, names in.** Reverses the Dec 4 decision.
+- **A GitHub release asset or a cloud link.** Outside the repository; the
+  report should point at a path in it.
+
+## Consequences
+
+- In the dump, Stanford's raw HTML and blocks read "the instructor" where
+  a name stood; their stored content hashes are those of the pages as
+  crawled. Everything else restores as it is: same row counts for pages,
+  versions, chunks, embeddings and the graph; 205 "Instructors:" blocks and
+  920 instructor or email links left out (Dec 11 run).
+- A clone needs Git LFS (`git lfs install` once) to get the two files;
+  without it they arrive as small pointer files.
+- A name the site never lists (not in an "Instructors:" list or an
+  instructor link) can't be matched; the same limit as the export.

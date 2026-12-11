@@ -201,6 +201,19 @@ Each run writes `eval/results/<mode>-s<setting>[-k<k>][-<tag>]-<time>.json` with
 | `change-rate [--limit 50]` | pages done and pages changed per crawl |
 | `close-match`, `link-edges` | the two measured and switched-off options (ADR-033, ADR-036), each with `--remove` |
 
+## The database dump
+
+`npm run dump` writes `docs/dump/scraper.dump` (Postgres custom format, about 160 MB, stored with Git LFS; ADR-038). It never changes the live database: it copies it to a throwaway database, takes Stanford's instructors out of the copy (names, instructor page ids and emails in the raw pages, blocks and links, with the export's rules in `src/export/redact.ts`), scans every text column of every table, and only then runs `pg_dump`. A name left anywhere stops it with the table and column named, and no file is written. About 1.5 minutes; needs the Compose stack's `db` container.
+
+Restore it into a new database of the stack:
+
+```sh
+docker compose exec -T db createdb -U postgres scraper_restored
+docker compose exec -T db pg_restore -U postgres --no-owner -d scraper_restored < docs/dump/scraper.dump
+```
+
+Then set `DATABASE_URL` to `postgres://postgres:postgres@localhost:5432/scraper_restored` (about 30 seconds).
+
 ## The scaling benchmark (the local test site only)
 
 ```bash

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { ExportBlock, ExportDocument } from "./export.js";
 import {
   instructorNamesIn,
+  isPersonLink,
   nameMatcher,
+  peopleLeftIn,
+  redactBlockText,
+  redactRawHtml,
   redactInstructorNames,
   removeInstructorNames,
   removeNamesFromProse,
@@ -244,5 +248,41 @@ describe("redactInstructorNames (one document)", () => {
 
   it("applies to Stanford only", () => {
     expect([...SITES_WITHOUT_INSTRUCTOR_NAMES]).toEqual(["stanford"]);
+  });
+});
+
+describe("the database dump's helpers (Dec 11)", () => {
+  it("redactBlockText drops an 'Instructors:' paragraph and cleans a schedule list, as the document redaction does", () => {
+    expect(redactBlockText("paragraph", "Instructors: Doe, J. (PI) ; Roe, R. (TA)", MATCHER)).toBeNull();
+    expect(redactBlockText("list", `${LECTURE}\n${NO_NAMES}`, MATCHER)?.text).toBe(`${LECTURE_REDACTED}\n${NO_NAMES}`);
+    const same = redactBlockText("paragraph", "No people here.", MATCHER);
+    expect(same).toEqual({ text: "No people here.", names: 0, emails: 0 });
+  });
+
+  it("isPersonLink: instructor pages and email addresses, nothing else", () => {
+    expect(isPersonLink("https://explorecourses.stanford.edu/instructor/jdoe", "Doe, J.")).toBe(true);
+    expect(isPersonLink("mailto:someone@example.edu", "Email")).toBe(true);
+    expect(isPersonLink("https://example.edu/x", "write to someone@example.edu")).toBe(true);
+    expect(isPersonLink("https://explorecourses.stanford.edu/search?q=CS", "CS")).toBe(false);
+  });
+
+  it("redactRawHtml takes names, emails, mailto links and instructor ids out of a page's markup, and leaves the rest", () => {
+    const html =
+      '<div>Instructors:&nbsp;<a href="/instructor/jdoe">Doe, J. (PI)</a>; <a href="/instructor/rroe">Roe, R.</a></div><p>Ask Jane Doe at <a href="mailto:jdoe@example.edu">jdoe@example.edu</a>.</p><p>CS 106A</p>';
+    const out = redactRawHtml(html, MATCHER);
+    expect(out.html).not.toMatch(/Doe|Roe|jdoe|rroe|@/);
+    expect(out.html).toContain('href="/instructor/removed"');
+    expect(out.html).toContain("<p>CS 106A</p>");
+    expect(out.names).toBeGreaterThanOrEqual(3);
+    expect(out.emails).toBe(2);
+    expect(peopleLeftIn(out.html, MATCHER)).toEqual([]);
+  });
+
+  it("peopleLeftIn finds a listed name, an instructor id and (only when asked) an email", () => {
+    expect(peopleLeftIn("taught by Jane Doe", MATCHER)).toEqual(["Jane Doe"]);
+    expect(peopleLeftIn('<a href="/instructor/jdoe">x</a>', null, false)).toEqual(["/instructor/jdoe"]);
+    expect(peopleLeftIn("contact x@example.edu", null, true)).toEqual(["x@example.edu"]);
+    expect(peopleLeftIn("contact x@example.edu", null, false)).toEqual([]);
+    expect(peopleLeftIn("logo@2x.png", null, true)).toEqual([]);
   });
 });

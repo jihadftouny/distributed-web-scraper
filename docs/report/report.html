@@ -141,8 +141,9 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 </table>
 <ul>
 <li>Repository: <a href="https://github.com/jihadftouny/distributed-web-scraper">https://github.com/jihadftouny/distributed-web-scraper</a> (setup in <code>README.md</code>, usage in <code>docs/usage.md</code>)</li>
-<li>Decisions in full: <code>docs/decisions.md</code> (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-037 for Phase 2) · Tests: <code>docs/testing.md</code></li>
+<li>Decisions in full: <code>docs/decisions.md</code> (ADR-001 to ADR-019 for Phase 1, ADR-020 to ADR-038 for Phase 2) · Tests: <code>docs/testing.md</code></li>
 <li>This report in three formats in <code>docs/report/</code>: <code>report.pdf</code>, <code>report.html</code> and <code>report.md</code>; the diagrams are SVG files in <code>docs/diagrams/</code></li>
+<li>The video: <code>docs/video/phase2-video.mp4</code> · The database dump: <code>docs/dump/scraper.dump</code> (both stored with Git LFS, §17)</li>
 </ul>
 
     <div class="label toc-h">Contents</div>
@@ -748,7 +749,7 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <li><code>npm run eval -- --mode rag --setting 1</code> and <code>npm run eval -- --mode graph --setting 1</code> (results land in <code>eval/results/</code>).</li>
 <li><code>npm run demo:changed-page</code> (the live demo, §9).</li>
 </ol>
-<p><strong>The video</strong> (10:41): [VIDEO LINK]</p>
+<p><strong>The video</strong> (10:41): <a href="../video/phase2-video.mp4"><code>docs/video/phase2-video.mp4</code></a> in this repository (stored with Git LFS: run <code>git lfs install</code> once before cloning, or download it from the file's page on GitHub).</p>
 <table>
 <thead>
 <tr><th>Time</th><th>What it shows</th><th>Report section</th></tr>
@@ -772,7 +773,8 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 <tr><td>10:23</td><td>The bonuses: what was kept and what was switched off</td><td>§15</td></tr>
 </tbody>
 </table>
-<p><strong>Appendix pointers.</strong> Prompts: <code>src/rag/prompts.ts</code> (answers), <code>src/graph/prompts.ts</code> (extraction; versions 2 and 3 were measured and not used), <code>src/rag/rerank.ts</code> (re-ranking). Questions and expected answers: <code>eval/questions.json</code>. Every run's answers, grades and costs: <code>eval/results/</code>. Decisions: <code>docs/decisions.md</code>, ADR-020 to ADR-036. The ontology: <code>graph/ontology.md</code>. Database dump with the index and the graph: [DUMP].</p>
+<p><strong>Appendix pointers.</strong> Prompts: <code>src/rag/prompts.ts</code> (answers), <code>src/graph/prompts.ts</code> (extraction; versions 2 and 3 were measured and not used), <code>src/rag/rerank.ts</code> (re-ranking). Questions and expected answers: <code>eval/questions.json</code>. Every run's answers, grades and costs: <code>eval/results/</code>. Decisions: <code>docs/decisions.md</code>, ADR-020 to ADR-038. The ontology: <code>graph/ontology.md</code>.</p>
+<p><strong>The database dump</strong> with the index and the graph: <a href="../dump/scraper.dump"><code>docs/dump/scraper.dump</code></a> (160 MB, Postgres custom format, Git LFS; ADR-038). Restore it into the stack's database with <code>docker compose exec -T db createdb -U postgres scraper_restored</code> and <code>docker compose exec -T db pg_restore -U postgres --no-owner -d scraper_restored &lt; docs/dump/scraper.dump</code>, then point <code>DATABASE_URL</code> at it. It is made by <code>npm run dump</code>, which leaves Stanford's instructors out: the names, instructor page ids and emails are taken out of a copy of the database (raw pages, blocks and links), and every text column of every table is scanned before the file is written. The Dec 11 dump: 490 listed names, 1,668 mentions replaced, 8 emails removed, 205 &quot;Instructors:&quot; blocks and 920 instructor or email links left out; every other table restores with the same row counts.</p>
 </section>
 </div>
 </body>
