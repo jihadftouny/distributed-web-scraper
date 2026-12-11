@@ -21,7 +21,7 @@
 - This report in three formats in `docs/report/`: `report.pdf`, `report.html` and `report.md`; the diagrams are SVG files in `docs/diagrams/`
 - The video: `docs/video/phase2-video.mp4` · The database dump: `docs/dump/scraper.dump` (both stored with Git LFS, §17)
 
-**Contents:** sections 1 to 7 are the Phase 1 report as submitted; sections 8 to 17 add Phase 2.
+**Contents:** sections 1 to 7 are the Phase 1 report, trimmed to what the brief grades (the report as submitted on Dec 4 is at the tag `phase-1-submission`); sections 8 to 17 add Phase 2.
 
 ---
 
@@ -43,11 +43,7 @@ My theme is **how AI and computer science are taught**. The sites fall into two 
 
 **How I chose them (Nov 24).** I narrowed five candidates. I dropped USJ because its catalog is in French: data I can't check is data I shouldn't ship. I moved LAU to a stretch extension, to be added only after the core was done, to show that "add a site = config + selectors" is true. courses.harvard.edu and OpenLearn failed verification (§7). Stanford and Yale replaced them. They keep the two classes and sharpen them: Lebanese universities versus world universities.
 
-**LAU was not added.** The core came first, and Phase 1 has the three sites above. It stays the first site to add next (§6.7).
-
-**Diplomas and certificates are not in Phase 1.** Bootcamp-only sites are tens of pages, so they couldn't fill slot C's 500+. I had planned a field for the kind of credential (degree course, professional diploma, certificate, short course) and continuing-education pages. Neither was built.
-
-**English only.** Everything crawled is in English, and so is this report. Parsing stays deterministic, with no language detection. Documents stay comparable across sites. English is also the course's working language.
+**LAU was not added.** The core came first; LAU stays the first site to add next (§6.7).
 
 ### The full crawl
 
@@ -63,8 +59,6 @@ All three sites were crawled at once on Dec 2, starting at 17:28 UTC: 4 worker c
 - Every document from the real sites is at version 1. The document with several versions is a labelled copy of an AUB page on the local test site (§4).
 - These rates aren't the system's top speed (that is §6.6). The three crawls shared 16 slots, and each site's own gap caps it at 60 pages a minute (AUB, Yale) or 30 (Stanford). Yale finished 1 page in its first 3 minutes, while AUB's and Stanford's jobs held all 16 slots, then ran at about 60 a minute (a known limit, §6.7).
 - A network outage on the evening of Dec 2 sent 308 of Yale's pages to the dead-letter queue on network errors. The dead-letter retry finished the crawl on Dec 3 (§6.4).
-
----
 
 ## 2. Architecture and the life of a URL
 
@@ -84,10 +78,9 @@ One `docker-compose.yml` starts every component, each in its own container.
 - **Redis holds the shared state:** the job queue (BullMQ); each crawl's limits, mode, seen-set, and done and failed sets; two indexes of the crawls, newest first (all of them, and one per site), so the dashboard finds each site's latest crawl in one read; and one token bucket per site. It writes to a volume with the append-only file, so the queue and the failed jobs survive a Redis restart. Up to about a second of writes can be lost, because it syncs to disk once a second.
 - **Postgres holds the pages** and their versions (§4).
 - **The workers are stateless.** Nothing the other workers need lives in a worker's memory. Every worker container runs the same image with the same settings, so scaling is only "run more copies". **Each worker runs up to 4 jobs at once:** most of a job is waiting, on the site or on the rate limit, so one thread takes turns between them.
-- **The API is stateless too.** A login is a signed token, not a session. It reads Postgres (documents, versions, search) and Redis (crawls, the queue, the workers connected). It writes only by starting a crawl or retrying a dead letter, through the same two functions as the command line (`startCrawl()`, `retryDeadLetter()`). It never fetches a page itself, apart from the robots.txt check of a new crawl's start URLs.
+- **The API is stateless too.** A login is a signed token, not a session. It reads Postgres and Redis, and writes only by starting a crawl or retrying a dead letter, through the same code as the command line. It never fetches a page itself.
 - **The UI** reaches the API through its own container: nginx forwards `/api/*` with `/api` stripped, so the browser sees one address. The login cookie (HttpOnly, SameSite=Strict) goes with every call, and no cross-origin settings are needed. The dashboard asks the API again every 5 seconds.
-- **Images.** The api and the worker share one Debian base (`node:22-bookworm-slim`). I rejected Alpine because Playwright's Chromium needs glibc. The worker image is 1.28 GB because it carries Chromium; the api image has no browser. The ui image holds only the built files on `nginx:1.28-alpine` (93 MB). The Dockerfile follows the Session 11 checklist: manifests copied first, `npm ci`, multi-stage, `.dockerignore`, a slim base, `USER node`.
-- **Browser memory.** Each worker has one browser, and each job opens its own session (a private tab) in it. So the open tabs are capped by the jobs a worker runs at once (`WORKER_CONCURRENCY`, 4). More tabs would need more memory: the cap is the balance between speed and memory. Each worker container gets 1 GB of shared memory for the browser, because Docker's 64 MB default makes it crash on big pages.
+- **Browser memory.** Each worker has one browser and opens one private tab per job, so its open tabs are capped by the 4 jobs it runs at once.
 
 **Architecture diagram.** Solid arrows are the system's own traffic. Dashed arrows are the host's command-line tools and the local test site.
 
@@ -107,8 +100,6 @@ What the flowchart (below) doesn't show:
 ![The life of a URL: admission (steps 1 to 4), then the job on one worker (steps 5 to 12), with the retries and the dead-letter queue](../diagrams/url-life.svg)
 
 
----
-
 ## 3. A worker crashes mid-job, and the job is recovered
 
 ![Sequence: worker 1 is killed mid-job; its lock runs out; worker 2's stalled check puts the job back and runs it again](../diagrams/worker-crash-sequence.svg)
@@ -121,9 +112,7 @@ What the flowchart (below) doesn't show:
 
 **Why a 30-second lock.** A slow page isn't the danger, because the worker keeps renewing its lock while it waits on the network (an `await` leaves the thread free). The danger of a short lock (5 s) is a **busy** thread, such as a big page to parse, missing a renewal: the lock runs out on a live job and a second worker takes it. A long lock (5 min) would leave a dead worker's jobs waiting 5 minutes. 30 s, renewed every 15 s, leaves room for a busy moment and brings a dead worker's jobs back in under a minute. Both are settings (`WORKER_LOCK_MS`, `WORKER_STALLED_CHECK_MS`); only the throwaway test stack shortens them (4 s and 1.5 s), so its kill test recovers in about 6 s.
 
-**Names.** A queue's "visibility timeout" is BullMQ's lock (`lockDuration`). The "ack" is the job function returning after the save. The measured runs are in §6.3.
-
----
+The measured runs are in §6.3.
 
 ## 4. Data model, including versioning
 
@@ -156,7 +145,7 @@ What the flowchart (below) doesn't show:
 
 **What the real sites send** (crawls of Nov 27 and 30). Yale sends an ETag and a Last-Modified (5 of 5 pages). AUB sends only a Last-Modified, and it is the time the page was served (20 of 20), so it can never mean "not modified": AUB relies on the hash. Stanford's pages come through the browser, with neither.
 
-**Tables on the real sites** (checked Dec 2 on live pages inside the crawl scope). AUB: 3 of the first 8 pages (admissions deadlines and SAT minimums, entry requirements by faculty and major, the board of trustees). Yale: 1 of 30 (academic regulations › acceleration policies). AUB writes its header rows as bold cells and merges a faculty cell across rows. So a first row of bold cells is read as the header, and a cell spanning rows is repeated into each row it covers. In the export, AUB's 200 documents hold 437 tables and Yale's 598 hold 112.
+**Tables on the real sites** (the extra content type). AUB writes its header rows as bold cells and merges a faculty cell across rows, so a first row of bold cells is read as the header, and a cell spanning rows is repeated into each row it covers. In the export, AUB's 200 documents hold 437 tables and Yale's 598 hold 112.
 
 **The proof** (`npm run prove:versions`, Dec 1, 2 worker containers, the local test site). Five pages were crawled three times through the queue. Between crawls 1 and 2, one page was edited and one was made to answer 404. Between crawls 2 and 3, nothing changed.
 
@@ -172,17 +161,12 @@ Crawl 3 found nothing changed, which is what a job that runs twice sees. It adde
 
 **The sample export** (`export/`, made with `npm run export`, last on Dec 4 when the instructors' names were taken out of the Stanford file, §7). One JSON Lines file per site, each line one cleaned document at its latest version (id, URL, site, title, blocks, content hash, crawl time, version, course code, links): `aub.jsonl` 200 documents, `stanford.jsonl` 107, `yale.jsonl` 598, 905 in all. **The document with several versions** is in `several-versions.json`, with all 3 versions oldest first. It is a copy of AUB's undergraduate admissions page (saved Dec 2), served by the local test site and labelled as a copy in its title and first paragraph, because the real catalogues didn't change between my crawls and the brief allows editing a local copy. `npm run prove:aub-copy` crawled it three times through the queue on Dec 3 (4 worker containers): v1 as saved (212 blocks, 2 tables, 31 links); v2 after one deadline in its table changed (fall 2027-28: December 20, 2026 became January 10, 2027); v3 after a paragraph was added under the table (213 blocks). `export/README.md` lists each version's hash.
 
-**Cost.** Parsing and cleaning one saved page takes about 9 ms for AUB (85 KB, 16 blocks), 2 ms for Yale, and 12 ms for a Stanford results page (10 documents), on the laptop.
-
 **Known limits of the versioning:**
 
 - The served time inside AUB's raw HTML is why the hash covers the cleaned content. The price: changing the cleaning code changes every hash, so the next re-crawl after such a change makes a new version of every page.
 - A page the site stops linking to, but still serves, is never marked removed. Crawls have a page limit, so "not reached" can't mean removed. For the same reason, **a Stanford course that drops out of the results is never marked removed.**
 - **Links aren't in the hash.** A link whose address changes while the text stays the same makes no new version. A page's links include its menus, so hashing them would make a new version of every page whenever one menu link changes (ADR-008).
 - A 304 leaves the `pages_raw` row as it was, `fetched_at` included, so nothing records when a page was last checked.
-- On AUB's entry-requirements page, the header row sits in a one-row table of its own. It is kept as text, and those tables have no header.
-
----
 
 ## 5. Technology choices, each with one rejected alternative
 
@@ -263,14 +247,9 @@ Each choice has an ADR in `docs/decisions.md` with its context and consequences.
 **No secrets in the repository, and still one command (ADR-019).** `.env.example` lists the token secret and the two passwords with empty values. Empty means the API makes its own at start-up: a random secret, never logged, and two random passwords, printed once in its log. A value set in `.env` (git-ignored) always wins.
 *Rejected: placeholders only, with the API refusing to start without a private `.env`* (my first pick, and the real-world norm). From a clean checkout, `docker compose up` would stop at the API: it breaks the graded one-command start. Working development values in `.env.example`, what I had before, were rejected too: a strict reading of "no secrets in the repository" counts them.
 
-### Smaller choices made in the code
+### Smaller choices
 
-- **Playwright** drives the headless Chromium on the browser path, and **Cheerio** parses the HTML (the brief bans regex). Both are the brief's own examples, and neither has an ADR.
-- **The base image: Debian slim.** Alpine rejected, because Playwright's Chromium needs glibc (§2.1).
-- **In the API:** bcryptjs (bcrypt in plain JavaScript, no native build) and jsonwebtoken; the OpenAPI document generated from the same Zod schemas that check the input (zod-to-openapi), so it can't drift; SameSite=Strict rather than Lax on the cookie; raw pages sent as JSON, never served as HTML, because a crawled page's scripts would run on the API's address with the user's cookie.
-- **In the UI:** React Router for the pages; plain `fetch` in `useEffect` with an AbortController rather than TanStack Query (ADR-015 names `useEffect` and `setInterval`); nginx as the ui container's server.
-
----
+**Playwright** drives the headless Chromium on the browser path, and **Cheerio** parses the HTML (the brief bans regex): both are the brief's own examples.
 
 ## 6. Fault tolerance and the scaling benchmark
 
@@ -286,7 +265,7 @@ This is the failure ADR-005 fixes. The polite wait in my first single-process cr
 
 **The honest scope of this proof.** It runs 8 fetchers in one process, each with its own Redis connection, as separate workers would have. The private gap was never run in four containers. A test against real Redis sends 8 requests for one token at the same instant: exactly one gets it. A crawl of 15 test pages at a 200 ms gap: the smallest gap the server saw was 215 ms.
 
-**Jitter.** The shared bucket already lets only one request per gap reach a site, so retries that come back at the same moment still can't hit it together. I kept jitter because the brief requires it, and it spreads out the retries' requests to the bucket. It matters most where clients share no limiter.
+**Jitter.** The shared bucket already stops retries that come back at the same moment from hitting a site together; I kept jitter because the brief requires it, and it spreads the retries' requests to the bucket.
 
 ### 6.2 The brief's failure scenarios
 
@@ -322,21 +301,11 @@ The full crawl (§1) met a real failure. On the evening of Dec 2 the network wen
 
 ### 6.5 Tests and CI
 
-A layered harness (`docs/testing.md`), one command per layer. `npm run verify` runs them all in order and stops at the first failure.
+A layered harness (`docs/testing.md`): unit, ui, integration (real Postgres, Redis, BullMQ and Chromium), smoke (a throwaway compose stack) and e2e (Playwright through the UI, and the `prove:*` commands as steps). `npm run verify` runs them all in order and stops at the first failure: 387 tests passed on Dec 4 (554 on Dec 11, with Phase 2).
 
-| Layer | What it covers | Tests |
-|---|---|---|
-| unit | Pure functions, no services: normalization, robots.txt, scope, backoff and retry decisions, cleaning and hashes on saved real pages, auth, config, OpenAPI, the committed export, the harness's guards | 225 |
-| ui | The UI package: formatting, polling and its clean-up, the API client, content blocks, the start-crawl form | 22 |
-| integration | Real Postgres, Redis, BullMQ and Chromium: the document store and versioning, the queue, seen-set and dead letters, the rate-limit bucket, every API route, the browser's redirect checks | 79 |
-| smoke | A throwaway compose stack: health, both logins, every endpoint in the OpenAPI document with no token, as viewer and as admin, the UI through nginx, a 5-page crawl | 26 |
-| e2e | Playwright through the UI (30 checks), and the `prove:*` commands as steps, each asserting its PASS (5) | 35 |
-
-- **387 tests**, plus lint, typecheck and build: `npm run verify` passed in about 2.5 minutes on Dec 4, the throwaway stack's start included.
-- **The rule:** every change adds or updates a test at the right layer, and nothing merges unless `npm run verify` passes. `docs/testing.md` maps every line of the brief and the rubric to the tests that prove it, gaps included.
-- **No test touches the real data.** Integration tests use a database (`scraper_test`) and a Redis db (15) of their own, and each test deletes what it wrote. Smoke and e2e run on a separate compose project, with its own containers, ports, credentials and data in memory. Guards refuse the real database, Redis db 0 and the real stack. Before this, the old integration tests had left test rows in the real database; they were deleted by hand on Dec 2 and 3.
-- **The tests never crawl a real site** (the brief: saved HTML, not live sites). The real sites' selectors are tested on saved pages.
-- **CI** (`.github/workflows/ci.yml`) runs the same commands. On every push and pull request: lint, typecheck, build, unit, integration (with Redis and Postgres service containers), the UI's lint, tests and build, and every container image. On `main` and pull requests it also starts the throwaway stack and runs smoke and e2e. CI passed on the pushes of Dec 1 and on the final merge of Dec 4.
+- **The rule:** every change adds or updates a test at the right layer, and nothing merges unless `npm run verify` passes. `docs/testing.md` maps every line of the brief and the rubric to the tests that prove it.
+- **No test touches the real data or a real site.** Tests use their own database, Redis db and compose project, guards refuse the real ones, and the real sites' selectors are tested on saved pages.
+- **CI** (`.github/workflows/ci.yml`) runs the same commands on every push and pull request (lint, typecheck, build, unit, integration with service containers, the UI, every image), and smoke and e2e on `main` and pull requests.
 
 ### 6.6 The scaling benchmark
 
@@ -356,16 +325,13 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 - **Stanford is slow, and under load it sends searches to its login page.** In the full crawl, a rendered results page took 5 to 108 s (median 52 s), with up to about 15 in flight. 29 of its 45 pages answered with a redirect to `/login`. The redirect check refuses that hop, because the brief bans crawling behind logins, so those pages were kept empty, with no courses: the 107 courses came from 13 results pages. On the browser path, the page load and the wait for the footer each get the 180 s timeout, so one Stanford page can take about 360 s.
 - **A job waiting for its site's token holds a worker slot.** All sites share one queue, taken in order, so a site with a long backlog fills the slots while its jobs wait their turn at that site. In the full crawl, Yale finished 1 page in its first 3 minutes while AUB's and Stanford's jobs held all 16 slots. Future work: give the job back to the queue (delayed) when the token isn't there, instead of waiting in the slot.
-- **Search pages can repeat a result** (ADR-014). Search uses page numbers, so if a better match is saved between someone's page 1 and page 2, every result moves down one and page 2 starts with the last result of page 1. I accepted it: it is rare, never wrong data and never a missing document. Continuing after the last score, or freezing each search's results, would be more moving parts for a rare, harmless case.
 - **The per-site browser setting misses silently** (ADR-007's price). If one page of a site set to `static` needed JavaScript, it would be fetched plainly and saved without that content, and nothing flags it. A person sets the setting by looking at the site, and fixes it if the site changes.
 - **The versioning's limits** are in §4: links aren't in the hash, and a Stanford course that drops out of the results is never marked removed.
 - **Two container gaps I left open:** the base images aren't pinned by digest, and compose sets no memory or CPU limits. The memory limit is what would keep one worker's browser from taking the whole machine.
-- **Stanford's sample has no computer science courses.** The crawl starts at Stanford's home page and follows department links in page order, so within the 45-page limit its 13 results pages came from chemical engineering, energy, management and sustainability, among others. The brief's 100+ documents are met, and AUB and Yale cover computer science. For Phase 2, where the data gets used, the Stanford crawl will start from its computer science and AI departments. (Done on Dec 10: 187 CS courses added, §8.3.)
+- **Stanford's Phase 1 sample had no computer science courses** (its 45 pages reached other departments first). Fixed in Phase 2: 187 CS courses added on Dec 10 (§8.3).
 - **The bonus, autoscaling on queue length,** isn't built.
 - **More Lebanese universities.** LAU first (adding a site is settings plus selectors), then the other Lebanese catalogues, toward one place where a student in Lebanon can compare programmes across universities.
-- **Future work:** stop retrying a URL that failed in two or three crawls at separate times (today each new crawl tries every URL again, because the job id includes the crawl id); search inside older versions, shown as their own section (today the document page lists every version); fuzzy search for typos (ADR-012); a hash of only the links inside the page's content.
-
----
+- **Future work:** stop retrying a URL that failed in several crawls; fuzzy search for typos (ADR-012).
 
 ## 7. Compliance: robots.txt, terms of service and rate limits
 
@@ -387,15 +353,13 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 **No secrets in the repository** (ADR-019, §5). The token secret and the two passwords are empty in `.env.example`; with no `.env`, the API generates them at every start.
 
-**A security check after the encryption news (Dec 3).** Late November brought headlines about AI and encryption. I checked every use of cryptography in the code: bcrypt for the two passwords, HS256 (a shared-secret signature) for the login token, random bytes for the secret and the job ids, SHA-256 and SHA-1 as fingerprints and ids. All of it is the shared-secret and hashing kind, which the news doesn't affect, so nothing needs to change. The only public-key use is the ordinary HTTPS connection when the workers fetch pages, and those pages are public, so there is nothing secret to capture and decrypt later. The containers run Node 22, whose HTTPS doesn't yet offer the new post-quantum key exchange; moving to Node 24 later brings it with no code change.
-
 **Republishing the export.** The repository is public, and the sample export is in it (`export/`). The facts per site:
 
 - **AUB:** no terms page found (above). `aub.jsonl` holds 200 catalogue pages as cleaned documents; `several-versions.json` is a labelled copy of one AUB page.
 - **Yale:** no site-wide terms page found (above). `yale.jsonl` holds 598 catalogue pages.
 - **Stanford:** its terms restrict republishing (above). `stanford.jsonl` holds 107 courses: the catalogue listing of each (its code, title, description as Stanford wrote it, units and class schedule), never course material such as lectures, slides, syllabi or readings.
 
-**My decision (Dec 4):** the Stanford file stays, because the brief asks for 100+ documents per site, but the instructors' names and any email addresses are taken out when the export is written (`npm run export` does it, with tests). They were the only personal data in it, and the data doesn't need them. What is left is the public catalogue listing any visitor sees. The crawled database keeps the pages as fetched, and it is never published.
+**My decision (Dec 4):** the Stanford file stays, because the brief asks for 100+ documents per site, but the instructors' names and any email addresses are taken out when the export is written (`npm run export` does it, with tests). They were the only personal data in it, and the data doesn't need them. What is left is the public catalogue listing any visitor sees. The crawled database keeps the pages as fetched; the Phase 2 database dump leaves the same names out (ADR-038, §17).
 
 **Sites I rejected for compliance or reachability (Nov 24):**
 
@@ -410,7 +374,7 @@ A layered harness (`docs/testing.md`), one command per layer. `npm run verify` r
 
 ## 8. Phase 2: scope, the track and the Phase 1 gap
 
-Phase 2 turns the crawled catalogs into a system that answers questions about courses, with a citation to the page behind every claim. It has two modes: **RAG** (retrieval-augmented generation: search the chunks, then answer from them) and **GraphRAG** (the same, plus facts from a knowledge graph built from the chunks). Every number in sections 8 to 17 comes from `docs/report-notes.md` (its block "Phase 2: the state today", checked Dec 10), `docs/decisions.md` (ADR-020 to ADR-037), the result files in `eval/results/`, or a read-only query of the database on Dec 10.
+Phase 2 turns the crawled catalogs into a system that answers questions about courses, with a citation to the page behind every claim. It has two modes: **RAG** (retrieval-augmented generation: search the chunks, then answer from them) and **GraphRAG** (the same, plus facts from a knowledge graph built from the chunks).
 
 ### 8.1 Scope and non-scope
 
@@ -428,9 +392,7 @@ Phase 2 turns the crawled catalogs into a system that answers questions about co
 
 **Fixed: Stanford re-crawled from its Computer Science department (Dec 10, ADR-037).** The Phase 1 report said the Stanford crawl would start from its computer science and AI departments in Phase 2; Phase 1's 107 courses held none (chemical engineering, energy, management and sustainability among them). Stanford's AI courses (CS 221, CS 231N and the rest) sit in Computer Science, so one department covers both. The crawl now also starts from the department's 38 results pages for this year (377 active courses, 10 a page), listed one by one at depth 0, because a results page also links to older years and one-course searches that would spend the page budget on copies. The home page stays a start URL. The rate limit (2 s) and the rules of §7 are unchanged.
 
-I ran the list 3 times (117 page fetches, in a 150-page budget). Stanford again sent most searches to its login page under load (§6.7), and the redirect check refused them, so **19 of the 38 pages** came back: **187 CS courses, all new**. Stanford now holds **294 courses** (107 + 187); none of the 107 was removed or changed. They gave 402 chunks in setting 1 and 1,145 in setting 2. Instructors' names were removed before chunking: 248 distinct surnames on the new pages, none in a chunk. The graph's waiting list was sent as one half-price batch (402 texts, about 3 minutes): **+631 nodes** (236 Course, 393 Topic, 1 Program, 1 Department) and **+1,032 edges** (699 COVERS, 186 BELONGS_TO, 147 REQUIRES); no new Instructor node. CS 221 and CS 231N are in; CS 224N, CS 229 and CS 230 are on pages that redirected. The whole step cost **$0.31**. The 6 Stanford questions of the evaluation, asked again once in each mode, got the same verdict as on Dec 9 in both modes (3 right, 3 partly right, none changed): they ask about the Phase 1 departments, which stayed as they were. *Rejected: report the gap as not fixed*, the report's position until Dec 10.
-
-The database image moved from `postgres:17-alpine` to `pgvector/pgvector:pg17`: the same Postgres major version, the data volume kept, the indexes rebuilt once.
+Stanford again sent most searches to its login page under load (§6.7), and the redirect check refused them, so **19 of the 38 pages** came back: **187 CS courses, all new**, so Stanford now holds **294 courses**. Instructors' names were removed before chunking, and the new courses were indexed and added to the graph in one half-price batch (+631 nodes, +1,032 edges), for **$0.31**. CS 221 and CS 231N are in; CS 224N, CS 229 and CS 230 are on pages that redirected. The 6 Stanford evaluation questions, asked again, kept their verdicts. *Rejected: report the gap as not fixed.*
 
 ## 9. Architecture, and one question from URL to cited answer
 
@@ -456,7 +418,7 @@ Figure 7 follows one page from the crawl to a cited answer, in both modes.
 - **A question (steps 8 to 14).** The worker scopes the question (one university named, one university searched; ADR-026), embeds it, and runs the hybrid search: vector and keyword lists of 40 candidates each, merged by reciprocal rank fusion; a university the question covers but the top results miss gets its 2 best chunks added. RAG: one Gemini call re-orders 20 candidates and the best 8 go on (ADR-035). GraphRAG: the question's course codes and names find the seed nodes, one recursive query walks 2 hops (the prerequisite chain forward up to 4), and the model gets the facts, their chunks and the 5 best search chunks as a safety net (ADR-029).
 - **The answer (steps 15 to 18).** The model answers from the numbered sources only, citing [n]. The code then removes citations to sources not given, replaces a quoted snippet not found in its source, and turns an answer left with no valid citation into the refusal. A partial answer is allowed when the sources hold part of it (ADR-026).
 
-**The changed-page demo.** `npm run demo:changed-page` runs Figure 7 end to end on the test site's copy of AUB's admissions page: crawl, index, ask the fall 2027-28 regular admission deadline ("December 20, 2026", cited from version 1), change the date on the test server, crawl and index again, ask again ("January 10, 2027", cited from version 2 only), then clean up. On Dec 10, **8 of 9 full runs passed**, about 5 s and under one cent a run; the one failure was the model leaving out the inline [n], so the citation check refused the answer (the question now ends "Cite the source."). The demo is on branch `p2-live-demo`, merged before submission.
+**The changed-page demo.** `npm run demo:changed-page` runs Figure 7 end to end on the test site's copy of AUB's admissions page: crawl, index, ask the fall 2027-28 regular admission deadline ("December 20, 2026", cited from version 1), change the date on the test server, crawl and index again, ask again ("January 10, 2027", cited from version 2 only), then clean up. On Dec 10, **8 of 9 full runs passed**, about 5 s and under one cent a run; the one failure was the model leaving out the inline [n], so the citation check refused the answer.
 
 ## 10. Chunking: two settings compared
 
@@ -464,7 +426,7 @@ Figure 7 follows one page from the crawl to a cited answer, in both modes.
 
 *Rejected: semantic chunking as the second setting* (my first pick): it would mostly find the boundaries the structure already gives. *Rejected: one chunk per page:* a Yale subject page is up to 22,000 words, and one embedding would blur 70 courses together.
 
-**What was indexed** (Dec 7): 3,509 current documents (AUB 200, Stanford 107, Yale 3,202). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs. The Stanford re-crawl of Dec 10 (§8.3) added 187 documents (3,696 in all) and 402 + 1,145 chunks: 8,569 and 16,755 chunks in the database today.
+**What was indexed** (Dec 7): 3,509 current documents (AUB 200, Stanford 107, Yale 3,202). Setting 1 made 8,053 chunks (1.87 M tokens), setting 2 made 15,610 (2.18 M tokens); 0 failed jobs. With the Stanford courses of Dec 10 (§8.3): 8,569 and 16,755 chunks.
 
 **The comparison** (Dec 9; RAG mode with re-ranking, the 30 questions, k = 8, each setting run twice; `eval/results/rag-s1-chunking-*.json`, `rag-s2-chunking-*.json`). Each cell gives the two runs.
 
@@ -502,7 +464,7 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 
 **Total spend for Phase 2: $11.55**: $11.54 in `model_calls` (Dec 7 $0.45, Dec 8 $8.07, Dec 9 $2.61, Dec 10 $0.10 for the demo runs and $0.31 for the Stanford re-crawl) plus $0.0143 of early judge calls recorded only in a result file. Under the project's $20 cap. Prices: Google's pricing page, read Dec 7, 2026 (`gemini-embedding-001` $0.15 per million input tokens; `gemini-3.5-flash-lite` $0.30 in and $2.50 out; the Batch API 50% off).
 
-**Estimate first, then measured.** Embedding both settings: estimated $0.43, measured $0.43. The full graph: synchronous extraction was projected at $24.40, over the cap, so I measured four options (thinking off: no saving; the cheaper 3.1 model: a thinner graph; a local Qwen model: not run, a download of 4.5 to 7.2 GB; the Batch API: the same request at half price) and chose the Batch API. A 40-text pilot first, then the 6,457 remaining texts, projected at $11.61 and measured at **$4.44** ($0.00069 a text). Extraction in all, with the eval subset run earlier: **$5.54**.
+**Estimate first, then measured.** Embedding both settings: estimated $0.43, measured $0.43. The full graph: synchronous extraction was projected at $24.40, over the cap, so I chose the Batch API (the same request at half price; *rejected:* the cheaper 3.1 model, a thinner graph, and a local model, a 4.5 to 7.2 GB download). The 6,457 texts were projected at $11.61 and measured at **$4.44**.
 
 **A question** costs $0.0026 in RAG with re-ranking and $0.0019 in GraphRAG (answer model; the judge adds about $0.0009). The median answer took 2.1 s in RAG with re-ranking and 1.5 s in GraphRAG (the `ms` field of today's result files).
 
@@ -525,7 +487,7 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 
 **Extraction.** Phase 1's fields give the course, its department, cross-listings and, on Yale, instructors, with no model call. The LLM adds prerequisites, program requirements, topics and offering departments as JSON. Every LLM item is checked against the ontology before it is stored; an unknown type, a relation the model may not produce, a prerequisite that is not a course code, or a supporting sentence not found word for word in the chunk is rejected and logged with its reason. **Exact quotes stay (ADR-033):** I built a close match for reworded sentences, measured it on four GraphRAG runs (77% average against 76.5% without it) and switched it off, because the gain is inside the noise and exact quotes keep the promise that every edge shows a sentence really on its page.
 
-**A failure found and fixed in extraction: invalid JSON (ADR-028).** 65 of 6,457 batch replies (1.0%) were not valid JSON, mostly a key that lost its quotes (`span:` for `"span":`) on the first Topic node. The cause: the request named the format but never gave Google the shape, and at temperature 0 the same input repeated the same slip. The fix: a response schema on every extraction request, plus a small repair for a bare key. All 65 are now valid, and no JSON failure is left in the cache. On the 13 heaviest requirement lists the schema gave 686 requirement edges against 695 without it: level.
+**A failure found and fixed in extraction: invalid JSON (ADR-028).** 65 of 6,457 batch replies (1.0%) were not valid JSON, mostly a key that lost its quotes (`span:` for `"span":`) on the first Topic node. The cause: the request named the format but never gave Google the shape, and at temperature 0 the same input repeated the same slip. The fix: a response schema on every extraction request, plus a small repair for a bare key. All 65 are now valid, and no JSON failure is left in the cache.
 
 **Identity and merges.** The same course is the same university and the same code, unless the data proves otherwise. Yale's titles use four-digit numbers while its prerequisite text uses the old three, so two rules join them: a course's own "Formerly X" line (certain), and otherwise the old code with a 0 added, if that course exists (looser). **A worked merge:** CPSC 2230's prerequisite line names "CPSC 201"; there is no course CPSC 201, and CPSC 2010 exists, so the mention joins CPSC 2010, recorded in `kg_merges` as rule add-a-0, not certain, "no course CPSC 201; CPSC 2010 exists". *Rejected: exact codes only,* which would leave every Yale prerequisite pointing at a course that does not exist.
 
@@ -536,9 +498,7 @@ Every model sits behind one interface, with the provider chosen by a setting (AD
 | **Hand check: 20 add-a-0 merges drawn evenly across the full graph (of the 138 there were then)** | **20 of 20 correct**; none undone |
 | Full check against Yale's text (all 142, Dec 10) | 4 confirmed by a "formerly" line (the 2 Formerly merges, plus CPSC 200 to 2000 and CPSC 365 to 3650 from other courses' prerequisite lines); 138 with no such line either way; **0 contradicted** |
 
-Of the 142 merges, one (MCDB 486 into MCDB 4860, add-a-0) was recorded on Dec 9 while the close match was on; it follows the same rule, so I kept it.
-
-**The graph today** (read-only query, Dec 10, after the Stanford re-crawl of §8.3): **14,834 nodes** (5,980 Topic, 5,845 Course, 1,402 Program, 1,162 Instructor, 445 Department) and **32,448 edges** (10,854 COVERS, 8,113 PROGRAM_REQUIRES, 3,325 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 2,083 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 194,114 evidence rows in all. Before the re-crawl: 14,203 nodes and 31,416 edges, 188,499 evidence rows (after the link-edge rebuild of §15). Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
+**The graph today** (read-only query, Dec 10, after the Stanford re-crawl of §8.3): **14,834 nodes** (5,980 Topic, 5,845 Course, 1,402 Program, 1,162 Instructor, 445 Department) and **32,448 edges** (10,854 COVERS, 8,113 PROGRAM_REQUIRES, 3,325 BELONGS_TO, 2,833 TEACHES, 2,798 CROSS_LISTED_AS, 2,083 REQUIRES, 1,876 MEMBER_OF, 566 OFFERED_BY), with 194,114 evidence rows in all. Bonus 2's Page nodes and LINKS_TO edges come on top (§15).
 
 ## 13. Evaluation: RAG against GraphRAG
 
@@ -597,7 +557,7 @@ Retrieval found a right page for every failed answer: the losses happen after re
 - *Root cause:* a list that a page splits by heading needs more chunks than 8 sources leave for each of two universities, and similarity ranks the first chunk of a section above its siblings.
 - *Mitigation (not built):* for a listing question, pass all chunks under one heading together. More sources is not the fix: at 12 sources the scores were the same or lower, for about 30% more cost (ADR-032).
 
-**Fixed earlier, on the way:** the AUB "data structures" question, refused because its chunks ranked #40 and lower (fixed by the one-university scope and phrase matching: refused before, partly right after, ADR-026); an AUB-only question that received Yale facts through Topic nodes (the walk now steps only onto the question's universities; `src/graph/scope.integration.test.ts` fails before and passes after); and the invalid JSON in extraction (§12).
+**Fixed earlier, on the way:** the AUB "data structures" question, refused because its chunks ranked #40 and lower (fixed by the one-university scope: refused before, partly right after, ADR-026); an AUB-only question that received Yale facts through Topic nodes (the walk now steps only onto the question's universities); and the invalid JSON in extraction (§12).
 
 ## 15. The bonuses, with their measured effect
 
@@ -608,19 +568,19 @@ My rule for every switch: "if it stayed the same, then we're not going to keep i
 | **1. Re-ranking with Gemini** (ADR-035): 20 candidates, one extra call, the best 8 go on | RAG 83% and 87% against 77% and 77% (single fact 80% to 95%, multi-hop 63% to 81%; q09, q19 and q23 fixed in both runs). GraphRAG 78% and 73% against 80% and 78% (multi-hop 81% and 75% down to 63% and 63%). Cost $0.00125 a question. | **RAG only** |
 | **2. Phase 1's links as edges** (ADR-036): 710 Page nodes and LINKS_TO edges, no model call; GraphRAG follows one hop and adds up to 2 linked chunks | GraphRAG 72% and 77% against 80% and 78%; several universities 67% down to 50% and 58% | Built, **off** |
 
-The link edges stay in the graph, reached by nothing while the switch is off. **A loss found and fixed:** 13,420 LINKS_TO edges were built on Dec 9, but on Dec 10 the database held 13,334. The 86 missing most likely went when the close match was removed afterwards: the removal rewrote the affected chunks, rewriting a chunk deletes its evidence, and an edge left with no evidence is deleted (not proven edge by edge). I rebuilt them on Dec 10 (`npm run graph -- link-edges`, 55 s, no model call): **710 Page nodes and 13,420 LINKS_TO edges** again, 2,654 links skipped because no chunk holds them, the ontology's nodes and edges unchanged.
+The link edges stay in the graph (710 Page nodes, 13,420 LINKS_TO edges), reached by nothing while the switch is off.
 
 ## 16. Limitations and future work
 
 - **Stanford holds half of its Computer Science courses** (§8.3): 187 of 377, because 19 of the 38 results pages were sent to the login page under load, three runs in a row. CS 224N, CS 229 and CS 230 are among the missing. Future work: crawl the missing pages one at a time, at an hour when the site is quiet.
-- **The AUB "data structures" question is only partly right.** RAG now names the BE in Computer and Communications Engineering but misses the BE in Electrical and Computer Engineering, whose chunk ranks 10th with 8 sources given; GraphRAG refused it at k = 8 and k = 12 in a sweep run before the scope fix and was not asked again.
+- **The AUB "data structures" question is only partly right.** RAG now names the BE in Computer and Communications Engineering but misses the BE in Electrical and Computer Engineering, whose chunk ranks 10th with 8 sources given.
 - **The graph cannot hold "or permission of the instructor"** (a REQUIRES edge needs a course at its end), so that part of q19 comes from the chunk or not at all. q22 (an AUB minor's courses) is a borderline refusal that flips between runs.
 - **A router per question** (ADR-032), simulated from the real runs: RAG alone 81%, GraphRAG alone 78%, a perfect router by question type 84%. That is a ceiling; a real router has to guess the type and would land lower, within about one run's noise, so I left it as the next step.
 - **Backup model providers** (ADR-024): OpenAI and DeepSeek behind the same interface, one adapter and one setting each. Not built.
 
 ## 17. Reproducibility, the video, and where the rest lives
 
-**Run conditions.** One laptop, Docker Compose, the stack of §2. Models: `gemini-embedding-001` (1,536 dimensions), `gemini-3.5-flash-lite` (answers, extraction with prompt version 1 and the response schema, re-ranking), `gemini-3.8-flash` (judge); prices read Dec 7, 2026. Index built Dec 7, graph Dec 8 (Stanford's CS courses added to both on Dec 10, §8.3), evaluation runs Dec 9, demo runs Dec 10. Settings in use: chunking setting 1, 8 sources, re-ranking on in RAG only, close match off (`GRAPH_SPAN_MATCH=exact`), link edges off (`LINK_EDGES` unset). Tests: `npm run verify` on Dec 10 passed 534 (332 unit, 23 ui, 114 integration, 30 smoke, 35 e2e) on `main`. This report is built from the commit that holds it on branch `p2-report`.
+**Run conditions.** One laptop, Docker Compose, the stack of §2. Models: `gemini-embedding-001` (1,536 dimensions), `gemini-3.5-flash-lite` (answers, extraction with prompt version 1 and the response schema, re-ranking), `gemini-3.8-flash` (judge); prices read Dec 7, 2026. Index built Dec 7, graph Dec 8 (Stanford's CS courses added to both on Dec 10, §8.3), evaluation runs Dec 9, demo runs Dec 10. Settings in use: chunking setting 1, 8 sources, re-ranking on in RAG only, close match off (`GRAPH_SPAN_MATCH=exact`), link edges off (`LINK_EDGES` unset). Tests: `npm run verify` on Dec 11 passed 554 (343 unit, 31 ui, 115 integration, 30 smoke, 35 e2e) on `main`.
 
 **Commands, in order** (flags and settings in `docs/usage.md`, the tests in `docs/testing.md`):
 1. `npm run split-courses -- --site yale`; `npm run index -- --estimate-only`, then `npm run index`.
@@ -651,4 +611,4 @@ The link edges stay in the graph, reached by nothing while the switch is off. **
 
 **Appendix pointers.** Prompts: `src/rag/prompts.ts` (answers), `src/graph/prompts.ts` (extraction; versions 2 and 3 were measured and not used), `src/rag/rerank.ts` (re-ranking). Questions and expected answers: `eval/questions.json`. Every run's answers, grades and costs: `eval/results/`. Decisions: `docs/decisions.md`, ADR-020 to ADR-038. The ontology: `graph/ontology.md`.
 
-**The database dump** with the index and the graph: [`docs/dump/scraper.dump`](../dump/scraper.dump) (160 MB, Postgres custom format, Git LFS; ADR-038). Restore it into the stack's database with `docker compose exec -T db createdb -U postgres scraper_restored` and `docker compose exec -T db pg_restore -U postgres --no-owner -d scraper_restored < docs/dump/scraper.dump`, then point `DATABASE_URL` at it. It is made by `npm run dump`, which leaves Stanford's instructors out: the names, instructor page ids and emails are taken out of a copy of the database (raw pages, blocks and links), and every text column of every table is scanned before the file is written. The Dec 11 dump: 490 listed names, 1,668 mentions replaced, 8 emails removed, 205 "Instructors:" blocks and 920 instructor or email links left out; every other table restores with the same row counts.
+**The database dump** with the index and the graph: [`docs/dump/scraper.dump`](../dump/scraper.dump) (160 MB, Postgres custom format, Git LFS; ADR-038). Restore it into the stack's database with `docker compose exec -T db createdb -U postgres scraper_restored` and `docker compose exec -T db pg_restore -U postgres --no-owner -d scraper_restored < docs/dump/scraper.dump`, then point `DATABASE_URL` at it. It is made by `npm run dump`, which takes Stanford's instructors' names and emails out of a copy of the database and checks every table before the file is written (§7); everything else restores as it is.
