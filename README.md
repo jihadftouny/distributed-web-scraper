@@ -7,7 +7,7 @@ A distributed, fault-tolerant crawler for university course catalogs. Stateless 
 **Phase 2 track: Track 1, GraphRAG** (declared Mon Dec 7, 2026). The Phase 1 submission, as it stood at the deadline, is tagged `phase-1-submission`.
 
 > [!NOTE]
-> **The report, Phases 1 and 2, is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (30 pages: Phase 1 in sections 1 to 7, Phase 2 in sections 8 to 17). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
+> **The report, Phases 1 and 2, is in [`docs/report/`](docs/report/): [`report.pdf`](docs/report/report.pdf)** (19 pages: Phase 1 in sections 1 to 7, Phase 2 in sections 8 to 17). The same report is also there as [`report.html`](docs/report/report.html) (download it and open it in a browser) and [`report.md`](docs/report/report.md) (readable here on GitHub).
 
 **Stack:** TypeScript on Node 22 · BullMQ on Redis 7 · Postgres 17 · Playwright (Chromium) for pages rendered by JavaScript · Express with OpenAPI · React, Vite and Bootstrap behind nginx · Docker Compose · GitHub Actions
 
