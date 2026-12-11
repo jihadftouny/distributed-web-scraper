@@ -83,7 +83,7 @@ figcaption b { font-family: var(--label); font-weight: 600; font-size: 6.2pt; le
 section.sec { break-before: page; }
 section.sec.flow { break-before: auto; margin-top: 9mm; }
 /* a flowing section's band never sits alone at the foot of a page: band and first block kept together */
-.band { break-after: avoid; }
+.band { break-after: avoid; break-inside: avoid; } /* Dec 11: a band never splits across two pages */
 .keep { break-inside: avoid; }
 /* figures in flowing sections are capped lower, so a tall sequence diagram does not leave half a page empty */
 section.sec.flow figure.fig img { max-height: 165mm; }
@@ -454,9 +454,9 @@ section.sec.flow figure.fig img { max-height: 165mm; }
 </table>
 </section>
 <section class="sec s16 flow" id="s16">
-<div class="band"><div class="num">16</div><div class="bt"><div class="label">Section</div><h2>Limitations and future work</h2></div></div>
+<div class="keep"><div class="band"><div class="num">16</div><div class="bt"><div class="label">Section</div><h2>Limitations and future work</h2></div></div>
 <ul>
-<li><strong>Stanford holds half of its CS courses</strong> (187 of 377): the rest of its results pages redirected to its login page. Future work: crawl them one at a time at a quiet hour.</li>
+<li><strong>Stanford holds half of its CS courses</strong> (187 of 377): the rest of its results pages redirected to its login page. Future work: crawl them one at a time at a quiet hour.</li></ul></div><ul>
 <li><strong>The graph cannot hold &quot;or permission of the instructor&quot;,</strong> since a REQUIRES edge needs a course at its end.</li>
 <li><strong>A router per question</strong> (ADR-032): simulated from the real runs, a perfect router scores 84% against 81% for RAG alone. A real router would land lower, within one run's noise, so it is the next step, not built.</li>
 <li><strong>Backup model providers</strong> (OpenAI, DeepSeek) behind the same interface: not built.</li>
