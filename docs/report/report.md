@@ -2,7 +2,11 @@
 
 **Jihad Ftouny** · OnRamp, Phases 1 and 2 · December 2026
 
-**Summary.** I built a distributed crawler for three university course catalogs (AUB, Stanford and Yale: how AI and computer science are taught), then turned what it collected into a system that answers questions with a citation to the page behind every claim. **Phase 1** (sections 1 to 7): stateless workers share a Redis queue, a per-site rate limit and Postgres; 845 pages and 905 documents were crawled with none left failed, a killed worker's job comes back in under a minute, and 4 workers crawl 3.85 times faster than 1 when the site's limit allows. **Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,834 nodes and 32,448 edges is built from the chunks, each edge tied to a sentence on its page. On 30 hand-checked questions, RAG with re-ranking scored 82.5% on average and GraphRAG 76.5%: GraphRAG wins prerequisite chains, RAG wins single facts, and both refused every unanswerable question. Phase 2 cost **$11.55** in model calls, under the $20 cap.
+**Summary.** I built a distributed crawler for three university course catalogs (AUB, Stanford and Yale: how AI and computer science are taught), then turned what it collected into a system that answers questions with a citation to the page behind every claim.
+
+**Phase 1** (sections 1 to 7): stateless workers share a Redis queue, a per-site rate limit and Postgres; 845 pages and 905 documents were crawled with none left failed, a killed worker's job comes back in under a minute, and 4 workers crawl 3.85 times faster than 1 when the site's limit allows.
+
+**Phase 2** (sections 8 to 17, Track 1 GraphRAG): every current document is chunked and embedded in pgvector, and a knowledge graph of 14,834 nodes and 32,448 edges is built from the chunks, each edge tied to a sentence on its page. On 30 hand-checked questions, RAG with re-ranking scored 82.5% on average and GraphRAG 76.5%: GraphRAG wins prerequisite chains, RAG wins single facts, and both refused every unanswerable question. Phase 2 cost **$11.55** in model calls, under the $20 cap.
 
 | Phase 2 brief item | Section |
 |---|---|
